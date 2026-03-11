@@ -8,6 +8,7 @@ export interface Notification {
   message: string;
   title?: string;
   minTimeout?: number;
+  persistent?: boolean;
 }
 
 const DEFAULT_TIMEOUT = 3000;
@@ -40,14 +41,14 @@ export const useNotificationStore = defineStore("NotificationStore", {
       };
       this.queue.push(note);
 
-      if (this.queue.length === 1) {
+      if (this.queue.length === 1 && note.persistent !== true) {
         this._scheduleNextRemoval();
       }
     },
     removeNotification() {
       this.queue.shift();
       this._clearScheduledTimeout();
-      if (this.queue.length > 0) {
+      if (this.queue.length > 0 && this.queue[0].persistent !== true) {
         this._scheduleNextRemoval();
       }
     },
