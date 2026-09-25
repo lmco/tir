@@ -15,7 +15,10 @@ import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
 import { User } from "~/db/models";
 
 export default defineEventHandler(async (event) => {
-  await requireAdmin(event);
+  const checkResult = await requireSessionUser(event);
+  if (checkResult.UserRoleId !== 1) {
+    throw createError({ statusCode: 403, statusMessage: "Administrator role required." });
+  }
 
   let input;
   try {
