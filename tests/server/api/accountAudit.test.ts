@@ -81,9 +81,9 @@ function requestBy(actor: User, body: Record<string, unknown>) {
     path: "/api/users",
     body,
   } as any;
-  vi.stubGlobal("userCheck", () => {
+  vi.stubGlobal("requireSessionUser", () => {
     setAuditActor(event, actor, { id: "a".repeat(64), authMethod: "local" });
-    return Promise.resolve({ UserRoleId: actor.UserRoleId, user: actor });
+    return Promise.resolve({ UserRoleId: actor.UserRoleId, user: actor, credential: "session" });
   });
   return event;
 }
