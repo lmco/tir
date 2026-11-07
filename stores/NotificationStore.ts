@@ -12,6 +12,7 @@ export interface Notification {
 }
 
 const DEFAULT_TIMEOUT = 3000;
+let lastNotificationId = 0;
 
 export const useNotificationStore = defineStore("NotificationStore", {
   state: () => ({
@@ -36,37 +37,34 @@ export const useNotificationStore = defineStore("NotificationStore", {
     },
     addNotification(notification: Omit<Notification, "id">) {
       const note: Notification = {
-        id: Date.now(),
+        id: ++lastNotificationId,
         ...notification,
       };
       this.queue.push(note);
 
-      if (this.queue.length === 1 && note.persistent !== true) {
+      if (!this.timeoutHandle) {
         this._scheduleNextRemoval();
       }
     },
     removeNotification() {
       this.queue.shift();
-      this._clearScheduledTimeout();
-      if (this.queue.length > 0 && this.queue[0].persistent !== true) {
-        this._scheduleNextRemoval();
-      }
+      this._scheduleNextRemoval();
     },
     removeNotificationById(id: number) {
       const idx = this.queue.findIndex((n) => n.id === id);
       if (idx !== -1) {
         this.queue.splice(idx, 1);
-        this._clearScheduledTimeout();
-        if (this.queue.length > 0) {
-          this._scheduleNextRemoval();
-        }
+        this._scheduleNextRemoval();
       }
     },
     _scheduleNextRemoval() {
       this._clearScheduledTimeout();
-      const delay = Math.max(this.timeout, this.queue[0]?.minTimeout ?? 0);
+      const oldestAutoDismissed = this.queue.find((n) => n.persistent !== true);
+      if (!oldestAutoDismissed) return;
+      const delay = Math.max(this.timeout, oldestAutoDismissed.minTimeout ?? 0);
       this.timeoutHandle = setTimeout(() => {
-        this.removeNotification();
+        this.timeoutHandle = null;
+        this.removeNotificationById(oldestAutoDismissed.id);
       }, delay);
     },
     _clearScheduledTimeout() {
