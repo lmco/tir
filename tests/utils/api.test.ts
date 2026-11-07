@@ -93,6 +93,15 @@ describe("apiRequest", () => {
     expect(note).toMatchObject({ title: "An Error Occurred", message: "Bad Gateway" });
   });
 
+  test("notifies and rethrows when the request never reaches the server", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+
+    await expect(apiRequest({ url: "/x" })).rejects.toThrow("Failed to fetch");
+
+    const [note] = useNotificationStore().queue;
+    expect(note).toMatchObject({ title: "Network Error", message: "Could not reach the server." });
+  });
+
   test("falls back to the h3 message for errors without an api code", async () => {
     mockFetch(
       new Response(JSON.stringify({ statusCode: 400, message: "BoundaryId required." }), {
