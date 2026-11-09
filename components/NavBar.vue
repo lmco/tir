@@ -300,6 +300,7 @@ const { data: currentUser, error: userError } = useAsyncData(
   { server: false, default: () => null },
 );
 
+// Fetch alerts only after currentUser is available
 const { data: currentAlert, refresh: refreshAlerts } = useAsyncData(
   "currentAlert",
   async () => {
@@ -310,9 +311,9 @@ const { data: currentAlert, refresh: refreshAlerts } = useAsyncData(
       credentials: "include",
     });
   },
-  { server: false, default: () => null, watch: [currentUser] },
+  { server: false, default: () => null, watch: [currentUser] }, // Re-fetch whenever `currentUser` changes
 );
-
+// Fetch about data
 const { data: currentAbout } = useAsyncData(
   "currentAbout",
   async () => {
