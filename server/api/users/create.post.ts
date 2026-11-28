@@ -21,6 +21,19 @@ const REFUSALS: Record<AccountCreationRefusal["reason"], Refusal> = {
   providerDisabled: { statusCode: 400, statusMessage: "This sign-in provider is turned off." },
 };
 
+const DEFAULT_TIMEZONE_NAMES = ["Etc/UTC", "UTC"];
+
+async function findDefaultTimezone() {
+  const utc = await Timezone.findOne({
+    where: { name: DEFAULT_TIMEZONE_NAMES },
+    order: [["name", "ASC"]],
+  });
+  if (utc) {
+    return utc;
+  }
+  return Timezone.findOne({ order: [["id", "ASC"]] });
+}
+
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
   const { firstName, lastName, email, UserRoleId, TimezoneName, placeholder } = body;
@@ -44,13 +57,23 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "Email required." });
   }
 
-  // The time zone seeder uses Intl.supportedValuesOf, which omits Etc/UTC.
-  let timezone = await Timezone.findOne({ where: { name: TimezoneName ?? "Etc/UTC" } });
-  if (!timezone && TimezoneName == null) {
-    timezone = await Timezone.findOne({ where: { name: "Africa/Abidjan" } });
+  const timezone = TimezoneName
+    ? await Timezone.findOne({ where: { name: TimezoneName } })
+    : await findDefaultTimezone();
+
+  if (TimezoneName && !timezone) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Unknown time zone.",
+    });
   }
+
   if (!timezone) {
-    throw createError({ statusCode: 400, statusMessage: "Unknown time zone." });
+    logger.error("No timezones are seeded, cannot create a user.");
+    throw createError({
+      statusCode: 500,
+      statusMessage: "No timezones are available.",
+    });
   }
 
   const violations = placeholder ? [] : await getPasswordViolations(body.password);
