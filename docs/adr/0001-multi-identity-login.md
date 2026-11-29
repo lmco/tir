@@ -143,22 +143,24 @@ made it and on which account, and that entry is what makes a takeover visible.
 A User's last working Identity cannot be removed. A working Identity is a
 local one or one at a provider that still exists. Whether its owner can sign
 in through it today is the provider's to decide, by its group mappings for
-example, and is not part of this test. The one exception is a merge source,
-which ADR 0002 retires with no Identities. Re-sync still applies to an
-attached Identity, under the role rules below. If its provider claims map to
-Admin, the User is promoted at the next login, exactly as that identity would
-receive Admin on a new account, because the provider is the authority for
-claim-mapped roles. The promotion waits when another of the User's Identities
-grants a different role, as it does for any User whose Identities disagree.
+example, and is not part of this test. ADR 0003 names two Identities that do
+not count: a local one whose password a reset cleared, and an unbound
+placeholder that a merge moved. The one exception is a merge source, which ADR
+0002 retires with no Identities. Re-sync still applies to an attached
+Identity, under the role rules below. If its provider claims map to Admin, the
+User is promoted at the next login, exactly as that identity would receive
+Admin on a new account, because the provider is the authority for claim-mapped
+roles. The promotion waits when another of the User's Identities grants a
+different role, as it does for any User whose Identities disagree.
 
 An Admin attaches an external Identity by choosing a provider and entering the
 person's email there, which creates a placeholder that binds at the person's
 first login through that provider (ADR 0003). The attach is rejected when that
 email is another User's `primaryEmail` or is held by another User's
 placeholder Identity, bound or not. Where the provider's verified-email
-setting is on, a placeholder binds only on an address the provider reports as
-verified (ADR 0003). A local Identity is attached by setting a password. An
-account an Admin creates is given at least one Identity in one of these two
+setting is on, a placeholder does not bind on an address the provider reports
+as unverified (ADR 0003). A local Identity is attached by setting a password.
+An account an Admin creates is given at least one Identity in one of these two
 ways.
 
 One guard applies to every action under this ADR, ADR 0002 and ADR 0003, and
@@ -273,7 +275,7 @@ Identities disagree changes no role.
   Identity, bound or not, is rejected, and so is attaching a placeholder whose
   email is another User's `primaryEmail` or is held by another User's
   placeholder Identity. Where a provider's verified-email setting is on, a
-  placeholder binds only on an address that provider reports as verified.
+  placeholder does not bind on an address that provider reports as unverified.
 - A login whose email matches both an unbound placeholder and another live
   User's `primaryEmail` binds nothing and is asked to sign in to that other
   User. A placeholder a merge moved is not that case: its login is asked to

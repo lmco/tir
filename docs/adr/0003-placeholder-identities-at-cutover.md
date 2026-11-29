@@ -76,7 +76,8 @@ later changes to `primaryEmail` and is never bound by a login whose email
 differs. Addresses are compared exactly, case included, as today's lookup and
 the unique `email` column do, here and for the reservation below. Where the
 provider's verified-email setting from lmco/tir#14 is on, an address the
-provider does not report as verified binds nothing. This is the one place a
+provider reports as unverified binds nothing. An address the provider says
+nothing about is accepted, as it is at sign-in today. This is the one place a
 login is tied to a User by email. When no provider of an account's method is
 enabled at migration, no placeholder is created. The migration logs and flags
 every account it leaves without an Identity, so the operator can see who will
@@ -215,10 +216,11 @@ cannot be the account's only way in.
 - Bad, because a reset sends the bind back to whoever a pinned provider
   reports under the placeholder's address, which the provider may have given
   to someone else since the first bind.
-- Bad, because an LDAP account created without a mail attribute holds an address
-  TIR made up from the username, and its placeholder binds on that address. If
-  the directory supplies a real one later, the placeholder does not bind and
-  an Admin has to attach a new one.
+- Bad, because an LDAP account created without a mail attribute, and for Active
+  Directory without a userPrincipalName either, holds an address TIR made up
+  from the username, and its placeholder binds on that address. If the
+  directory supplies a real one later, the placeholder does not bind and an
+  Admin has to attach a new one.
 - Bad, because a provider that lets a person set an unverified address of their
   own choosing, with its verified-email setting off, lets anyone at that
   provider who sets a placeholder's address bind it, at the first bind and
@@ -297,9 +299,9 @@ cannot be the account's only way in.
   edits made since then in its audit entry. An Identity added since then, one
   a merge moved onto the account included, is kept only when the resetting
   Admin chooses it.
-- A login that binds nothing and presents an address a placeholder holds
-  creates no account and is asked to sign in to that placeholder's User. Local
-  sign-up with such an address is refused.
+- A login that resolves to no Identity, binds nothing and presents an address a
+  placeholder holds creates no account and is asked to sign in to that
+  placeholder's User. Local sign-up with such an address is refused.
 - A login whose address is held by placeholders of two Users is rejected and
   binds neither. After an Admin attaches a corrected placeholder and removes
   the colliding one, the login binds.
