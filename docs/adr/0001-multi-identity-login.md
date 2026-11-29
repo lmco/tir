@@ -136,8 +136,10 @@ there, except the last working one and one that began as a placeholder (ADR
 An Admin can also attach an Identity to any User, or remove one, from the user
 editor. This covers a person who cannot prove ownership themselves, such as a
 forgotten local password or an account whose only credential lives at another
-provider. The User may be an Admin. Admins are trusted with each other's
-accounts, as they already are through password reset and provider
+provider. The User may be an Admin. The one limit comes from ADR 0003: an
+Identity that began as a placeholder is not removed from the Admin's own
+account, so removing it takes a second Admin. Admins are trusted with each
+other's accounts, as they already are through password reset and provider
 configuration. Every attach and removal writes an audit entry that names who
 made it and on which account, and that entry is what makes a takeover visible.
 A User's last working Identity cannot be removed. A working Identity is a
@@ -282,7 +284,8 @@ Identities disagree changes no role.
   sign in to the target, which binds it.
 - An Admin attaching an Identity to any User, or removing one, is accepted for
   an Admin's account as for any other and writes an audit entry naming who
-  made the change and on which account.
+  made the change and on which account. Removing an Identity that began as a
+  placeholder from the Admin's own account is rejected (ADR 0003).
 - An action that would leave no User with the Admin role holding a working
   Identity is refused: deleting a provider, removing an Identity, a merge (ADR
   0002), lowering that Admin's role, or deleting that Admin's account. A login

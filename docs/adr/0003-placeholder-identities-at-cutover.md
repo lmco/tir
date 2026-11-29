@@ -176,11 +176,11 @@ the same rules as a migration placeholder, the reset and the reserved address
 included. With the create switch off, this is how the person's first login
 through their provider reaches the account the Admin made.
 
-For the lockout guard in ADR 0001, an unbound placeholder counts as a working
-Identity at every provider in its pin, and a retired merge source is not a
-live account. An unbound placeholder that a merge moved does not count, since
-it binds only after a sign-in with another of the target's credentials and so
-cannot be the account's only way in.
+For the lockout guard and the last-working-Identity rule in ADR 0001, an
+unbound placeholder counts as a working Identity at every provider in its pin,
+and a retired merge source is not a live account. An unbound placeholder that
+a merge moved does not count, since it binds only after a sign-in with another
+of the target's credentials and so cannot be the account's only way in.
 
 ### Consequences
 
@@ -231,14 +231,15 @@ cannot be the account's only way in.
   both kinds of provider, and every account that signs in externally is
   exposed until its first login after the cutover. A placeholder an Admin
   attaches at such a provider later is not flagged.
-- Bad, because two unlikely states leave a deployment's only Admin, when that
-  account's one Identity is an unbound placeholder, with no recovery inside
-  TIR. One is an LDAP directory starting to supply a real address in place of
-  the made-up one before that account's first login after the cutover. The
-  other is its address colliding with another User's, which no action these
-  ADRs allow produces. With a second Admin either is fixed by attaching a
-  login. For a sole Admin an operator correcting the row in the database is
-  the interim answer.
+- Bad, because three unlikely states leave a deployment's only Admin with no
+  recovery inside TIR. Two apply while that account's one Identity is an
+  unbound placeholder. One is an LDAP directory starting to supply a real
+  address in place of the made-up one before that account's first login after
+  the cutover. The other is its address colliding with another User's, which
+  no action these ADRs allow produces. The third is a wrong first bind on that
+  Admin's placeholder, since only another Admin can reset it. With a second
+  Admin each is fixed, by attaching a login or by the reset. For a sole Admin
+  an operator correcting the row in the database is the interim answer.
 - Bad, because a reset cannot give back what a wrongly bound person changed or
   removed by hand, and it also removes what the owner added since the bind.
   It lists the edits in the audit entry and leaves them to the owner and the
@@ -305,8 +306,9 @@ cannot be the account's only way in.
   the target's credentials, before and after a reset.
 - An account the migration left without an Identity, an Admin's included, can
   have one attached by an Admin.
-- For the lockout guard in ADR 0001, an unbound placeholder counts as a
-  working Identity at every provider in its pin, unless a merge moved it.
+- For the lockout guard and the last-working-Identity rule in ADR 0001, an
+  unbound placeholder counts as a working Identity at every provider in its
+  pin, unless a merge moved it.
 
 ## Pros and Cons of the Options
 
