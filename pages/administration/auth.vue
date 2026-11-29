@@ -86,7 +86,7 @@
 
           <div
             v-if="showProviderMenu"
-            class="absolute left-0 z-10 mt-1 w-64 rounded-md border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900"
+            class="absolute bottom-full right-0 z-40 mb-1 w-64 rounded-md border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900"
           >
             <div class="py-1">
               <button
