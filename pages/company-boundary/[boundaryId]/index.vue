@@ -1604,7 +1604,7 @@ function setOpen(index: number) {
     vSite.value = "";
     vInstance.value = "";
     vCheckbox.value = false;
-    selectedRole.value.name = "";
+    selectedRole.value = { name: "" }
     open.value = true;
     openWidget.value = false;
   } else if (index === 1) {

@@ -89,7 +89,7 @@ export default defineEventHandler(async (event) => {
         .replace(/[\\/]/g, "_")
         .replace(/\.\./g, "_")
         .replace(/[\x00-\x1f\x7f]/g, "_") || `system-${system.id}`;
-        
+
     const systemPath = path.join(dirPath, folderName);
 
     try {
@@ -114,11 +114,24 @@ export default defineEventHandler(async (event) => {
         }
 
         const cklStigId = getSI_DataByName(stigArrayFromCkl[0].STIG_INFO.SI_DATA, "stigid");
-        await fs.writeFile(`${systemPath}/${cklStigId}.ckl`, cklString);
+
+        const safeStigId =
+          String(cklStigId || "unknown")
+            .replace(/[\\/]/g, "_")
+            .replace(/\.\./g, "_")
+            .replace(/[\x00-\x1f\x7f]/g, "_");
+
+        await fs.writeFile(path.join(systemPath, `${safeStigId}.ckl`), cklString);
       }
     } else {
       const cklString = await buildCklString(system.id, false, ignoreOverrides);
-      await fs.writeFile(`${systemPath}/${system.name}.ckl`, cklString);
+      const fileName =
+        String(system.name)
+          .replace(/[\\/]/g, "_")
+          .replace(/\.\./g, "_")
+          .replace(/[\x00-\x1f\x7f]/g, "_") || `system-${system.id}`;
+
+      await fs.writeFile(path.join(systemPath, `${fileName}.ckl`), cklString);
     }
   }
 
