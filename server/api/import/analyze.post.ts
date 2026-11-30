@@ -309,6 +309,7 @@ export default defineEventHandler(async (event) => {
       autoMatched,
       needsInput,
       notCredentialed,
+      uploadedByUserId: checkResult.user.id,
     };
 
     fs.writeFileSync(

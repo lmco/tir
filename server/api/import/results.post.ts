@@ -32,6 +32,55 @@ export default defineEventHandler(async (event) => {
 
       console.log("Starting Upload");
 
+      const boundaryId = Number(body.BoundaryId[0]);
+
+      const boundarySystems = await System.findAll({
+        where: { BoundaryId: boundaryId },
+        attributes: ["id"],
+      });
+
+      const validSystemIds = new Set(boundarySystems.map((system) => system.id));
+
+      const validateSystemId = (value: unknown): number => {
+        const id = Number(value);
+
+        if (!Number.isSafeInteger(id) || !validSystemIds.has(id)) {
+          throw createError({
+            statusCode: 403,
+            statusMessage: "System does not belong to this Boundary.",
+          });
+        }
+
+        return id;
+      };
+
+      const requestedSystemIds = (body.SystemId ?? []).map(validateSystemId);
+
+      const nessusMatches = (body.systemsMatchArray ?? []).map((raw: string) => {
+        let matches: NessusMatch[];
+
+        try {
+          matches = JSON.parse(raw);
+        } catch {
+          throw createError({
+            statusCode: 400,
+            statusMessage: "Invalid Nessus system assignments.",
+          });
+        }
+
+        if (!Array.isArray(matches)) {
+          throw createError({
+            statusCode: 400,
+            statusMessage: "Invalid Nessus system assignments.",
+          });
+        }
+
+        return matches.map((match) => ({
+          ...match,
+          SystemId: validateSystemId(match.SystemId),
+        }));
+      });
+
       const uploadedFiles = body.files;
 
       for (let i = 0; i < uploadedFiles.length; i++) {
@@ -54,21 +103,19 @@ export default defineEventHandler(async (event) => {
             const baseFilename = path.basename(fileList[j]);
             let systemId;
 
-            if (body.SystemId) {
-              systemId = body.SystemId[j] || body.SystemId[0];
+            if (requestedSystemIds.length) {
+              systemId = requestedSystemIds[j] ?? requestedSystemIds[0];
             } else if (body.SystemName) {
               systemId = await createOrFindSystem(
                 body.SystemName[i] || body.SystemName[0],
-                body.BoundaryId,
+                boundaryId,
               );
             } else if (path.extname(baseFilename) !== ".nessus") {
               const parentDir = path.dirname(fileList[j]);
               const systemName =
-                parentDir === tempDir
-                  ? path.parse(baseFilename).name
-                  : path.basename(parentDir);
+                parentDir === tempDir ? path.parse(baseFilename).name : path.basename(parentDir);
 
-              systemId = await createOrFindSystem(systemName, body.BoundaryId);
+              systemId = await createOrFindSystem(systemName, boundaryId);
             }
 
             const fileData = fs.readFileSync(fileList[j], "utf-8");
@@ -80,7 +127,14 @@ export default defineEventHandler(async (event) => {
             }
 
             if (path.extname(baseFilename) === ".nessus") {
-              await importNessus(fileData, JSON.parse(body.systemsMatchArray[i]));
+              if (!nessusMatches[i]?.length) {
+                throw createError({
+                  statusCode: 400,
+                  statusMessage: "Missing Nessus system assignments.",
+                });
+              }
+
+              await importNessus(fileData, nessusMatches[i]);
             }
 
             if (path.extname(baseFilename) === ".ckl") {
@@ -164,8 +218,6 @@ const extractZip = (sourceZip: string, outputDirectory: string): Promise<string[
         return;
       }
 
-      
-
       zipfile.on("entry", (entry) => {
         if (
           path.extname(entry.fileName) === ".ckl" ||
@@ -175,9 +227,7 @@ const extractZip = (sourceZip: string, outputDirectory: string): Promise<string[
         ) {
           const entryPath = path.resolve(outputDirectory, entry.fileName);
 
-          if (
-            !entryPath.startsWith(path.resolve(outputDirectory) + path.sep)
-          ) {
+          if (!entryPath.startsWith(path.resolve(outputDirectory) + path.sep)) {
             reject(new Error("Invalid ZIP entry path"));
             zipfile.close();
             return;

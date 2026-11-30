@@ -57,6 +57,12 @@ export default defineEventHandler(async (event) => {
       statusMessage: "Reviewers are unable to edit Boundaries",
     });
   }
+  if (analysis.uploadedByUserId !== checkResult.user.id) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: "You cannot commit another user's import session.",
+    });
+  }
   const boundarySystems = await System.findAll({
     where: { BoundaryId: analysis.boundaryId },
     attributes: ["id"],
