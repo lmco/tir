@@ -56,4 +56,48 @@ describe("createSequelize", () => {
 
     expect(statements.some((sql) => sql.includes("BEGIN IMMEDIATE TRANSACTION"))).toBe(true);
   });
+
+  test("makes concurrent first users wait for the pragmas", async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "tir-sqlite-"));
+    sequelize = createSequelize(
+      { dialect: "sqlite", storage: path.join(dir, "test.sqlite") },
+      { logging: false },
+    );
+
+    const [[journal], [timeout]] = await Promise.all([
+      sequelize.query("PRAGMA journal_mode"),
+      sequelize.query("PRAGMA busy_timeout"),
+    ]);
+
+    expect(journal).toEqual([{ journal_mode: "wal" }]);
+    expect(timeout).toEqual([{ timeout: 5000 }]);
+  });
+
+  test("retries the pragmas on the next acquisition after a failure", async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "tir-sqlite-"));
+    sequelize = createSequelize(
+      { dialect: "sqlite", storage: path.join(dir, "test.sqlite") },
+      { logging: false },
+    );
+    const manager = (sequelize as any).connectionManager;
+    const RealDatabase = manager.lib.Database;
+    let failuresLeft = 1;
+    class FlakyDatabase extends RealDatabase {
+      run(sql: string, ...args: any[]) {
+        if (failuresLeft > 0 && String(sql).startsWith("PRAGMA journal_mode")) {
+          failuresLeft -= 1;
+          const callback = args.at(-1);
+          process.nextTick(() => callback(new Error("pragma failed")));
+          return this;
+        }
+        return super.run(sql, ...args);
+      }
+    }
+    manager.lib = { ...manager.lib, Database: FlakyDatabase };
+
+    await expect(sequelize.query("PRAGMA journal_mode")).rejects.toThrow("pragma failed");
+    const [journal] = await sequelize.query("PRAGMA journal_mode");
+
+    expect(journal).toEqual([{ journal_mode: "wal" }]);
+  });
 });
