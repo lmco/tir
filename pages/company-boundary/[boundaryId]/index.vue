@@ -1303,7 +1303,7 @@
               >
                 <div class="mb-4 flex items-center justify-between">
                   <DialogTitle class="text-lg font-semibold text-gray-900 dark:text-white">
-                    Auto-Matched Imports
+                    {{ autoMatched.length ? "Auto-Matched Imports" : "Import Results" }}
                   </DialogTitle>
                   <button
                     type="button"
@@ -1314,11 +1314,11 @@
                   </button>
                 </div>
 
-                <p class="mb-4 text-sm text-gray-700 dark:text-gray-300">
+                <p v-if="autoMatched.length" class="mb-4 text-sm text-gray-700 dark:text-gray-300">
                   The following imports were automatically matched. Review them before continuing.
                 </p>
 
-                <div class="max-h-96 overflow-y-auto">
+                <div v-if="autoMatched.length" class="max-h-96 overflow-y-auto">
                   <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
                     <thead>
                       <tr>
@@ -1356,6 +1356,10 @@
                   </table>
                 </div>
 
+                <p v-if="commitIssue" role="status" class="mt-4 text-sm text-gray-700 dark:text-gray-300">
+                  {{ commitIssue }}
+                </p>
+
                 <div class="mt-6 flex justify-end gap-3">
                   <button
                     type="button"
@@ -1368,9 +1372,11 @@
                   <button
                     type="button"
                     class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
-                    @click="continueWithAutoMatches"
+                    v-if="commitState !== 'failed'"
+                    :disabled="commitBusy"
+                    @click="commitState === 'uncertain' ? checkImportOutcome() : continueWithAutoMatches()"
                   >
-                    Continue Import
+                    {{ commitState === "uncertain" ? "Check Import Status" : "Continue Import" }}
                   </button>
                 </div>
               </DialogPanel>
@@ -1792,12 +1798,22 @@ type AnalyzeImportResponse ={
     hasNeedsInput: boolean;
     hasNotCredentialed: boolean;
   };
+let analysisGeneration = 0;
+const commitBusy = ref(false);
+const commitState = ref<"ready" | "uncertain" | "failed">("ready");
+const commitIssue = ref("");
+
 async function analyzeImportFromFiles(fileList: FileList | null) {
-  if (!fileList || fileList.length === 0) {
+  if (!fileList || fileList.length === 0 || commitBusy.value) {
     return;
   }
 
-  await  refreshSummary();
+  const generation = ++analysisGeneration;
+  showAutoMatches.value = false;
+  userInputModule.value = false;
+  nessusWarning.value = false;
+  commitState.value = "ready";
+  commitIssue.value = "";
   needsInput.value.length = 0;
   notCredentialed.value.length = 0;
   currentAnalysisId.value = null;
@@ -1814,11 +1830,14 @@ async function analyzeImportFromFiles(fileList: FileList | null) {
     formdata.append("files", file);
     formdata.append("relativePaths", file.webkitRelativePath || file.name);
   }
-  try{
+  try {
+    await refreshSummary();
+    if (generation !== analysisGeneration) return;
     const result = await $fetch<AnalyzeImportResponse>("/api/import/analyze", {
       method: "POST",
       body: formdata,
     });
+    if (generation !== analysisGeneration) return;
     loadingProgress.value = 1;
     autoMatched.value = result.autoMatched ?? [];
     currentAnalysisId.value = result.analysisId ?? null;
@@ -1840,41 +1859,83 @@ async function analyzeImportFromFiles(fileList: FileList | null) {
       showAutoMatches.value = true;
     }
   } catch (error) {
+    if (generation !== analysisGeneration) return;
     const err = error as { data?: { statusMessage?: string } };
 
     notificationStore.addNotification({
       type: "error",
       message: err.data?.statusMessage || "Failed to analyze import files.",
     });
-} finally{
-    loading.value = false;
+  } finally {
+    if (generation === analysisGeneration) loading.value = false;
   }
 }
 
-async function commitImport(assignments: any[] = []){
-  if (!currentAnalysisId.value){
-    return
-  }
+type CommitOutcome = {
+  status: "complete" | "failed" | "processing" | "unconfirmed";
+  skippedFiles?: string[];
+};
+
+async function commitImport(assignments: any[]): Promise<CommitOutcome | null> {
+  if (!currentAnalysisId.value) return null;
   loadingProgress.value = 2;
 
   try {
-    await $fetch("/api/import/results/commit", {
+    return await $fetch<CommitOutcome>("/api/import/results/commit", {
       method: "POST",
-      body: {
-        analysisId: currentAnalysisId.value,
-        assignments,
-      },
+      body: { analysisId: currentAnalysisId.value, assignments },
     });
-
-    loadingProgress.value = 3;
-    currentAnalysisId.value = null;
-    await refreshSummary();
   } catch (error) {
-    const err = error as { data?: { statusMessage?: string } };
+    const err = error as { data?: { statusMessage?: string; data?: { noWrites?: boolean } } };
+    const noWrites = err.data?.data?.noWrites === true;
+    commitState.value = noWrites ? "ready" : "uncertain";
+    commitIssue.value = noWrites
+      ? `${err.data?.statusMessage || "Import failed."} No results were written; you can retry.`
+      : "The import outcome is uncertain. Check its status before importing again.";
+    return null;
+  }
+}
+
+async function finishImport(outcome: CommitOutcome) {
+  if (outcome.status !== "complete") {
+    commitState.value = outcome.status === "failed" ? "failed" : "uncertain";
+    commitIssue.value = outcome.status === "failed"
+      ? "The import failed and may have saved some results. Review the boundary before uploading again."
+      : outcome.status === "processing"
+        ? "The server has started the import but has not recorded an outcome. Check again shortly."
+        : "The server has not confirmed the outcome. Check again before importing.";
+    return;
+  }
+
+  loadingProgress.value = 3;
+  currentAnalysisId.value = null;
+  pendingAssignments.value = [];
+  autoMatched.value = [];
+  showAutoMatches.value = false;
+  if (outcome.skippedFiles?.length) {
     notificationStore.addNotification({
       type: "error",
-      message: err.data?.statusMessage || "Failed to import results.",
+      message: `Import finished with failed files: ${outcome.skippedFiles.join(", ")}. Some results from failed checklists may already have been saved.`,
     });
+  }
+  await refreshSummary().catch(() => {
+    notificationStore.addNotification({ type: "error", message: "Import finished. Reload to see the updated results." });
+  });
+}
+
+async function checkImportOutcome() {
+  if (commitBusy.value || !currentAnalysisId.value) return;
+  commitBusy.value = true;
+  try {
+    const outcome = await $fetch<CommitOutcome>("/api/import/results/commit", {
+      method: "POST",
+      body: { analysisId: currentAnalysisId.value, statusOnly: true },
+    });
+    await finishImport(outcome);
+  } catch {
+    commitIssue.value = "Could not check the import status. Review the boundary before uploading again.";
+  } finally {
+    commitBusy.value = false;
   }
 }
 
@@ -1899,12 +1960,7 @@ async function proceedAfterNessusWarning(){
     return;
   }
 
-  loading.value = true;
-  try {
-    await commitImport([]);
-  } finally {
-    loading.value = false;
-  }
+  await continueWithAutoMatches();
 }
 
 
@@ -1947,24 +2003,21 @@ async function saveAssignment() {
     return;
   }
 
-  loading.value = true;
-  try {
-    await commitImport(assignments);
-  } finally {
-    loading.value = false;
-  }
+  await continueWithAutoMatches();
 }
 
 async function continueWithAutoMatches() {
-  showAutoMatches.value = false;
-  loading.value = true;
+  if (commitBusy.value || commitState.value !== "ready" || !currentAnalysisId.value) return;
+  commitBusy.value = true;
+  if (!showAutoMatches.value) loading.value = true;
 
   try {
-    await commitImport(pendingAssignments.value);
-    pendingAssignments.value = [];
-    autoMatched.value = [];
+    const outcome = await commitImport(pendingAssignments.value);
+    if (outcome) await finishImport(outcome);
+    if (currentAnalysisId.value) showAutoMatches.value = true;
   } finally {
     loading.value = false;
+    commitBusy.value = false;
   }
 }
 

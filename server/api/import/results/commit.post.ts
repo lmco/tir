@@ -10,7 +10,7 @@ const MAX_IMPORT_FILE_BYTES = 100 * 1024 * 1024;
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
-  const { analysisId, assignments = [] } = body;
+  const { analysisId, assignments = [], statusOnly } = body;
 
   if (!analysisId) {
     throw createError({
@@ -63,6 +63,15 @@ export default defineEventHandler(async (event) => {
       statusMessage: "You cannot commit another user's import session.",
     });
   }
+  const commitDir = path.join(sessionDir, ".committing");
+  const outcomePath = path.join(commitDir, "outcome.json");
+  if (statusOnly === true) {
+    if (fs.existsSync(outcomePath)) {
+      return JSON.parse(fs.readFileSync(outcomePath, "utf8"));
+    }
+    return { status: fs.existsSync(commitDir) ? "processing" : "unconfirmed" };
+  }
+
   const boundarySystems = await System.findAll({
     where: { BoundaryId: analysis.boundaryId },
     attributes: ["id"],
@@ -74,6 +83,7 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 400,
       statusMessage: "Invalid assignments.",
+      data: { noWrites: true },
     });
   }
 
@@ -85,11 +95,12 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 403,
       statusMessage: "System does not belong to this Boundary.",
+      data: { noWrites: true },
     });
   }
 
   try {
-    fs.mkdirSync(path.join(sessionDir, ".committing"));
+    fs.mkdirSync(commitDir);
   } catch (error) {
     if (["EEXIST", "ENOENT"].includes((error as NodeJS.ErrnoException).code ?? "")) {
       throw createError({
@@ -113,6 +124,17 @@ export default defineEventHandler(async (event) => {
       },
     );
   };
+  // Keep the outcome and analysis owner metadata until the session expires, but remove staged files.
+  const saveOutcome = (outcome: {
+    status: "complete" | "failed";
+    skippedFiles: string[];
+    success: boolean;
+  }) => {
+    const pendingPath = path.join(commitDir, "outcome.tmp");
+    fs.writeFileSync(pendingPath, JSON.stringify(outcome));
+    fs.renameSync(pendingPath, outcomePath);
+  };
+
   const skippedFiles: string[] = [];
   try {
     for (const file of analyzableFiles) {
@@ -149,14 +171,23 @@ export default defineEventHandler(async (event) => {
 
       if (file.ext === ".ckl") {
         if (!systemId) continue;
-        await importChecklist(fileData, systemId);
+        const result = await importChecklist(fileData, systemId);
+        if (result.error) {
+          skippedFiles.push(file.originalName);
+          continue;
+        }
         await updateSystemLastUpdate([systemId]);
       }
 
       if (file.ext === ".cklb") {
         if (!systemId) continue;
         const checklistData: ChecklistV3 = JSON.parse(fileData);
-        await importChecklistV3(checklistData, systemId);
+        // The importer is not transactional. Earlier STIG writes in a failed file remain.
+        const result = await importChecklistV3(checklistData, systemId);
+        if (result.error) {
+          skippedFiles.push(file.originalName);
+          continue;
+        }
         await updateSystemLastUpdate([systemId]);
       }
 
@@ -207,13 +238,25 @@ export default defineEventHandler(async (event) => {
         await updateSystemLastUpdate([systemId]);
       }
     }
+    const outcome = { status: "complete" as const, success: true, skippedFiles };
+    saveOutcome(outcome);
+    return outcome;
+  } catch (error) {
+    try {
+      saveOutcome({ status: "failed", success: false, skippedFiles });
+    } catch (outcomeError) {
+      logger.error(`Failed to save import outcome: ${outcomeError}`);
+    }
+    throw error;
   } finally {
-    fs.rmSync(sessionDir, { recursive: true, force: true });
+    for (const directory of ["uploads", "extracted"]) {
+      try {
+        fs.rmSync(path.join(sessionDir, directory), { recursive: true, force: true });
+      } catch (error) {
+        logger.error(`Failed to clean up staged import files: ${error}`);
+      }
+    }
   }
-  return {
-    success: true,
-    skippedFiles,
-  };
 });
 
 const verifyXccdf = (xmlData: string): boolean => {

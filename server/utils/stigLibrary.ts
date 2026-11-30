@@ -430,23 +430,25 @@ const safeJoin = (baseDir: string, entryName: string): string => {
   return target;
 };
 
-const extractEntryToFile = (
+const extractEntryToFile = async (
   zipfile: ZipFile,
   entry: Entry,
   destination: string,
-): Promise<void> =>
-  new Promise((resolve, reject) => {
+): Promise<void> => {
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
+  return new Promise((resolve, reject) => {
     zipfile.openReadStream(entry, (err, stream) => {
       if (err || !stream) {
         reject(err ?? new Error("Unable to read ZIP entry"));
         return;
       }
-      fs.mkdirSync(path.dirname(destination), { recursive: true });
       pipeline(stream, fs.createWriteStream(destination))
         .then(resolve)
         .catch(reject);
     });
   });
+
+};
 
 const forEachZipEntry = (
   zipfile: ZipFile,
@@ -496,10 +498,9 @@ const extractLibrary = async (
           return;
         }
 
-        const packageDir = safeJoin(
-          temporaryExtraction,
-          `package-${packageIndex++}`,
-        );
+        const packageFolder = `package-${packageIndex++}`;
+        const packageDir = safeJoin(temporaryExtraction, packageFolder);
+        const xmlDirectory = safeJoin(outputDirectory, packageFolder);
         const nestedZipPath = safeJoin(packageDir, name);
         await extractEntryToFile(mainZip, entry, nestedZipPath);
 
@@ -510,8 +511,8 @@ const extractLibrary = async (
             if (path.extname(nestedEntry.fileName).toLowerCase() !== ".xml") return;
 
             const destination = safeJoin(
-              outputDirectory,
-              path.basename(nestedEntry.fileName),
+              xmlDirectory,
+              nestedEntry.fileName,
             );
             await extractEntryToFile(nestedZip, nestedEntry, destination);
             xmlFiles.push(destination);

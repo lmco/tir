@@ -66,6 +66,7 @@ export default defineEventHandler(async (event) => {
       relativePath: string;
       path: string;
       ext: string;
+      archivePath?: string;
     }> = [];
 
     const discoveredFiles: {
@@ -125,7 +126,11 @@ export default defineEventHandler(async (event) => {
 
         discoveredFiles.push(...extractedFiles);
 
-        analyzableFiles.push(...extractedFiles.filter((file) => supportedExtensions.has(file.ext)));
+        analyzableFiles.push(
+          ...extractedFiles
+            .filter((file) => supportedExtensions.has(file.ext))
+            .map((file) => ({ ...file, archivePath: relativePath.replace(/\\/g, "/") })),
+        );
         continue;
       }
 
@@ -150,7 +155,15 @@ export default defineEventHandler(async (event) => {
     }
 
     const autoMatched: any[] = [];
-    const needsInput: any[] = [];
+    const inputGroups = new Map<string, { folder: string; files: any[] }>();
+    const addInput = (key: string, folder: string, item: any) => {
+      const group = inputGroups.get(key);
+      if (group) {
+        group.files.push(item);
+      } else {
+        inputGroups.set(key, { folder, files: [item] });
+      }
+    };
     const notCredentialed: any[] = [];
 
     const isEStigImport = discoveredFiles.some((file) => isEvaluateStigLog(file.relativePath));
@@ -184,7 +197,8 @@ export default defineEventHandler(async (event) => {
         fs.closeSync(fd);
       }
 
-      const sourceName = getSourceName(file.relativePath, file.originalName);
+      const { folder: sourceName, logicalPath } = getSourceFolder(file.relativePath, file.originalName);
+      const folderKey = JSON.stringify(["folder", file.archivePath, logicalPath]);
       if (file.ext === ".nessus") {
         const nessusResult = await processNessus(content, systemList);
 
@@ -199,22 +213,12 @@ export default defineEventHandler(async (event) => {
             });
           } else if (host.credentialed === "true") {
             const nessusFolder = `${file.originalName} - Nessus`;
-            const existing = needsInput.find((item) => item.folder === nessusFolder);
-
-            const nessusItem = {
+            addInput(JSON.stringify(["nessus", file.fileId]), nessusFolder, {
               ...host,
               fileId: file.fileId,
               fileName: file.originalName,
               itemType: "nessus",
-            };
-            if (existing) {
-              existing.files.push(nessusItem);
-            } else {
-              needsInput.push({
-                folder: nessusFolder,
-                files: [nessusItem],
-              });
-            }
+            });
           } else if (host.credentialed === "false") {
             const existing = notCredentialed.find((item) => item.file === sourceName);
             if (existing) {
@@ -244,16 +248,7 @@ export default defineEventHandler(async (event) => {
             itemType: "ckl",
           };
 
-          const existing = needsInput.find((item) => item.folder === sourceName);
-
-          if (existing) {
-            existing.files.push(cklItem);
-          } else {
-            needsInput.push({
-              folder: sourceName,
-              files: [cklItem],
-            });
-          }
+          addInput(folderKey, sourceName, cklItem);
         }
       } else if (file.ext === ".cklb") {
         const checklistResult = await processChecklistV3(content, systemList);
@@ -272,35 +267,17 @@ export default defineEventHandler(async (event) => {
             itemType: "cklb",
           };
 
-          const existing = needsInput.find((item) => item.folder === sourceName);
-
-          if (existing) {
-            existing.files.push(cklItem);
-          } else {
-            needsInput.push({
-              folder: sourceName,
-              files: [cklItem],
-            });
-          }
+          addInput(folderKey, sourceName, cklItem);
         }
       } else if (file.ext === ".xml") {
-        const existing = needsInput.find((item) => item.folder === sourceName);
-
-        const xmlItem = {
+        addInput(folderKey, sourceName, {
           name: file.originalName,
           fileId: file.fileId,
           itemType: "xml",
-        };
-        if (existing) {
-          existing.files?.push(xmlItem);
-        } else {
-          needsInput.push({
-            folder: sourceName,
-            files: [xmlItem],
-          });
-        }
+        });
       }
     }
+    const needsInput = [...inputGroups.values()];
     const analysis = {
       analysisId,
       boundaryId,
@@ -334,26 +311,16 @@ export default defineEventHandler(async (event) => {
   }
 });
 
-const getSourceName = (relativePath: string, originalName: string): string => {
-  const parts = relativePath.split(/[\\/]/).filter(Boolean);
-
+const getSourceFolder = (relativePath: string, originalName: string) => {
+  const parts = relativePath.split(/[\\/]/).filter((part) => part && part !== ".");
   const checklistIndex = parts.findIndex((part) => part.toLowerCase() === "checklist");
 
-  if (checklistIndex > 0) {
-    return parts[checklistIndex - 1];
-  }
-
-  // individual file upload
-  if (parts.length <= 1) {
-    return originalName;
-  }
-
-  if (parts.length >= 3) {
-    return parts[1];
-  }
-
-  // System/file
-  return parts[0];
+  // Keep the existing logical system folder for Evaluate-STIG and folder uploads.
+  const folderIndex = checklistIndex > 0 ? checklistIndex - 1 : parts.length >= 3 ? 1 : 0;
+  return {
+    folder: parts.length <= 1 ? originalName : parts[folderIndex],
+    logicalPath: parts.slice(0, folderIndex + 1).join("/") || originalName,
+  };
 };
 
 const isEvaluateStigLog = (relativePath: string): boolean => {

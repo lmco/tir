@@ -1,42 +1,32 @@
 import * as fs from "fs";
 import * as path from "path";
-import {ZipFile} from "yazl";
+import { pipeline } from "node:stream/promises";
+import { ZipFile } from "yazl";
 
 export function zipDirectoryContents(sourceDir: string, outputFile: string): Promise<void> {
   const zip = new ZipFile();
-  const writeStream= fs.createWriteStream(outputFile);
+  const output = zip.outputStream;
+  const completion = pipeline(output, fs.createWriteStream(outputFile));
+  zip.on("error", (error) => output.destroy(error));
 
-  fs.readdirSync(sourceDir).forEach((file) => {
-    const filePath = path.join(sourceDir, file);
-    const stat = fs.statSync(filePath);
+  try {
+    addFolderToZip(zip, sourceDir, "");
+    zip.end();
+  } catch (error) {
+    output.destroy(error as Error);
+  }
 
-    if (stat.isDirectory()) {
-      addFolderToZip(zip, filePath, file);
-    } else {
-      zip.addFile(filePath, file);
-    }
-    });
-
-    return new Promise((resolve,reject) => {
-      zip.outputStream.pipe(writeStream);
-      zip.outputStream.on("error", reject);
-      writeStream.on("error", reject);
-      writeStream.on("close",resolve);
-
-      zip.end();
-    });
+  return completion;
 }
 
-const addFolderToZip = (zip: ZipFile, folderPath: string, zipPath: string) => {
-  fs.readdirSync(folderPath).forEach((file) => {
+function addFolderToZip(zip: ZipFile, folderPath: string, zipPath: string) {
+  for (const file of fs.readdirSync(folderPath)) {
     const fullPath = path.join(folderPath, file);
-    const stat = fs.statSync(fullPath);
-    const entryPath = path.posix.join(zipPath.replace(/\\/g, "/"), file);
-    if (stat.isDirectory()) {
+    const entryPath = path.posix.join(zipPath, file);
+    if (fs.statSync(fullPath).isDirectory()) {
       addFolderToZip(zip, fullPath, entryPath);
-    }
-    else {
+    } else {
       zip.addFile(fullPath, entryPath);
     }
-    });
+  }
 }
