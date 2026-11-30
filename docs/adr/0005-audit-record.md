@@ -71,13 +71,14 @@ A change, in this ADR, is a write that has an event in the catalog, other than
 a session starting or ending. An entry that records a change is written on the
 transaction that writes the change, and commits or rolls back with it. Under
 the lockout guard that is the change's own transaction and not the one that
-holds the lock. The helper that writes entries opens no connection of its own.
+holds the lock. When it records a change, the helper that writes entries opens
+no connection of its own.
 
 The actor is the session user and is never taken from the request body or
 query. A successful login has no session yet, so its actor is the User the
 login resolved, and a refused login has no actor. A system event passes a
 system marker in place of a user, and that includes a change a login applies
-on its own, such as a role from a provider's group mappings.
+on its own, such as a role change from a provider's group mappings.
 
 Events are declared in code, in one catalog. An event's name says what was
 attempted, and its outcome carries the result. Each event declares for each
@@ -103,7 +104,7 @@ values, and `strict` is the default.
   a login proceed only when the login's own entry is the only one it has to
   write, and writes that lost entry to the log stream. A login that also
   applies a change with an entry of its own, such as creating an account,
-  binding a placeholder or applying a role from group mappings, is refused
+  binding a placeholder or changing a role through group mappings, is refused
   with that change. What a login stores without an entry, such as the claims
   ADR 0001 refreshes on an Identity, does not count.
 
@@ -163,7 +164,7 @@ The acceptance criteria of lmco/tir#61 confirm this decision.
 - Good, because the entry shares the change's commit.
 - Good, because the entries are queryable by account and time.
 - Good, because one build serves a deployment that must stop on a failed
-  write and one that must keep existing accounts able to sign in.
+  write and one that must not shut every account out while the fault lasts.
 - Bad, because routes without a transaction need one before they can be
   converted.
 
