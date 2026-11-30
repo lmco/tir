@@ -1,6 +1,8 @@
 import * as fs from "fs";
 import * as path from "path";
 import { IncomingMessage } from "http";
+import { Transform } from "stream";
+import { pipeline } from "stream/promises";
 import { parseXml, XMLDocument } from "libxmljs";
 import formidable from "formidable";
 import { DateTime } from "luxon";
@@ -208,63 +210,114 @@ const processZip = async (zipFile: string, outputPath: string): Promise<string[]
   }
 };
 
+const MAX_ZIP_ENTRIES = 5000;
+const MAX_EXTRACTED_BYTES = 1024 * 1024 * 1024;
+
 const extractZip = (sourceZip: string, outputDirectory: string): Promise<string[]> => {
   return new Promise((resolve, reject) => {
     const fileList: string[] = [];
+    let entryCount = 0;
+    let declaredBytes = 0;
+    let extractedBytes = 0;
+    let failed = false;
 
     open(sourceZip, { lazyEntries: true }, (err, zipfile) => {
-      if (err) {
-        reject(err);
+      if (err || !zipfile) {
+        reject(err ?? new Error("Unable to open ZIP file."));
         return;
       }
 
-      zipfile.on("entry", (entry) => {
-        if (
-          path.extname(entry.fileName) === ".ckl" ||
-          path.extname(entry.fileName) === ".cklb" ||
-          path.extname(entry.fileName) === ".xml" ||
-          path.extname(entry.fileName) === ".nessus"
-        ) {
-          const entryPath = path.resolve(outputDirectory, entry.fileName);
+      const fail = (error: Error) => {
+        if (failed) return;
+        failed = true;
+        reject(error);
+        zipfile.close();
+      };
 
-          if (!entryPath.startsWith(path.resolve(outputDirectory) + path.sep)) {
-            reject(new Error("Invalid ZIP entry path"));
-            zipfile.close();
+      zipfile.on("entry", (entry) => {
+        try {
+          entryCount++;
+
+          if (entryCount > MAX_ZIP_ENTRIES) {
+            fail(new Error("ZIP contains too many entries."));
             return;
           }
 
-          fs.mkdirSync(path.dirname(entryPath), { recursive: true });
-          zipfile.openReadStream(entry, (err, readStream) => {
-            if (err) {
-              reject(err);
-            } else {
-              const writeStream = fs.createWriteStream(entryPath);
-              readStream.on("error", reject);
-              writeStream.on("error", reject);
+          if (
+            path.extname(entry.fileName) === ".ckl" ||
+            path.extname(entry.fileName) === ".cklb" ||
+            path.extname(entry.fileName) === ".xml" ||
+            path.extname(entry.fileName) === ".nessus"
+          ) {
+            declaredBytes += entry.uncompressedSize;
 
-              writeStream.on("finish", () => {
-                fileList.push(entryPath);
-                zipfile.readEntry();
+            if (declaredBytes > MAX_EXTRACTED_BYTES) {
+              fail(new Error("ZIP exceeds the maximum extracted size."));
+              return;
+            }
+
+            const entryPath = path.resolve(outputDirectory, entry.fileName);
+
+            if (!entryPath.startsWith(path.resolve(outputDirectory) + path.sep)) {
+              fail(new Error("Invalid ZIP entry path"));
+              return;
+            }
+
+            fs.mkdirSync(path.dirname(entryPath), { recursive: true });
+
+            zipfile.openReadStream(entry, (err, readStream) => {
+              if (err || !readStream) {
+                fail(err ?? new Error("Unable to read ZIP entry."));
+                return;
+              }
+
+              if (failed) {
+                readStream.destroy();
+                return;
+              }
+
+              const sizeLimiter = new Transform({
+                transform(chunk, encoding, callback) {
+                  extractedBytes += chunk.length;
+
+                  if (extractedBytes > MAX_EXTRACTED_BYTES) {
+                    callback(new Error("ZIP exceeds the maximum extracted size."));
+                  } else {
+                    callback(null, chunk);
+                  }
+                },
               });
 
-              readStream.pipe(writeStream);
-            }
-          });
-        } else {
-          zipfile.readEntry();
+              pipeline(readStream, sizeLimiter, fs.createWriteStream(entryPath))
+                .then(() => {
+                  if (failed) return;
+                  fileList.push(entryPath);
+                  zipfile.readEntry();
+                })
+                .catch(fail);
+            });
+          } else {
+            zipfile.readEntry();
+          }
+        } catch (error) {
+          fail(error as Error);
         }
       });
 
       zipfile.on("end", () => {
-        fs.unlinkSync(sourceZip);
-        resolve(fileList);
+        if (failed) return;
+
+        try {
+          fs.unlinkSync(sourceZip);
+          resolve(fileList);
+        } catch (error) {
+          fail(error as Error);
+        }
       });
 
-      zipfile.on("error", (err) => {
-        reject(err);
-      });
+      zipfile.on("error", fail);
 
-      zipfile.readEntry(); // Read first entry
+      zipfile.readEntry();
     });
   });
 };

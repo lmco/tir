@@ -81,9 +81,15 @@ export default defineEventHandler(async (event) => {
   }
 
   for (const system of boundary.Systems ?? []) {
-    const folderName =
+    const rawFolderName =
       groupValue === "host" ? `${system.hostName || system.name}-${system.id}` : system.name;
 
+    const folderName =
+      String(rawFolderName)
+        .replace(/[\\/]/g, "_")
+        .replace(/\.\./g, "_")
+        .replace(/[\x00-\x1f\x7f]/g, "_") || `system-${system.id}`;
+        
     const systemPath = path.join(dirPath, folderName);
 
     try {
