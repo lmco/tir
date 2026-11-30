@@ -1,6 +1,11 @@
-import {ZipFile} from 'yazl';
+import { ZipFile } from "yazl";
 import { System, Boundary } from "../../../db/models";
 import { convertToCKL3 } from "../../utils/checklist_v3";
+
+const safeName = (name: string, fallback: string) =>
+  String(name || fallback)
+    .replace(/[\\/:\x00-\x1f\x7f]/g, "_")
+    .replace(/\.\./g, "_");
 
 export default defineEventHandler(async (event) => {
   const query = await getQuery(event);
@@ -9,7 +14,6 @@ export default defineEventHandler(async (event) => {
   // Use query params to endpoint:
   //       singlestig   (true/false)
   //       boundary     (number)
-
 
   if (checkResult.BoundaryRoleId) {
     const boundary = await Boundary.findByPk(query.BoundaryId as number);
@@ -34,12 +38,12 @@ export default defineEventHandler(async (event) => {
           ? ckl.target_data.host_name || ckl.target_data.tir_name
           : ckl.target_data.tir_name;
 
-      zip.addBuffer(
-        Buffer.from(pretty, "utf8"),
-        `${folderName}/${ckl.title}.cklb`,
-      );
+      const safeFolderName = safeName(folderName, "system");
+      const safeFileName = safeName(ckl.title, "checklist");
+
+      zip.addBuffer(Buffer.from(pretty, "utf8"), `${safeFolderName}/${safeFileName}.cklb`);
     }
-    event.node.res.setHeader('Content-Type', 'application/zip');
+    event.node.res.setHeader("Content-Type", "application/zip");
     const filename = `${boundary.name}-ChecklistsV3.zip`;
 
     event.node.res.setHeader(
@@ -50,8 +54,8 @@ export default defineEventHandler(async (event) => {
     zip.outputStream.pipe(event.node.res);
     zip.end();
     return new Promise((resolve, reject) => {
-      event.node.res.on('finish', resolve);
-      event.node.res.on('error', reject);
+      event.node.res.on("finish", resolve);
+      event.node.res.on("error", reject);
     });
   } else {
     throw createError({

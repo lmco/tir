@@ -1,6 +1,6 @@
 import * as fs from "fs/promises";
 import * as path from "path";
-import { Readable } from "node:stream";
+import { createReadStream } from "node:fs";
 import { sendStream } from "h3";
 import { parseStringPromise } from "xml2js";
 import { buildCklString, getSI_DataByName } from "../../utils/checklist";
@@ -84,7 +84,7 @@ export default defineEventHandler(async (event) => {
       const rawFolderName = groupValue === "host" ? system.hostName || system.name : system.name;
 
       const folderName = `${safeName(rawFolderName, "system")}-${system.id}`;
-      const systemPath = path.join(dirPath, folderName);
+      const systemPath = path.join(dirPath, folderName);etSI_DataByName
 
       try {
         await fs.mkdir(systemPath, { recursive: true });
@@ -123,7 +123,7 @@ export default defineEventHandler(async (event) => {
 
     await zipDirectoryContents(dirPath, zipFileName);
 
-    const stream = Readable.from(await fs.readFile(zipFileName));
+    const stream = createReadStream(zipFileName);
     setResponseHeader(event, "Content-Disposition", `attachment; filename="${boundary.name}.zip"`);
     setResponseHeader(event, "Content-Type", "application/octet-stream");
 
