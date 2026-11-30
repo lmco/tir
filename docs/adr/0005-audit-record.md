@@ -35,7 +35,7 @@ written?
   cannot be written, and a code change for each deployment is not workable.
 - Admins are among the people whose actions are recorded, so what governs the
   record should not be theirs to change from inside the application.
-- A caller with no session must not be able to grow the record at will.
+- A caller who cannot sign in must not be able to grow the record at will.
 
 ## Considered Options
 
@@ -89,7 +89,7 @@ Every event the helper writes is also written to a log stream that is separate
 from the general logger, and an event that is not stored is written only
 there. That stream always reaches standard output and is not subject to the
 level settings of the general logger. A refused login is not stored for now,
-because a caller with no session can produce one at will.
+because a caller who cannot sign in can produce one at will.
 
 The record is append-only as far as the application goes. Nothing in TIR
 updates or deletes an entry. The database does not enforce this.
@@ -130,7 +130,8 @@ An external key that the reset in ADR 0003 has to name is stored.
   start with its entry only in the log stream, and under both values a logout
   ends one whether or not its entry is written.
 - Bad, because under `strict` a fault in the audit write stops every login, an
-  Admin's included, and the repair is made at the database.
+  Admin's included, until the fault is repaired at the database or TIR is
+  restarted under `available`.
 - Bad, because under `available` a login that creates an account, binds a
   placeholder or changes a role is still refused while the fault lasts.
 - Bad, because a refused login has no durable copy inside TIR. It is kept only
@@ -183,7 +184,7 @@ The acceptance criteria of lmco/tir#61 confirm this decision.
 ### The same table with refused logins stored from the start
 
 - Good, because every event is in one place.
-- Bad, because a caller with no session can then add rows as fast as it can
+- Bad, because a caller who cannot sign in can then add rows as fast as it can
   send requests, and under `strict` a full database stops every audited
   action.
 
