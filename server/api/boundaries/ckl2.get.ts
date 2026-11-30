@@ -84,7 +84,7 @@ export default defineEventHandler(async (event) => {
       const rawFolderName = groupValue === "host" ? system.hostName || system.name : system.name;
 
       const folderName = `${safeName(rawFolderName, "system")}-${system.id}`;
-      const systemPath = path.join(dirPath, folderName);etSI_DataByName
+      const systemPath = path.join(dirPath, folderName);
 
       try {
         await fs.mkdir(systemPath, { recursive: true });
