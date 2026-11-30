@@ -24,12 +24,13 @@ written?
 - The reset in ADR 0003 has to read back the entries about an account from a
   point in time, and the recovery it leaves to the audit log needs the entries
   an account made.
-- An audited change must not exist without its entry, and an entry must not
-  exist without its change.
+- Apart from a session starting or ending, an audited change must not exist
+  without its entry, and an entry must not exist without its change.
 - An entry has to read correctly after the account it names is deleted or its
   email changes.
-- The Phase 1 migration records what it did to each account, and a migration
-  cannot call server code.
+- A migration may have to write entries, as the Phase 1 migration might for
+  the accounts it leaves with no Identity (ADR 0003), and a migration cannot
+  call server code.
 - Deployments differ on whether TIR should stop or keep running when an entry
   cannot be written, and a code change for each deployment is not workable.
 - Admins are among the people whose actions are recorded, so what governs the
@@ -49,9 +50,9 @@ written?
 ## Decision Outcome
 
 Chosen option: "An audit table written with each change, copied to a separate
-log stream, with the failure behaviour set by the deployment", because under
-it a change and its entry cannot come apart, the application can read the
-entries back, and a deployment chooses its own answer to a failed write
+log stream, with the failure behaviour set by the deployment", because it
+saves a change and its entry in one transaction, lets the application read the
+entries back, and lets a deployment choose its own answer to a failed write
 without a code change.
 
 One table is the audit record, and a row in it is what ADR 0001, ADR 0002 and
@@ -66,10 +67,11 @@ the server as text in UTC, so they sort and compare as text on SQLite and on
 Postgres. A migration that cannot call the helper inserts its own rows, and
 they read as system events.
 
-An entry that records a change is written on the transaction that writes the
-change, and commits or rolls back with it. Under the lockout guard that is the
-change's own transaction and not the one that holds the lock. The helper that
-writes entries opens no connection of its own.
+A change, in this ADR, is a write that has an event in the catalog, other than
+a session starting or ending. An entry that records a change is written on the
+transaction that writes the change, and commits or rolls back with it. Under
+the lockout guard that is the change's own transaction and not the one that
+holds the lock. The helper that writes entries opens no connection of its own.
 
 The actor is the session user and is never taken from the request body or
 query. A successful login has no session yet, so its actor is the User the
@@ -82,11 +84,11 @@ attempted, and its outcome carries the result. Each event declares for each
 outcome whether it is stored in the table. Nothing in the application turns an
 event off.
 
-Every event is also written to a log stream that is separate from the general
-logger, and an event that is not stored is written only there. That stream
-always reaches standard output and is not subject to the level settings of the
-general logger. A refused login is not stored for now, because a caller with
-no session can produce one at will.
+Every event the helper writes is also written to a log stream that is separate
+from the general logger, and an event that is not stored is written only
+there. That stream always reaches standard output and is not subject to the
+level settings of the general logger. A refused login is not stored for now,
+because a caller with no session can produce one at will.
 
 The record is append-only as far as the application goes. Nothing in TIR
 updates or deletes an entry. The database does not enforce this.
@@ -105,10 +107,9 @@ values, and `strict` is the default.
   with that change. What a login stores without an entry, such as the claims
   ADR 0001 refreshes on an Identity, does not count.
 
-Three kinds of event are never refused and are written on a best-effort basis
-under both values: one that is itself a refusal, such as a refused login, one
-whose refusal would leave TIR less safe, such as a logout, and one with no
-request to refuse, such as application start.
+A refused login, a session ending and application start are never refused, and
+are written on a best-effort basis under both values. None of them is a
+change.
 
 The source address in an entry is the address of the socket peer unless the
 deployment sets a trusted proxy depth. An entry and a log line never hold a
@@ -117,22 +118,22 @@ An external key that the reset in ADR 0003 has to name is stored.
 
 ### Consequences
 
-- Good, because a change and its entry commit or roll back together. A
-  login's own session under `available` is the one exception.
+- Good, because a change and its entry commit or roll back together.
 - Good, because the reset in ADR 0003 can list the edits made since a bind
   with one query on the table.
 - Good, because an Admin cannot lower a level or flip a switch to stop events
   from being recorded.
 - Bad, because every route that records a change has to run that change in a
   transaction, and several, the user edit among them, do not today.
-- Bad, because under `available` a session can exist whose entry is only in
-  the log stream.
-- Bad, because under `strict` a fault in the audit write stops every login,
-  an Admin's included, and the repair is made at the database.
+- Bad, because a session is outside that guarantee. Under `available` one can
+  start with its entry only in the log stream, and under both values a logout
+  ends one whether or not its entry is written.
+- Bad, because under `strict` a fault in the audit write stops every login, an
+  Admin's included, and the repair is made at the database.
 - Bad, because under `available` a login that creates an account, binds a
   placeholder or changes a role is still refused while the fault lasts.
-- Bad, because a refused login has no durable copy inside TIR. It is kept
-  only by whatever collects the log stream.
+- Bad, because a refused login has no durable copy inside TIR. It is kept only
+  by whatever collects the log stream.
 - Bad, because append-only holds only against the application. Someone with
   access to the database can change or remove an entry.
 - Bad, because nothing removes entries, so the table grows for as long as TIR
