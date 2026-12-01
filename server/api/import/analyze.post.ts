@@ -13,7 +13,7 @@ import { processChecklistV3 } from "~/utils/checklistV3";
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig();
   const analysisId = crypto.randomUUID();
-
+  await userCheck(event);
   const importsRoot = path.join(config.temp_folder, "imports");
   cleanupOldImports(importsRoot, 6);
 
@@ -30,7 +30,6 @@ export default defineEventHandler(async (event) => {
   fs.mkdirSync(extractedDir, { recursive: true });
 
   try {
-    await userCheck(event);
     const body = await processNodeRequest(event.node.req, uploadsDir);
 
     const boundaryId = Array.isArray(body.BoundaryId) ? body.BoundaryId[0] : body.BoundaryId;
@@ -339,7 +338,9 @@ const cleanupOldImports = (importsRoot: string, maxAgeHours = 6) => {
   if (!fs.existsSync(importsRoot)) {
     return;
   }
+
   const now = Date.now();
+  const maxAgeMs = maxAgeHours * 60 * 60 * 1000;
 
   for (const entry of fs.readdirSync(importsRoot)) {
     const fullPath = path.join(importsRoot, entry);
@@ -349,12 +350,25 @@ const cleanupOldImports = (importsRoot: string, maxAgeHours = 6) => {
       if (!stats.isDirectory()) {
         continue;
       }
-      const ageHours = (now - stats.mtimeMs) / (1000 * 60 * 60);
 
-      if (ageHours > maxAgeHours) {
-        fs.rmSync(fullPath, { recursive: true, force: true });
+      if (now - stats.mtimeMs <= maxAgeMs) {
+        continue;
       }
-    } catch {}
+
+      const commitPath = path.join(fullPath, ".committing");
+
+      if (fs.existsSync(commitPath)) {
+        const commitStats = fs.statSync(commitPath);
+
+        if (now - commitStats.mtimeMs <= maxAgeMs) {
+          continue;
+        }
+      }
+
+      fs.rmSync(fullPath, { recursive: true, force: true });
+    } catch (error) {
+      logger.error(`Failed to clean up import session ${entry}: ${error}`);
+    }
   }
 };
 

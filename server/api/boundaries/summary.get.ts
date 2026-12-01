@@ -488,12 +488,23 @@ export default defineEventHandler(async (event) => {
     Not_Applicable: 0,
     Not_Reviewed: 0,
   };
-  const revName = boundary.PolicyDocument?.version ? `rev${boundary.PolicyDocument.version}` : null;
+  if (!boundary.PolicyDocument) {
+    throw createError({
+      statusCode: 422,
+      statusMessage: "A policy document is required to generate the SCTM.",
+    });
+  }
 
-  const revision = revName ? await ControlRevision.findOne({ where: { name: revName } }) : null;
+  const revName = `rev${boundary.PolicyDocument.version}`;
+  const revision = await ControlRevision.findOne({
+    where: { name: revName },
+  });
 
   if (!revision) {
-    logger.error(`Control Revision ${revName ?? "undefined"} not found. Skipping SCTM.`);
+    throw createError({
+      statusCode: 422,
+      statusMessage: `Control Revision ${revName} not found.`,
+    });
   }
 
   let controlRecords = revision

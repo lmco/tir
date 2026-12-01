@@ -51,12 +51,37 @@ export default defineEventHandler(async (event) => {
       `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
     );
 
+    const result = new Promise<void>((resolve, reject) => {
+      let settled = false;
+
+      const done = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+
+        if (error) reject(error);
+        else resolve();
+      };
+
+      event.node.res.once("finish", () => done());
+
+      event.node.res.once("close", () => {
+        if (!event.node.res.writableFinished) {
+          done(new Error("Checklist download closed"));
+        }
+      });
+
+      event.node.res.once("error", done);
+
+      zip.outputStream.once("error", (error) => {
+        event.node.res.destroy(error);
+        done(error);
+      });
+    });
+
     zip.outputStream.pipe(event.node.res);
     zip.end();
-    return new Promise((resolve, reject) => {
-      event.node.res.on("finish", resolve);
-      event.node.res.on("error", reject);
-    });
+
+    return await result;
   } else {
     throw createError({
       statusCode: 403,

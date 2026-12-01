@@ -127,8 +127,10 @@ export default defineEventHandler(async (event) => {
   // Keep the outcome and analysis owner metadata until the session expires, but remove staged files.
   const saveOutcome = (outcome: {
     status: "complete" | "failed";
-    skippedFiles: string[];
     success: boolean;
+    filesWritten: number;
+    filesSkipped: number;
+    skippedFiles: string[];
   }) => {
     const pendingPath = path.join(commitDir, "outcome.tmp");
     fs.writeFileSync(pendingPath, JSON.stringify(outcome));
@@ -136,6 +138,7 @@ export default defineEventHandler(async (event) => {
   };
 
   const skippedFiles: string[] = [];
+  let filesWritten = 0;
   try {
     for (const file of analyzableFiles) {
       if (typeof file.fileId !== "string" || !file.fileId) {
@@ -157,6 +160,7 @@ export default defineEventHandler(async (event) => {
         );
 
       if (!systemId && !hasNessusMatches) {
+        skippedFiles.push(file.originalName);
         continue;
       }
 
@@ -177,6 +181,7 @@ export default defineEventHandler(async (event) => {
           continue;
         }
         await updateSystemLastUpdate([systemId]);
+        filesWritten++;
       }
 
       if (file.ext === ".cklb") {
@@ -189,6 +194,7 @@ export default defineEventHandler(async (event) => {
           continue;
         }
         await updateSystemLastUpdate([systemId]);
+        filesWritten++;
       }
 
       if (file.ext === ".nessus") {
@@ -213,11 +219,15 @@ export default defineEventHandler(async (event) => {
         if (nessusMatches.length > 0) {
           await importNessus(fileData, nessusMatches);
           await updateSystemLastUpdate(nessusMatches.map((match) => match.SystemId));
+          filesWritten++;
         }
       }
 
       if (file.ext === ".xml") {
-        if (!assignment?.systemId) continue;
+        if (!assignment?.systemId){
+          skippedFiles.push(file.originalName);
+          continue;
+        } 
 
         let isValid = false;
 
@@ -236,14 +246,27 @@ export default defineEventHandler(async (event) => {
 
         await importXccdf(fileData, systemId);
         await updateSystemLastUpdate([systemId]);
+        filesWritten++;
       }
     }
-    const outcome = { status: "complete" as const, success: true, skippedFiles };
+    const outcome = {
+      status: "complete" as const,
+      success: true,
+      filesWritten,
+      filesSkipped: skippedFiles.length,
+      skippedFiles,
+    };
     saveOutcome(outcome);
     return outcome;
   } catch (error) {
     try {
-      saveOutcome({ status: "failed", success: false, skippedFiles });
+      saveOutcome({
+        status: "failed",
+        success: false,
+        filesWritten,
+        filesSkipped: skippedFiles.length,
+        skippedFiles,
+      });
     } catch (outcomeError) {
       logger.error(`Failed to save import outcome: ${outcomeError}`);
     }
