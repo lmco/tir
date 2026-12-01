@@ -1,7 +1,7 @@
 import * as fs from "fs/promises";
 import * as path from "path";
 import { createReadStream } from "node:fs";
-import { sendStream } from "h3";
+import { pipeline } from "node:stream/promises";
 import { parseStringPromise } from "xml2js";
 import { buildCklString, getSI_DataByName } from "../../utils/checklist";
 import { Boundary, Boundary_User, System } from "~/db/models";
@@ -111,7 +111,9 @@ export default defineEventHandler(async (event) => {
 
           const safeStigId = safeName(cklStigId, "unknown");
 
-          await fs.writeFile(path.join(systemPath, `${safeStigId}.ckl`), cklString);
+          await fs.writeFile(path.join(systemPath, `${safeStigId}.ckl`), cklString, {
+            flag: "wx",
+          });
         }
       } else {
         const cklString = await buildCklString(system.id, false, ignoreOverrides);
@@ -127,7 +129,7 @@ export default defineEventHandler(async (event) => {
     setResponseHeader(event, "Content-Disposition", `attachment; filename="${boundary.name}.zip"`);
     setResponseHeader(event, "Content-Type", "application/octet-stream");
 
-    return await sendStream(event, stream);
+    await pipeline(stream, event.node.res);
   } finally {
     await fs.rm(requestDir, { recursive: true, force: true }).catch((error) => {
       logger.error(`Failed to clean up checklist export: ${error}`);
