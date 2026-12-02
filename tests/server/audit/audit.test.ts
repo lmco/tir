@@ -173,6 +173,33 @@ describe("a change", () => {
     expect(await entries()).toHaveLength(0);
   });
 
+  test("in a savepoint that rolls back is not reported when the outer transaction commits", async () => {
+    await db.sequelize.transaction(async (transaction) => {
+      await Account.create({ role: 1 }, { transaction });
+      const inner = db.sequelize.transaction({ transaction }, async (savepoint) => {
+        await audit(signedIn(), roleChange, savepoint);
+        throw new Error("inner failed");
+      });
+      await expect(inner).rejects.toThrow("inner failed");
+    });
+
+    expect(await Account.count()).toBe(1);
+    expect(await entries()).toHaveLength(0);
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  test("in a savepoint that commits is reported once the outer transaction commits", async () => {
+    await db.sequelize.transaction(async (transaction) => {
+      await db.sequelize.transaction({ transaction }, (savepoint) =>
+        audit(signedIn(), roleChange, savepoint),
+      );
+      expect(info).not.toHaveBeenCalled();
+    });
+
+    expect(await entries()).toHaveLength(1);
+    expect(info).toHaveBeenCalledTimes(1);
+  });
+
   test("is refused when its entry cannot be written, under either policy", async () => {
     for (const policy of ["strict", "available"]) {
       settings.failurePolicy = policy;
