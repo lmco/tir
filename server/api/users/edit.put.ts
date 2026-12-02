@@ -10,6 +10,7 @@ import {
 import { availableMethods, loadAuthConfig } from "~/server/utils/config/authConfig";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
 import { SessionService } from "~/server/auth/sessionService";
+import { audit } from "~/server/audit/audit";
 
 const sessionService = new SessionService();
 
@@ -34,6 +35,7 @@ export default defineEventHandler(async (event) => {
 
   const orginalUser = user.email;
   const methodBeforeEdit = accountMethod(user);
+  const roleBeforeEdit = user.UserRoleId;
 
   if (body.email) {
     if (body.email !== user?.email) {
@@ -126,7 +128,20 @@ export default defineEventHandler(async (event) => {
       if (anyAdminCanSignIn(others, available) && !anyAdminCanSignIn(after, available)) {
         throw createError({ statusCode: 400, statusMessage: LOCKOUT_REFUSAL });
       }
-      await user.save();
+      await sequelize.transaction(async (transaction) => {
+        await user.save({ transaction });
+        if (!roleChange) return;
+        await audit(
+          event,
+          {
+            action: "user.role.change",
+            outcome: "success",
+            target: { type: "User", id: user.id, label: orginalUser, affectedUserId: user.id },
+            detail: { from: { UserRoleId: roleBeforeEdit }, to: { UserRoleId: user.UserRoleId } },
+          },
+          transaction,
+        );
+      });
     });
   }
 

@@ -6,6 +6,7 @@ import { SessionService } from "./sessionService";
 import { demotionLocksOut, signInRefusal } from "./signInMethod";
 import { availableMethods, loadAuthConfig } from "~/server/utils/config/authConfig";
 import type { AuthEvent, SignInMethod } from "~/types/auth";
+import { audit } from "~/server/audit/audit";
 
 export interface TestLoginResult {
   providerId: string;
@@ -71,7 +72,12 @@ export abstract class AuthProvider {
     let user = await User.findOne({ where: { email } });
     const refusal = user && signInRefusal(user, authMethod);
     if (refusal) {
-      logger.info({ service: "auth", message: `Refused ${authMethod} login for ${email}: sign-in method mismatch` });
+      await audit(event, {
+        action: "auth.login",
+        outcome: "denied",
+        target: { type: "User", id: user!.id, label: email, affectedUserId: user!.id },
+        detail: { authMethod, reason: "sign-in method mismatch" },
+      });
       throw new H3Error(refusal);
     }
     if (!user) {
@@ -118,9 +124,7 @@ export abstract class AuthProvider {
       logger.info({ service: "auth", message: `Local password cleared for ${email} after first ${authMethod} login` });
     }
 
-    logger.info({ service: "auth", message: `Successful ${authMethod} login for: ${email}` });
-
-    const sessionId = await sessionService.createSession(user.id, event, {
+    const sessionId = await sessionService.createSession(user, event, {
       authMethod,
       ipAddress: event.node.req.headers["x-forwarded-for"] || event.node.req.socket?.remoteAddress,
       userAgent: event.node.req.headers["user-agent"],
