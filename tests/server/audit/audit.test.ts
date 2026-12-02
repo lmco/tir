@@ -139,6 +139,40 @@ describe("a change", () => {
     expect(info).not.toHaveBeenCalled();
   });
 
+  test("is not reported as stored when the commit itself fails", async () => {
+    const queryInterface = db.sequelize.getQueryInterface();
+    // The connection drops at COMMIT, so the database rolls the transaction back.
+    vi.spyOn(queryInterface, "commitTransaction").mockImplementationOnce(
+      async (transaction, options) => {
+        await queryInterface.rollbackTransaction(transaction, options);
+        throw new Error("connection lost");
+      },
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const change = db.sequelize.transaction(async (transaction) => {
+      await Account.create({ role: 1 }, { transaction });
+      await audit(signedIn(), roleChange, transaction);
+    });
+
+    await expect(change).rejects.toThrow("connection lost");
+    expect(info).not.toHaveBeenCalled();
+    expect(await entries()).toHaveLength(0);
+  });
+
+  test("inside a savepoint is reported only when the outer transaction commits", async () => {
+    const outer = db.sequelize.transaction(async (transaction) => {
+      await db.sequelize.transaction({ transaction }, (savepoint) =>
+        audit(signedIn(), roleChange, savepoint),
+      );
+      expect(info).not.toHaveBeenCalled();
+      throw new Error("outer failed");
+    });
+
+    await expect(outer).rejects.toThrow("outer failed");
+    expect(info).not.toHaveBeenCalled();
+    expect(await entries()).toHaveLength(0);
+  });
+
   test("is refused when its entry cannot be written, under either policy", async () => {
     for (const policy of ["strict", "available"]) {
       settings.failurePolicy = policy;
@@ -314,14 +348,34 @@ describe("the audit record", () => {
   test("is append-only", async () => {
     await audit(SYSTEM, { action: "app.start", outcome: "success" });
     const entry = (await AuditLog.findOne())!;
+    const where = { id: entry.id };
+    const changed = { ...entry.get({ plain: true }), outcome: "denied" };
 
     await expect(entry.update({ outcome: "denied" })).rejects.toThrow("append-only");
     await expect(entry.destroy()).rejects.toThrow("append-only");
-    await expect(AuditLog.update({ outcome: "denied" }, { where: {} })).rejects.toThrow(
+    await expect(entry.increment("actorUserId")).rejects.toThrow("append-only");
+    await expect(entry.decrement("actorUserId")).rejects.toThrow("append-only");
+    await expect(AuditLog.update({ outcome: "denied" }, { where })).rejects.toThrow("append-only");
+    await expect(AuditLog.update({ outcome: "denied" }, { where, hooks: false })).rejects.toThrow(
       "append-only",
     );
-    await expect(AuditLog.destroy({ where: {} })).rejects.toThrow("append-only");
+    await expect(AuditLog.destroy({ where, hooks: false })).rejects.toThrow("append-only");
     await expect(AuditLog.truncate()).rejects.toThrow("append-only");
+    await expect(AuditLog.upsert(changed)).rejects.toThrow("append-only");
+    await expect(AuditLog.increment("actorUserId", { where })).rejects.toThrow("append-only");
+    await expect(AuditLog.decrement("actorUserId", { where })).rejects.toThrow("append-only");
+    await expect(
+      AuditLog.bulkCreate([changed], { updateOnDuplicate: ["outcome"] }),
+    ).rejects.toThrow("append-only");
+
+    const stored = await entries();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ outcome: "success", actorUserId: null });
+  });
+
+  test("still takes a plain bulk insert", async () => {
+    const time = new Date().toISOString();
+    await AuditLog.bulkCreate([{ time, action: "app.start", outcome: "success" } as any]);
     expect(await entries()).toHaveLength(1);
   });
 });
