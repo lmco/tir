@@ -146,12 +146,20 @@ async function insertBestEffort(row: AuditRow) {
  * also run when the commit fails, and a savepoint that commits can still be rolled back.
  */
 function afterConfirmedCommit(transaction: Transaction, log: () => void) {
-  let outermost: any = transaction;
-  while (outermost.parent) outermost = outermost.parent;
-  const commit = outermost.commit.bind(outermost);
-  outermost.commit = async () => {
+  let undone = false;
+  let current: any = transaction;
+  while (current.parent) {
+    const rollback = current.rollback.bind(current);
+    current.rollback = async () => {
+      undone = true;
+      await rollback();
+    };
+    current = current.parent;
+  }
+  const commit = current.commit.bind(current);
+  current.commit = async () => {
     await commit();
-    log();
+    if (!undone) log();
   };
 }
 
