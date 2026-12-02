@@ -141,6 +141,20 @@ async function insertBestEffort(row: AuditRow) {
   logEntry(row, true);
 }
 
+/**
+ * Runs `log` once the outermost transaction has committed. Sequelize's own afterCommit hooks
+ * also run when the commit fails, and a savepoint that commits can still be rolled back.
+ */
+function afterConfirmedCommit(transaction: Transaction, log: () => void) {
+  let outermost: any = transaction;
+  while (outermost.parent) outermost = outermost.parent;
+  const commit = outermost.commit.bind(outermost);
+  outermost.commit = async () => {
+    await commit();
+    log();
+  };
+}
+
 /** The one insert, on the caller's transaction. The log line waits for the commit. */
 async function insertOrRefuse(row: AuditRow, transaction: Transaction) {
   try {
@@ -158,7 +172,7 @@ async function insertOrRefuse(row: AuditRow, transaction: Transaction) {
       statusMessage: "The action was refused because its audit entry could not be written.",
     });
   }
-  transaction.afterCommit(() => logEntry(row, true));
+  afterConfirmedCommit(transaction, () => logEntry(row, true));
 }
 
 /**

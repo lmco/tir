@@ -5,8 +5,18 @@ import {
   type InferAttributes,
   type InferCreationAttributes,
   type CreationOptional,
+  type SaveOptions,
 } from "sequelize";
 
+function refuseWrite(): Promise<never> {
+  return Promise.reject(
+    new Error("The audit record is append-only. An entry cannot be changed or deleted."),
+  );
+}
+
+// Append-only is enforced on the methods and not with hooks, because a caller can switch hooks
+// off and increment never runs them. Truncate, decrement and an instance update all go through
+// the methods below.
 export class AuditLog extends Model<InferAttributes<AuditLog>, InferCreationAttributes<AuditLog>> {
   declare id: CreationOptional<number>;
   declare time: string;
@@ -28,6 +38,36 @@ export class AuditLog extends Model<InferAttributes<AuditLog>, InferCreationAttr
   declare route: string | null;
   declare instance: string | null;
   declare detail: Record<string, unknown> | null;
+
+  static update(): Promise<never> {
+    return refuseWrite();
+  }
+
+  static destroy(): Promise<never> {
+    return refuseWrite();
+  }
+
+  static upsert(): Promise<never> {
+    return refuseWrite();
+  }
+
+  static increment(): Promise<never> {
+    return refuseWrite();
+  }
+
+  static bulkCreate(records: any, options?: any): Promise<any> {
+    if (options?.updateOnDuplicate) return refuseWrite();
+    return super.bulkCreate.call(this, records, options);
+  }
+
+  save(options?: SaveOptions<InferAttributes<AuditLog>>): Promise<this> {
+    if (!this.isNewRecord) return refuseWrite();
+    return super.save(options);
+  }
+
+  destroy(): Promise<never> {
+    return refuseWrite();
+  }
 }
 
 // Sequelize writes the column name into a definition, so each attribute needs an object of its own.
@@ -69,13 +109,3 @@ AuditLog.init(
     noIsoTimestamps: true,
   },
 );
-
-function refuseWrite(): never {
-  throw new Error("The audit record is append-only. An entry cannot be changed or deleted.");
-}
-
-AuditLog.addHook("beforeUpdate", refuseWrite);
-AuditLog.addHook("beforeDestroy", refuseWrite);
-AuditLog.addHook("beforeBulkUpdate", refuseWrite);
-AuditLog.addHook("beforeBulkDestroy", refuseWrite);
-AuditLog.addHook("beforeUpsert", refuseWrite);
