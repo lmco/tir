@@ -30,7 +30,7 @@
               <div class="overflow-y-hidden">
                 <div class="border-b border-gray-400 pb-5 dark:border-gray-200 sm:pb-0">
                   <div class="mt-3 sm:mt-4">
-                    <div class="hidden sm:block">
+                    <div>
                       <nav class="-mb-px flex space-x-8">
                         <a
                           v-for="(tab, index) in tabs"
@@ -221,6 +221,7 @@
                         aria-describedby="comments-description"
                         type="radio"
                         class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                        name="checklistVersion"
                       />
                     </div>
                     <div class="ml-3 text-sm leading-6">
@@ -237,6 +238,7 @@
                           aria-describedby="comments-description"
                           type="radio"
                           class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                          name="checklistVersion"
                         />
                       </div>
                       <div class="ml-3 text-sm leading-6">
@@ -255,6 +257,7 @@
                         aria-describedby="comments-description"
                         type="radio"
                         class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                        name="groupValue"
                       />
                     </div>
                     <div class="group relative ml-3 text-sm leading-6">
@@ -276,6 +279,7 @@
                           aria-describedby="comments-description"
                           type="radio"
                           class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                          name="groupValue"
                         />
                       </div>
                       <div class="group relative ml-3 text-sm leading-6">
@@ -302,7 +306,7 @@
                       />
                     </div>
                     <div class="ml-3 text-sm leading-6">
-                      <label for="comments" class="font-medium text-gray-800 dark:text-white"
+                      <label for="singleStigPerCkl" class="font-medium text-gray-800 dark:text-white"
                         >Single STIG per Checklist</label
                       >
                       <p id="comments-description" class="text-gray-300">
@@ -532,6 +536,13 @@ const notificationStore = useNotificationStore();
 
 async function downloadBlob(url: string, filename: string, init?: RequestInit) {
   const response = await fetch(url, init);
+  if (!response.ok) {
+    notificationStore.addNotification({
+      type: "error",
+      message: `Export failed (${response.status}).`,
+    });
+    return;
+  }
   const blob = await response.blob();
   const objectUrl = window.URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -569,10 +580,11 @@ const poamDownload = async () => {
 };
 
 const findingsDownload = async () => {
+  const selectedStatuses = [...checkedStatus.value];
   const { data: currentUser } = await useFetch("/api/auth/currentUser");
   const bodyData = {
     BoundaryId: boundaryId,
-    filterStatus: checkedStatus.value,
+    filterStatus: selectedStatuses,
     userEmail: currentUser.value.email,
   };
 
@@ -583,7 +595,7 @@ const findingsDownload = async () => {
   })
     .then((response) => response.blob())
     .then((blob) => {
-      const filename = checkedStatus.value.includes("RMF") ? `${boundaryName}-RMF` : boundaryName;
+      const filename = selectedStatuses.includes("RMF") ? `${boundaryName}-RMF` : boundaryName;
       const url = window.URL.createObjectURL(new Blob([blob]));
       const link = document.createElement("a");
       link.href = url;
@@ -704,11 +716,8 @@ const nessusDownload = async () => {
 };
 
 const ppsmDownload = async () => {
-  const { data: currentUser } = await useFetch("/api/auth/currentUser");
-
   const queryParams = new URLSearchParams();
   queryParams.append("BoundaryId", boundaryId);
-  queryParams.append("userEmail", currentUser.value.email);
   await downloadBlob(`/api/boundaries/ppsm?${queryParams}`, `${boundaryName}_ppsm.xlsx`);
 };
 
@@ -719,10 +728,8 @@ const hdfDownload = async () => {
 };
 
 const softwareListDownload = async () => {
-  const { data: currentUser } = await useFetch("/api/auth/currentUser");
   const queryParams = new URLSearchParams();
   queryParams.append("BoundaryId", boundaryId);
-  queryParams.append("userEmail", currentUser.value.email);
   await downloadBlob(`/api/export/sw?${queryParams}`, `${boundaryName}_SW_HW_Export.xlsx`);
 };
 

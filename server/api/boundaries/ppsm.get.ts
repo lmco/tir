@@ -876,7 +876,7 @@ export default defineEventHandler(async (event) => {
     setResponseHeader(event, "Content-Type", "application/octet-stream");
     logger.info({
       service: "Boundary",
-      message: `${body.userEmail} Generated PPSM for: ${boundary.name}`,
+      message: `${checkResult.user.email} Generated PPSM for: ${boundary.name}`,
     });
     return sendStream(event, stream);
   } else {
