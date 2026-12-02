@@ -1780,12 +1780,16 @@ const getSystemNameById = (systemId: number | string) => {
 
 async function handleImportFiles(){
   const input = document.getElementById("uploadResultsMultiple") as HTMLInputElement | null;
-  await analyzeImportFromFiles(input?.files ?? null);
+  const files = input?.files ? Array.from(input.files) : [];
+  if (input) input.value = "";
+  await analyzeImportFromFiles(files);
 }
 
 async function handleImportFolder(){
   const input = document.getElementById("uploadResultsFolder") as HTMLInputElement | null;
-   await analyzeImportFromFiles(input?.files ?? null);
+  const files = input?.files ? Array.from(input.files) : [];
+  if (input) input.value = "";
+  await analyzeImportFromFiles(files);
 }
 
 type AnalyzeImportResponse ={
@@ -1803,8 +1807,8 @@ const commitBusy = ref(false);
 const commitState = ref<"ready" | "uncertain" | "failed">("ready");
 const commitIssue = ref("");
 
-async function analyzeImportFromFiles(fileList: FileList | null) {
-  if (!fileList || fileList.length === 0 || commitBusy.value) {
+async function analyzeImportFromFiles(files: File[]) {
+  if (files.length === 0 || commitBusy.value) {
     return;
   }
 
@@ -1826,7 +1830,7 @@ async function analyzeImportFromFiles(fileList: FileList | null) {
 
   formdata.append("BoundaryId", String(boundaryId));
 
-  for (const file of Array.from(fileList)) {
+  for (const file of files) {
     formdata.append("files", file);
     formdata.append("relativePaths", file.webkitRelativePath || file.name);
   }
