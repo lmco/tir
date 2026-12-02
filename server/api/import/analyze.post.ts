@@ -3,7 +3,7 @@ import * as path from "path";
 import { IncomingMessage } from "http";
 import { pipeline } from "stream/promises";
 import { Transform } from "stream";
-import formidable from "formidable";
+import formidable, { errors as formidableErrors } from "formidable";
 import * as yauzl from "yauzl";
 import { System } from "../../../db/models";
 import { processNessus } from "~/utils/nessus";
@@ -30,7 +30,9 @@ export default defineEventHandler(async (event) => {
   fs.mkdirSync(extractedDir, { recursive: true });
 
   try {
-    const body = await processNodeRequest(event.node.req, uploadsDir);
+    const body = await processNodeRequest(event.node.req, uploadsDir).catch((error) => {
+      throw uploadError(error);
+    });
 
     const boundaryId = Array.isArray(body.BoundaryId) ? body.BoundaryId[0] : body.BoundaryId;
     if (!body.BoundaryId) {
@@ -495,6 +497,31 @@ const extractFilesFromZip = async (
   return extractedFiles;
 };
 
+const MAX_UPLOAD_BYTES = 350 * 1024 * 1024;
+
+const uploadError = (error: { code?: number }) => {
+  switch (error.code) {
+    case formidableErrors.noEmptyFiles:
+      return createError({
+        statusCode: 400,
+        statusMessage: "The upload contains an empty file. Remove it and try again.",
+      });
+    case formidableErrors.maxFieldsExceeded:
+      return createError({
+        statusCode: 413,
+        statusMessage: "Too many files in one import. Import fewer files at a time.",
+      });
+    case formidableErrors.biggerThanMaxFileSize:
+    case formidableErrors.biggerThanTotalMaxFileSize:
+      return createError({
+        statusCode: 413,
+        statusMessage: `The upload is larger than the ${MAX_UPLOAD_BYTES / 1024 / 1024} MB limit.`,
+      });
+    default:
+      return error;
+  }
+};
+
 /**
  * @param {import('http').IncomingMessage} req
  */
@@ -503,7 +530,7 @@ function processNodeRequest(req: IncomingMessage, uploadDir: string,): Promise<R
     /** @see https://github.com/node-formidable/formidable/ */
     const form = formidable({
       multiples: true,
-      maxFileSize: 350 * 1024 * 1024,
+      maxFileSize: MAX_UPLOAD_BYTES,
       uploadDir,
     });
 

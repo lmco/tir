@@ -1807,8 +1807,27 @@ const commitBusy = ref(false);
 const commitState = ref<"ready" | "uncertain" | "failed">("ready");
 const commitIssue = ref("");
 
-async function analyzeImportFromFiles(files: File[]) {
-  if (files.length === 0 || commitBusy.value) {
+const importFileExtensions = [".ckl", ".cklb", ".xml", ".nessus", ".zip"];
+const evaluateStigDetectionLog = "evaluate-stig.log";
+const isImportFile = (name: string) => {
+  const lower = name.toLowerCase();
+  return (
+    lower === evaluateStigDetectionLog || importFileExtensions.some((ext) => lower.endsWith(ext))
+  );
+};
+
+async function analyzeImportFromFiles(selectedFiles: File[]) {
+  if (selectedFiles.length === 0 || commitBusy.value) {
+    return;
+  }
+
+  const files = selectedFiles.filter((file) => isImportFile(file.name));
+  if (files.length === 0) {
+    notificationStore.addNotification({
+      type: "error",
+      message:
+        "No supported import files found. Supported types: .ckl, .cklb, .xml, .nessus, .zip.",
+    });
     return;
   }
 
