@@ -14,6 +14,8 @@ interface OutcomeRule {
   allowsNoActor?: true;
 }
 
+const STOPPED = { write: "bestEffort", stored: false, allowsNoActor: true } as const;
+
 // The action names what was attempted and the outcome carries the result. An outcome that is not
 // declared here cannot be written.
 export const AUDIT_EVENTS = {
@@ -24,9 +26,11 @@ export const AUDIT_EVENTS = {
     success: { write: "session", stored: true },
     // A caller with no session can produce these at will, so they stay out of the table.
     denied: { write: "bestEffort", stored: false, allowsNoActor: true },
+    failure: STOPPED,
   },
   "user.role.change": {
     success: { write: "change", stored: true },
+    failure: STOPPED,
   },
 } as const satisfies Record<string, Partial<Record<AuditOutcome, OutcomeRule>>>;
 

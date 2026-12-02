@@ -35,7 +35,6 @@ export default defineEventHandler(async (event) => {
 
   const orginalUser = user.email;
   const methodBeforeEdit = accountMethod(user);
-  const roleBeforeEdit = user.UserRoleId;
 
   if (body.email) {
     if (body.email !== user?.email) {
@@ -129,15 +128,25 @@ export default defineEventHandler(async (event) => {
         throw createError({ statusCode: 400, statusMessage: LOCKOUT_REFUSAL });
       }
       await sequelize.transaction(async (transaction) => {
+        const rowBeforeSave = await User.findByPk(user.id, {
+          attributes: ["UserRoleId"],
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (!rowBeforeSave)
+          throw createError({ statusCode: 404, statusMessage: "User not found." });
         await user.save({ transaction });
-        if (!roleChange) return;
+        if (!roleChange || rowBeforeSave.UserRoleId === user.UserRoleId) return;
         await audit(
           event,
           {
             action: "user.role.change",
             outcome: "success",
             target: { type: "User", id: user.id, label: orginalUser, affectedUserId: user.id },
-            detail: { from: { UserRoleId: roleBeforeEdit }, to: { UserRoleId: user.UserRoleId } },
+            detail: {
+              from: { UserRoleId: rowBeforeSave.UserRoleId },
+              to: { UserRoleId: user.UserRoleId },
+            },
           },
           transaction,
         );
