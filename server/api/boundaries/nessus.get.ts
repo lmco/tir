@@ -9,6 +9,17 @@ import { NessusCsvHeaders, type HeaderLabel } from "~/types/nessus";
 import { Cve } from "~/db/models/cve";
 import { NessusOverride } from "~/db/models/nessusOverride";
 
+const headerValues = Object.values(NessusCsvHeaders);
+
+function parseKnownHeaders(raw: unknown): HeaderLabel[] {
+  if (!raw) return [];
+  return raw
+    .toString()
+    .split(",")
+    .map((header) => header.trim())
+    .filter((header): header is HeaderLabel => headerValues.includes(header as HeaderLabel));
+}
+
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, "Deprecation", "true");
 
@@ -30,10 +41,12 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  const knownHeaders = parseKnownHeaders(query.selectedHeaders);
+
   const successorQuery = new URLSearchParams();
-  for (const key of ["selectedHeaders", "factorOverrides"] as const) {
-    if (query[key]) successorQuery.set(key, query[key].toString());
-  }
+  if (knownHeaders.length > 0) successorQuery.set("selectedHeaders", knownHeaders.join(","));
+  const factorOverridesRaw = query.factorOverrides?.toString();
+  if (factorOverridesRaw) successorQuery.set("factorOverrides", factorOverridesRaw);
   const successorPath = `/api/boundaries/${BoundaryId}/exports/nessus`;
   const successorSearch = successorQuery.toString();
   const successorUrl = successorSearch ? `${successorPath}?${successorSearch}` : successorPath;
@@ -59,12 +72,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const values = Object.values(NessusCsvHeaders);
-  const selectedHeaders = query.selectedHeaders
-    .toString()
-    .split(",")
-    .map((header) => header.trim())
-    .filter((header): header is HeaderLabel => values.includes(header as HeaderLabel));
+  const selectedHeaders = knownHeaders;
 
   const factorOverrides = query.factorOverrides?.toString().toLowerCase() !== "false";
 
