@@ -41,10 +41,6 @@ const hashSessionId = (sessionId: string) => createHash("sha256").update(session
 const clip = (value: string | undefined) => value?.slice(0, MAX_TEXT_LENGTH) ?? null;
 const pathWithoutQuery = (path: string) => path.split("?")[0];
 
-/**
- * Records who a request acts as. The code that resolves the session user calls this once per
- * request, and nothing else supplies the actor of a request-scoped entry.
- */
 export function setAuditActor(
   event: H3Event,
   user: { id: number; email: string },
@@ -141,10 +137,8 @@ async function insertBestEffort(row: AuditRow) {
   logEntry(row, true);
 }
 
-/**
- * Runs `log` once the outermost transaction has committed. Sequelize's own afterCommit hooks
- * also run when the commit fails, and a savepoint that commits can still be rolled back.
- */
+// Sequelize runs afterCommit hooks even when the commit fails, and a savepoint that commits can
+// still be undone by one above it.
 function afterConfirmedCommit(transaction: Transaction, log: () => void) {
   let undone = false;
   let current: any = transaction;
@@ -163,7 +157,6 @@ function afterConfirmedCommit(transaction: Transaction, log: () => void) {
   };
 }
 
-/** The one insert, on the caller's transaction. The log line waits for the commit. */
 async function insertOrRefuse(row: AuditRow, transaction: Transaction) {
   try {
     await AuditLog.create(row, { transaction });
@@ -183,13 +176,7 @@ async function insertOrRefuse(row: AuditRow, transaction: Transaction) {
   afterConfirmedCommit(transaction, () => logEntry(row, true));
 }
 
-/**
- * Writes one audit entry. An event that records a change takes the transaction that writes the
- * change and rejects when the entry cannot be written, so the two commit or roll back together.
- * Any other event is written on a best-effort basis and never rejects for a failed write. On
- * SQLite, which has one connection, a best-effort event must not be written while the request
- * holds a transaction open.
- */
+/** SQLite has one connection, so never write a best-effort event inside an open transaction. */
 export function audit(
   source: AuditSource,
   entry: ChangeEvent & AuditFields,
@@ -212,12 +199,7 @@ export async function audit(
   await insertBestEffort(row);
 }
 
-/**
- * Opens a session and writes its entry as the failure policy says. Under `strict` the two share
- * one transaction, so a failed write leaves no session. Under `available` the session commits
- * first and a lost entry goes to the audit log stream at error level. `openSession` returns the new
- * session id and must run its queries on the transaction it is given.
- */
+/** `openSession` must run its queries on the transaction it is given. */
 export async function auditSessionStart(
   event: H3Event,
   entry: SessionEvent & AuditFields & { actor: { id: number; email: string }; authMethod: string },

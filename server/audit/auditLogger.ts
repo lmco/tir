@@ -6,10 +6,6 @@ import type { LogConfig } from "~/types/log";
 
 const LEAST_SEVERE_LEVEL = "debug";
 
-/**
- * The audit log stream. It is separate from the operational logger: it always writes to stdout,
- * and the level chosen for an output on the logging page does not apply to it.
- */
 export const auditLogger = winston.createLogger({
   levels: winston.config.syslog.levels,
   level: LEAST_SEVERE_LEVEL,
@@ -114,7 +110,6 @@ function syncSyslogOutput(config: LogConfig) {
   syslogKey = nextSyslogKey;
 }
 
-/** Follows the file and syslog outputs of the operational logger as they are switched on and off. */
 export function syncAuditOutputs(config: LogConfig) {
   try {
     syncFileOutput(config);

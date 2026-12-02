@@ -14,9 +14,6 @@ function refuseWrite(): Promise<never> {
   );
 }
 
-// Append-only is enforced on the methods and not with hooks, because a caller can switch hooks
-// off and increment never runs them. Truncate, decrement and an instance update all go through
-// the methods below.
 export class AuditLog extends Model<InferAttributes<AuditLog>, InferCreationAttributes<AuditLog>> {
   declare id: CreationOptional<number>;
   declare time: string;

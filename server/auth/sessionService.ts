@@ -10,7 +10,6 @@ const SESSION_EXPIRY_HOURS = 2;
 const SESSION_EXTEND_THRESHOLD_HOURS = SESSION_EXPIRY_HOURS / 2;
 
 export class SessionService {
-  /** Starts the one session a login opens, with its audit entry. The cookie is set once both are saved. */
   async createSession(
     user: { id: number; email: string },
     event: H3Event,
