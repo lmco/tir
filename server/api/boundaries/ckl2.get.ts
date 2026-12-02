@@ -12,6 +12,17 @@ const safeName = (name: string, fallback: string) =>
     .replace(/[\\/:\x00-\x1f\x7f]/g, "_")
     .replace(/\.\./g, "_");
 
+const uniqueFileName = (used: Set<string>, name: string) => {
+  let fileName = name;
+  let suffix = 2;
+  while (used.has(fileName)) {
+    fileName = `${name}-${suffix}`;
+    suffix++;
+  }
+  used.add(fileName);
+  return fileName;
+};
+
 export default defineEventHandler(async (event) => {
   const query = getQuery(event);
   const groupValue = query.groupValue === "host" ? "host" : "system";
@@ -98,6 +109,7 @@ export default defineEventHandler(async (event) => {
 
       if (singleStigPerCkl) {
         const cklStrings = await buildCklString(system.id, true, ignoreOverrides);
+        const usedNames = new Set<string>();
 
         for (const cklString of cklStrings) {
           const jsonCkl = await parseStringPromise(cklString, { explicitArray: false });
@@ -110,10 +122,9 @@ export default defineEventHandler(async (event) => {
           const cklStigId = getSI_DataByName(stigArrayFromCkl[0].STIG_INFO.SI_DATA, "stigid");
 
           const safeStigId = safeName(cklStigId, "unknown");
+          const fileName = uniqueFileName(usedNames, safeStigId);
 
-          await fs.writeFile(path.join(systemPath, `${safeStigId}.ckl`), cklString, {
-            flag: "wx",
-          });
+          await fs.writeFile(path.join(systemPath, `${fileName}.ckl`), cklString);
         }
       } else {
         const cklString = await buildCklString(system.id, false, ignoreOverrides);
