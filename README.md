@@ -66,10 +66,7 @@ AUDIT_FAILURE_POLICY= # Optional: strict (default) or available
 TRUSTED_PROXY_DEPTH= # Optional: Number of trusted reverse proxies in front of TIR. Defaults to 0
 ```
 
-TIR keeps an audit record in the `AuditLogs` table and copies every audit event to stdout as a JSON line with `"service":"audit"`. When file or syslog logging is enabled the lines are also written to `tir-audit-<date>.log` in the log folder and to the syslog target. The log levels on the logging page do not apply to audit lines. Both settings are read once when TIR starts, from the environment of the running server, and cannot be changed from inside the application.
-
-- `AUDIT_FAILURE_POLICY` decides what happens when an audit entry cannot be written. Under `strict` a change or a login is refused until the fault is repaired or TIR is restarted under `available`. Under `available` a change is still refused, but a login whose only entry is its own proceeds and the lost entry is written to the audit log stream at error level. Application start and a refused login are never refused for a lost entry. TIR writes the loss to the audit log stream and carries on under both values.
-- `TRUSTED_PROXY_DEPTH` decides which address an audit entry records. At `0` it is the address of the connecting socket and `X-Forwarded-For` is ignored, so behind a reverse proxy every entry records the proxy. At `N` it is the entry `N` from the right of that header. Set it to the number of proxies in front of TIR that you control. Use a value above `0` only when those proxies are the only route to TIR. TIR does not check the connecting socket against the header, so a client that reaches TIR directly can then set the recorded address.
+Both are optional and read once when TIR starts. `.env.example` describes each value and where audit events are written.
 
 > **Note:** If passwords (`INIT_PASSWORD`, `DATABASE_PASSWORD`) or keys contain special characters like `$` or `#`, enclose the value in single quotes (e.g., `INIT_PASSWORD='my$ecurePassword'`). This prevents Docker Compose and most environment loaders from misinterpreting `$` as a variable substitution. The Nuxt dev server still evaluates `$` within quotes, so avoid `$` and `${` followed by a letter or `_` in these values.
 
