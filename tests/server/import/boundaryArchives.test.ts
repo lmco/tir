@@ -2,15 +2,14 @@ import { EventEmitter } from "node:events";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { Readable } from "node:stream";
+import { Readable, Writable } from "node:stream";
 import JSZip from "jszip";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-const { buildCklString, openZip, findOne, sendStream } = vi.hoisted(() => ({
+const { buildCklString, openZip, findOne } = vi.hoisted(() => ({
   buildCklString: vi.fn(),
   openZip: vi.fn(),
   findOne: vi.fn(),
-  sendStream: vi.fn(),
 }));
 
 vi.mock("~/db/models", () => ({ Boundary: { findOne }, Boundary_User: {}, System: {} }));
@@ -19,7 +18,6 @@ vi.mock("~/db/models/stig", () => ({ Stig: {} }));
 vi.mock("~/db/models/stigData", () => ({ StigData: {} }));
 vi.mock("~/db/models/stigOverride", () => ({ StigOverride: {} }));
 vi.mock("~/server/utils/checklist", () => ({ buildCklString }));
-vi.mock("h3", () => ({ sendStream }));
 vi.mock("yauzl", () => ({ open: openZip }));
 vi.mock("formidable", () => ({
   default: ({ uploadDir }: { uploadDir: string }) => ({
@@ -62,20 +60,30 @@ test("concurrent exports preserve both same-name systems and remove their reques
   buildCklString.mockImplementation(async (id) => String(id));
   const bothResponses = Promise.withResolvers<void>();
   let responseCount = 0;
-  sendStream.mockImplementation(async (_event, stream: Readable) => {
+  const holdUntilBothRespond = async () => {
     if (++responseCount === 2) bothResponses.resolve();
     await bothResponses.promise;
     expect(fs.readdirSync(root)).toHaveLength(2);
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream) chunks.push(chunk);
-    return JSZip.loadAsync(Buffer.concat(chunks));
-  });
+  };
 
   const { default: exportArchive } = await import("~/server/api/boundaries/ckl2.get");
-  const request = (groupValue: string) =>
-    exportArchive({ query: { BoundaryId: "1", groupValue } } as never);
+  const request = async (groupValue: string) => {
+    const chunks: Buffer[] = [];
+    let held: Promise<void> | undefined;
+    const res = new Writable({
+      write(chunk, _encoding, done) {
+        held ??= holdUntilBothRespond();
+        held.then(() => {
+          chunks.push(chunk);
+          done();
+        }, done);
+      },
+    });
+    await exportArchive({ query: { BoundaryId: "1", groupValue }, node: { res } } as never);
+    return JSZip.loadAsync(Buffer.concat(chunks));
+  };
   for (const result of await Promise.all([request("system"), request("host")])) {
-    const files = Object.values((result as JSZip).files).filter((file) => !file.dir);
+    const files = Object.values(result.files).filter((file) => !file.dir);
     expect(files.map(({ name }) => name).sort()).toEqual([
       "__same-1/__same.ckl",
       "__same-2/__same.ckl",

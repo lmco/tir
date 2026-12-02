@@ -121,6 +121,8 @@ test("reports both failed checklist types and can recover the result without com
   const outcome = {
     status: "complete",
     success: true,
+    filesWritten: 1,
+    filesSkipped: 2,
     skippedFiles: ["failed.ckl", "failed.cklb"],
   };
   await expect(request({})).resolves.toEqual(outcome);
