@@ -115,7 +115,16 @@ export default defineEventHandler(async (event) => {
             } else if (path.extname(baseFilename) !== ".nessus") {
               const parentDir = path.dirname(fileList[j]);
               const systemName =
-                parentDir === tempDir ? path.parse(baseFilename).name : path.basename(parentDir);
+                parentDir === tempDir
+                  ? uploadFolderName(uploadedFiles[i].originalFilename)
+                  : path.basename(parentDir);
+
+              if (!systemName) {
+                throw createError({
+                  statusCode: 400,
+                  statusMessage: `A system is required to import ${baseFilename}.`,
+                });
+              }
 
               systemId = await createOrFindSystem(systemName, boundaryId);
             }
@@ -320,6 +329,12 @@ const extractZip = (sourceZip: string, outputDirectory: string): Promise<string[
       zipfile.readEntry();
     });
   });
+};
+
+// A folder upload sends each file's relative path as its name, and the folder holding it names the system.
+const uploadFolderName = (originalFilename: string): string => {
+  const folder = path.posix.basename(path.posix.dirname(originalFilename));
+  return folder === "." || folder === ".." ? "" : folder;
 };
 
 const createOrFindSystem = async (SystemName: string, BoundaryId: number): Promise<number> => {
