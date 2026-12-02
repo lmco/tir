@@ -512,7 +512,6 @@ const copyToClipboard = async (text) => {
   textarea.select();
   document.execCommand("copy");
   document.body.removeChild(textarea);
-  console.log("Text copied to clipboard", text);
 };
 
 // Logic for the delete method in the Tokens
