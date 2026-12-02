@@ -12,6 +12,12 @@ import { DateTime } from "luxon";
 export default defineEventHandler(async (event) => {
 
   const body = await getQuery(event);
+  if (Array.isArray(body.BoundaryId)) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "BoundaryId must be a single value.",
+    });
+  }
   const checkResult = await userCheck(event, undefined, body.BoundaryId?.toString(), undefined);
   // Use query params to endpoint:
   //       BoundaryId     (number)
@@ -231,7 +237,7 @@ export default defineEventHandler(async (event) => {
     swSheet.insertRow(1, title);
     swSheet.insertRow(2, general_headers);
 
-    const softwareArray: string[][] = [];
+    const softwareArray: (string | number)[][] = [];
     var currentRow = 2;
     var skipTitle = true
     for (const sw of nessusSW) {
