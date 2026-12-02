@@ -1,13 +1,9 @@
-import { Op } from "sequelize";
+/* eslint-disable camelcase */
 import {
-  EvaluationItem,
   System,
-  Milestone,
   Boundary,
   User,
   Boundary_User,
-  NessusPlugin_Boundary,
-  BoundaryRole,
   Tier,
   Tier_User,
 } from "../../db/models";
@@ -110,31 +106,10 @@ export async function userCheck(
   return checkResults;
 }
 
-export async function requireBoundaryEditor(event: any, boundaryId: number) {
-  const checkResult = await userCheck(event, undefined, boundaryId);
-
-  const boundary = await Boundary.findByPk(boundaryId);
-  if (!boundary) {
-    logger.error(`No Boundary found for id: ${boundaryId}.`);
-    throw createError({
-      statusCode: 404,
-      statusMessage: `No Boundary found for id: ${boundaryId}.`,
-    });
+export async function requireAdmin(event: any) {
+  const checkResult = await userCheck(event);
+  if (checkResult.UserRoleId !== 1) {
+    throw createError({ statusCode: 403, statusMessage: "Administrator role required." });
   }
-
-  const isEditor =
-    checkResult.BoundaryRoleId === 1 ||
-    checkResult.BoundaryRoleId === 2 ||
-    checkResult.UserRoleId === 1;
-  if (!isEditor) {
-    logger.error(
-      `${checkResult.user?.email} must be an Admin, Owner, or Co-Owner of ${boundary.name} to Edit.`,
-    );
-    throw createError({
-      statusCode: 401,
-      statusMessage: "Must be an Admin, Owner, or Co-Owner of this Enclave to Edit.",
-    });
-  }
-
-  return { checkResult, boundary };
+  return checkResult;
 }

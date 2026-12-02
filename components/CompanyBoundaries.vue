@@ -88,8 +88,8 @@
 
       <div class="rounded-lg border border-gray-400/20">
         <div class="flow-root">
-          <div class="overflow-x-auto">
-            <div class="inline-block min-w-full py-2 align-middle">
+          <div class="-mx-4 -my-2 sm:-mx-6 lg:-mx-8">
+            <div class="inline-block min-w-full py-2 align-middle sm:px-6 lg:px-8">
               <table class="min-w-full divide-y divide-gray-400/20 dark:divide-gray-200/10">
                 <thead>
                   <tr class="hover:bg-gray-300 dark:hover:bg-gray-900/50">
@@ -578,71 +578,8 @@
                                   <ListboxButton
                                     class="relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:text-sm sm:leading-6"
                                   >
-                                    <span class="inline-flex w-full">
-                                      <span class="break-words text-xs">{{ base.filename }}</span>
-                                    </span>
-                                    <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                                      <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
-                                    </span>
-                                  </ListboxButton>
-
-                                  <transition
-                                    leave-active-class="transition ease-in duration-100"
-                                    leave-from-class="opacity-100"
-                                    leave-to-class="opacity-0"
-                                  >
-                                    <ListboxOptions
-                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
-                                    >
-                                      <ListboxOption
-                                        v-for="file in sortedStigLibrary"
-                                        :key="file.id"
-                                        v-slot="{ active, selected }"
-                                        as="template"
-                                        :value="file"
-                                      >
-                                        <li
-                                          :class="[
-                                            active ? 'bg-indigo-600 text-white' : 'text-gray-900',
-                                            'relative cursor-default select-none py-2 pl-3 pr-9',
-                                          ]"
-                                        >
-                                          <div class="flex">
-                                            <span
-                                              :class="[
-                                                selected ? 'font-semibold' : 'font-normal',
-                                                'break-words text-xs',
-                                              ]"
-                                              >{{ file.filename }}</span
-                                            >
-                                          </div>
-
-                                          <span
-                                            v-if="selected"
-                                            :class="[
-                                              active ? 'text-white' : 'text-indigo-600',
-                                              'absolute inset-y-0 right-0 flex items-center pr-4',
-                                            ]"
-                                          >
-                                            <CheckIcon class="h-5 w-5" aria-hidden="true" />
-                                          </span>
-                                        </li>
-                                      </ListboxOption>
-                                    </ListboxOptions>
-                                  </transition>
-                                </div>
-                              </Listbox>
-                              <!-- Edit View -->
-                              <Listbox v-else v-model="editBase" as="div">
-                                <ListboxLabel class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"
-                                  >STIG Baseline
-                                </ListboxLabel>
-                                <div class="relative mt-2">
-                                  <ListboxButton
-                                    class="relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:text-sm sm:leading-6"
-                                  >
-                                    <span class="inline-flex w-full">
-                                      <span class="break-words text-xs">{{ editBase.filename }}</span>
+                                    <span class="inline-flex w-full truncate">
+                                      <span class="truncate text-xs">{{ libraryLabel(base) }}</span>
                                       <!-- <span class="ml-2 truncate text-gray-500">{{ base.date }}</span> -->
                                     </span>
                                     <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
@@ -673,12 +610,72 @@
                                         >
                                           <div class="flex">
                                             <span
-                                              :class="[
-                                                selected ? 'font-semibold' : 'font-normal',
-                                                'break-words text-xs',
-                                              ]"
-                                              >{{ file.filename }}</span
+                                              :class="[selected ? 'font-semibold' : 'font-normal', 'truncate text-xs']"
+                                              >{{ libraryLabel(file) }}</span
                                             >
+                                            <!-- <span :class="[active ? 'text-indigo-200' : 'text-gray-500', 'ml-2 truncate']">{{ file.date }}</span> -->
+                                          </div>
+
+                                          <span
+                                            v-if="selected"
+                                            :class="[
+                                              active ? 'text-white' : 'text-indigo-600',
+                                              'absolute inset-y-0 right-0 flex items-center pr-4',
+                                            ]"
+                                          >
+                                            <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                          </span>
+                                        </li>
+                                      </ListboxOption>
+                                    </ListboxOptions>
+                                  </transition>
+                                </div>
+                              </Listbox>
+                              <!-- Edit View -->
+                              <Listbox v-else v-model="editBase" as="div">
+                                <ListboxLabel class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"
+                                  >STIG Baseline
+                                </ListboxLabel>
+                                <div class="relative mt-2">
+                                  <ListboxButton
+                                    class="relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:text-sm sm:leading-6"
+                                  >
+                                    <span class="inline-flex w-full truncate">
+                                      <span class="truncate text-xs">{{ libraryLabel(editBase) }}</span>
+                                      <!-- <span class="ml-2 truncate text-gray-500">{{ base.date }}</span> -->
+                                    </span>
+                                    <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
+                                      <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                    </span>
+                                  </ListboxButton>
+
+                                  <transition
+                                    leave-active-class="transition ease-in duration-100"
+                                    leave-from-class="opacity-100"
+                                    leave-to-class="opacity-0"
+                                  >
+                                    <ListboxOptions
+                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                    >
+                                      <ListboxOption
+                                        v-for="file in sortedStigLibrary"
+                                        :key="file.id"
+                                        v-slot="{ active, selected }"
+                                        as="template"
+                                        :value="file"
+                                      >
+                                        <li
+                                          :class="[
+                                            active ? 'bg-indigo-600 text-white' : 'text-gray-900',
+                                            'relative cursor-default select-none py-2 pl-3 pr-9',
+                                          ]"
+                                        >
+                                          <div class="flex">
+                                            <span
+                                              :class="[selected ? 'font-semibold' : 'font-normal', 'truncate text-xs']"
+                                              >{{ libraryLabel(file) }}</span
+                                            >
+                                            <!-- <span :class="[active ? 'text-indigo-200' : 'text-gray-500', 'ml-2 truncate']">{{ file.date }}</span> -->
                                           </div>
 
                                           <span
@@ -1041,9 +1038,9 @@
                           </DialogTitle>
                           <div class="mt-4 rounded-lg bg-gray-100/5 p-4">
                             <p class="text-md flex justify-center font-semibold text-gray-600 dark:text-white">
-                              {{ originalStigLibrary.filename }}
+                              {{ libraryLabel(originalStigLibrary) }}
                               <ArrowLongRightIcon class="mx-4 h-7 w-7 text-gray-600 dark:text-white" />
-                              {{ editBase.filename }}
+                              {{ libraryLabel(editBase) }}
                             </p>
                           </div>
                         </div>
@@ -1143,8 +1140,6 @@
                               <td class="px-2 py-1 text-sm text-gray-600 dark:text-gray-300">
                                 STIG not found in new baseline.
                               </td>
-                              <!-- 
-                                  <td class="px-2 py-1 text-sm text-red-500 dark:text-red-400">{{ w.message }}</td> -->
                             </tr>
                           </tbody>
                         </table>
@@ -1225,6 +1220,7 @@ import {
 } from "@heroicons/vue/24/outline";
 import { storeToRefs } from "pinia";
 import inflection from "inflection";
+import { DateTime } from "luxon";
 import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
 import { useAliasStore } from "~/stores/AliasStorage";
 const aliasStore = useAliasStore();
@@ -1451,7 +1447,7 @@ function uniqueCompany(id, name, parentId) {
       addBreadcrumb({ name, tierId: id, parentId });
     }
   } else {
-    logger.error({ service: "naviation", message: "Breadcrumb Error: Not unique ID" });
+    console.log("Not unique ID");
   }
 }
 
@@ -1524,6 +1520,12 @@ const { data: stigLibrary } = await useFetch("/api/stigLibrary", { key: "stigLib
 const { data: classLibrary } = await useFetch("/api/boundaries/listClassification");
 // RMF Version API
 const { data: rmfLibrary } = await useFetch("/api/boundaries/listRMFVersions");
+
+function libraryLabel(lib) {
+  if (!lib || !lib.libraryDate) return lib?.classification || "";
+  const date = DateTime.fromISO(lib.libraryDate).toLocaleString(DateTime.DATE_MED);
+  return [lib.classification, date, lib.revisionLabel].filter(Boolean).join(" - ");
+}
 
 const sortedStigLibrary = ref({});
 if (stigLibrary.value === null) {
@@ -1630,35 +1632,44 @@ async function userConfirm() {
       body: { BoundaryId: editId.value, StigLibraryId: editData.value.StigLibraryId },
     });
     if (checkResult.results?.length) {
-      loading.value = false;
       warnings.value = checkResult.results;
-      showWarnings.value = true; // show warnings modal
-    } else {
-      await $fetch("/api/boundaries/changeStigLibrary", {
-        method: "POST",
-        body: { BoundaryId: editId.value, StigLibraryId: editData.value.StigLibraryId },
-      });
-      loading.value = false;
-      await editBoundary(editData.value);
+      showWarnings.value = true;
+      return;
     }
+    await changeStigLibrary();
   } catch (err) {
+    showRequestError(err);
+  } finally {
     loading.value = false;
-    addBoundary.value = false;
-    errorObject.value = err;
-    showErrorNotification.value = true;
-    setTimeout(() => (showErrorNotification.value = false), 6000);
   }
 }
 
 async function warningConfirm() {
   showWarnings.value = false;
   loading.value = true;
+  loadingMsg.value = "Changing STIG Library";
+  try {
+    await changeStigLibrary();
+  } catch (err) {
+    showRequestError(err);
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function changeStigLibrary() {
   await $fetch("/api/boundaries/changeStigLibrary", {
     method: "POST",
     body: { BoundaryId: editId.value, StigLibraryId: editData.value.StigLibraryId },
   });
-  loading.value = false;
   await editBoundary(editData.value);
+}
+
+function showRequestError(err) {
+  addBoundary.value = false;
+  errorObject.value = err;
+  showErrorNotification.value = true;
+  setTimeout(() => (showErrorNotification.value = false), 6000);
 }
 
 async function editBoundary(editData) {

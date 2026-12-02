@@ -1,15 +1,31 @@
 import * as fs from "fs/promises";
 import * as path from "path";
-import * as crypto from "crypto";
-import { Readable } from "node:stream";
-import { sendStream } from "h3";
+import { createReadStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { parseStringPromise } from "xml2js";
 import { buildCklString, getSI_DataByName } from "../../utils/checklist";
-import { Boundary, Boundary_User, System, User } from "~/db/models";
+import { Boundary, Boundary_User, System } from "~/db/models";
 import { zipDirectoryContents } from "~/server/utils/zip";
+
+const safeName = (name: string, fallback: string) =>
+  String(name || fallback)
+    .replace(/[\\/:\x00-\x1f\x7f]/g, "_")
+    .replace(/\.\./g, "_");
+
+const uniqueFileName = (used: Set<string>, name: string) => {
+  let fileName = name;
+  let suffix = 2;
+  while (used.has(fileName)) {
+    fileName = `${name}-${suffix}`;
+    suffix++;
+  }
+  used.add(fileName);
+  return fileName;
+};
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event);
+  const groupValue = query.groupValue === "host" ? "host" : "system";
   if (!query.BoundaryId) {
     throw createError({
       statusCode: 400,
@@ -18,7 +34,7 @@ export default defineEventHandler(async (event) => {
   }
   const checkResult = await userCheck(event, undefined, query.BoundaryId?.toString(), undefined);
 
-  const ignoreOverrides = query.IgnoreOverrides === "true";
+  const ignoreOverrides = query.IgnoreOverrides !== "false";
 
   let singleStigPerCkl = false;
 
@@ -64,69 +80,70 @@ export default defineEventHandler(async (event) => {
   }
 
   const config = useRuntimeConfig();
-  const randomDirName = crypto.randomBytes(16).toString("hex");
-  const dirPath = path.join(config.temp_folder, randomDirName);
+  const requestDir = await fs
+    .mkdtemp(path.join(config.temp_folder, "checklist-export-"))
+    .catch((error) => {
+      logger.error(`Failed to create checklist export directory: ${error}`);
+      throw createError({ statusCode: 503, statusMessage: "Unable to create Checklist." });
+    });
+  const dirPath = path.join(requestDir, "checklists");
+  const zipFileName = path.join(requestDir, "checklists.zip");
 
   try {
-    await fs.mkdir(dirPath, { recursive: true });
-  } catch (error) {
-    logger.error(`Unabled to create dirPath dir ${dirPath} in ${config.temp_folder} error msg -> ${error}`);
-    throw createError({
-      statusCode: 503,
-      statusMessage: "Unable to create Checklist.",
+    await fs.mkdir(dirPath);
+    for (const system of boundary.Systems ?? []) {
+      const rawFolderName = groupValue === "host" ? system.hostName || system.name : system.name;
+
+      const folderName = `${safeName(rawFolderName, "system")}-${system.id}`;
+      const systemPath = path.join(dirPath, folderName);
+
+      try {
+        await fs.mkdir(systemPath, { recursive: true });
+      } catch (error) {
+        logger.error(`Unabled to create systemPath dir ${systemPath} error msg -> ${error}`);
+        throw createError({
+          statusCode: 503,
+          statusMessage: "Unable to create Checklist.",
+        });
+      }
+
+      if (singleStigPerCkl) {
+        const cklStrings = await buildCklString(system.id, true, ignoreOverrides);
+        const usedNames = new Set<string>();
+
+        for (const cklString of cklStrings) {
+          const jsonCkl = await parseStringPromise(cklString, { explicitArray: false });
+          let stigArrayFromCkl = jsonCkl.CHECKLIST.STIGS.iSTIG;
+
+          if (!Array.isArray(stigArrayFromCkl)) {
+            stigArrayFromCkl = [stigArrayFromCkl];
+          }
+
+          const cklStigId = getSI_DataByName(stigArrayFromCkl[0].STIG_INFO.SI_DATA, "stigid");
+
+          const safeStigId = safeName(cklStigId, "unknown");
+          const fileName = uniqueFileName(usedNames, safeStigId);
+
+          await fs.writeFile(path.join(systemPath, `${fileName}.ckl`), cklString);
+        }
+      } else {
+        const cklString = await buildCklString(system.id, false, ignoreOverrides);
+        const fileName = safeName(system.name, `system-${system.id}`);
+
+        await fs.writeFile(path.join(systemPath, `${fileName}.ckl`), cklString);
+      }
+    }
+
+    await zipDirectoryContents(dirPath, zipFileName);
+
+    const stream = createReadStream(zipFileName);
+    setResponseHeader(event, "Content-Disposition", `attachment; filename="${boundary.name}.zip"`);
+    setResponseHeader(event, "Content-Type", "application/octet-stream");
+
+    await pipeline(stream, event.node.res);
+  } finally {
+    await fs.rm(requestDir, { recursive: true, force: true }).catch((error) => {
+      logger.error(`Failed to clean up checklist export: ${error}`);
     });
   }
-
-  for (const system of boundary.Systems ?? []) {
-    let systemPath = '';
-    if (query.groupValue === "host") {
-      systemPath = path.join(dirPath, system.hostName || system.name);
-    }
-    else if(query.groupValue === "system") {
-      systemPath = path.join(dirPath, system.name);
-    }
-    
-
-    try {
-      await fs.mkdir(systemPath, { recursive: true });
-    } catch (error) {
-      logger.error(`Unabled to create systemPath dir ${systemPath} error msg -> ${error}`);
-      throw createError({
-        statusCode: 503,
-        statusMessage: "Unable to create Checklist.",
-      });
-    }
-
-    if (singleStigPerCkl) {
-      const cklStrings = await buildCklString(system.id, true, ignoreOverrides);
-
-      for (const cklString of cklStrings) {
-        const jsonCkl = await parseStringPromise(cklString, { explicitArray: false });
-        let stigArrayFromCkl = jsonCkl.CHECKLIST.STIGS.iSTIG;
-
-        if (!Array.isArray(stigArrayFromCkl)) {
-          stigArrayFromCkl = [stigArrayFromCkl];
-        }
-
-        const cklStigId = getSI_DataByName(stigArrayFromCkl[0].STIG_INFO.SI_DATA, "stigid");
-        await fs.writeFile(`${systemPath}/${cklStigId}.ckl`, cklString);
-      }
-    } else {
-      const cklString = await buildCklString(system.id, false, ignoreOverrides);
-      await fs.writeFile(`${systemPath}/${system.name}.ckl`, cklString);
-    }
-  }
-
-  const zipFileName = `${config.temp_folder}/${boundary.name}.zip`;
-  zipDirectoryContents(dirPath, zipFileName);
-
-  const data: Buffer = await fs.readFile(zipFileName);
-  const stream = new Readable();
-  stream.push(data);
-  stream.push(null);
-
-  setResponseHeader(event, "Content-Disposition", `attachment; filename="${boundary.name}.zip"`);
-  setResponseHeader(event, "Content-Type", "application/octet-stream");
-
-  return sendStream(event, stream);
 });

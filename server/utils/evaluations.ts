@@ -1,3 +1,4 @@
+import { DateTime } from "luxon";
 import { Op } from "sequelize";
 import {
   Evaluation,
@@ -15,7 +16,7 @@ import {
 import { uniqueTransform, addFindings } from "./findings";
 import { type FindingCounts } from "~/types/findings";
 import { StigOverride } from "~/db/models/stigOverride";
-import { dbNow } from "~/server/utils/datetime";
+import { catSeverityToStig, getHighestStigSeverity } from "~/utils/stig";
 
 export type EvalSummaryOverride = {
   type: string;
@@ -80,6 +81,7 @@ export type EvalSummaryStigData = {
   description: string;
   rule_id: string;
   severity: string;
+  effectiveSeverity: string;
   weight: number;
   rule_ver: string;
   rule_title: string;
@@ -118,6 +120,25 @@ export type EvalSummary = {
   StigData: EvalSummaryStigData[];
 };
 
+type SystemSeverity = { severity: string; systemId: number };
+const BLANK_EVALUATION_ITEM = {
+  Office_Org: "",
+  Resources_Required: "",
+  Scheduled_Completion_Date: "",
+  Milestone_Changes: "",
+  Poam_Comments: "",
+  Mitigations: "",
+  Severity: null,
+  Relevance_of_Threat: null,
+  Likelihood: null,
+  Impact: null,
+  Impact_Description: "",
+  Residual_Risk_Level: null,
+  Recommendations: "",
+};
+
+const EVALUATION_ITEM_BATCH = 200;
+
 export async function createEvaluation(
   boundaryId: number,
   stigId: number,
@@ -128,71 +149,43 @@ export async function createEvaluation(
       StigId: stigId,
     },
   });
+  if (initialCheck) return { error: false, errmsg: "" };
 
-  if (initialCheck) {
-    logger.error({
-      service: "createEvalution",
-      message: `Evaluation already exists for BoundaryId: ${boundaryId} and StigId: ${stigId}.`,
-    });
-  } else {
-    logger.debug({
-      service: "createEvalution",
-      message: `Evaluation not found for BoundaryId: ${boundaryId} and StigId: ${stigId}.  Making one.`,
-    });
+  const stigChecks = await StigData.findAll({
+    attributes: ["id"],
+    include: [{ model: Stig, attributes: ["stigid"], where: { id: stigId } }],
+  });
 
-    const newEvaluation = await Evaluation.create({
-      BoundaryId: boundaryId,
-      StigId: stigId,
-      comment: "TIR",
-      classification: "U",
-      customname: "",
-    });
+  await sequelize.transaction(async (transaction) => {
+    const newEvaluation = await Evaluation.create(
+      {
+        BoundaryId: boundaryId,
+        StigId: stigId,
+        comment: "TIR",
+        classification: "U",
+        customname: "",
+      },
+      { transaction },
+    );
+    const now = DateTime.now().toISO();
+    for (let i = 0; i < stigChecks.length; i += EVALUATION_ITEM_BATCH) {
+      const items = stigChecks.slice(i, i + EVALUATION_ITEM_BATCH).map((check) => ({
+        ...BLANK_EVALUATION_ITEM,
+        EvaluationId: newEvaluation.id,
+        StigDatumId: check.id,
+        creationDate: now,
+        lastUpdate: now,
+      }));
+      await EvaluationItem.bulkCreate(items, { transaction });
+    }
+  });
 
-    const stigChecks = await StigData.findAll({
-      include: [
-        {
-          model: Stig,
-          where: { id: stigId },
-        },
-      ],
-    });
-
-    const now = dbNow();
-
-    const evaluationItems = stigChecks.map((check) => ({
-      EvaluationId: newEvaluation.id,
-      StigDatumId: check.id,
-      Office_Org: "",
-      Resources_Required: "",
-      Scheduled_Completion_Date: "",
-      Milestone_Changes: "",
-      Poam_Comments: "",
-      Mitigations: "",
-      Severity: null,
-      Relevance_of_Threat: null,
-      Likelihood: null,
-      Impact: null,
-      Impact_Description: "",
-      Residual_Risk_Level: null,
-      Recommendations: "",
-      creationDate: now,
-      lastUpdate: now,
-    }));
-
-    logger.info({
-      service: "Boundary",
-      message: `Creating Evaluation for ${
-        stigChecks[0]?.Stigs?.[0]?.stigid ?? "Unknown"
-      } ID:${stigId} on BoundaryId: ${boundaryId}`,
-    });
-
-    await sequelize.transaction(async (t) => {
-      await EvaluationItem.bulkCreate(evaluationItems, {
-        transaction: t,
-      });
-    });
-  }
-
+  logger.info({
+    service: "Boundary",
+    message: `Creating Evaluation for ${
+      stigChecks[0]?.Stigs?.[0]?.stigid ?? "Unknown"
+    } ID:${stigId} on BoundaryId: ${boundaryId}`,
+  });
   return { error: false, errmsg: "" };
 }
 
@@ -203,11 +196,10 @@ export async function getEvaluationSummary(
 ): Promise<EvalSummary[] | EvalSummary> {
   const perfTimer = new PerfTimer();
 
-  const stigWhereClause = { ...(stigId && { id: stigId }) };
-  const combinedWhereClause = {
-    ...(stigId && { StigId: stigId }),
-    ...(boundaryId && { BoundaryId: boundaryId }),
-  };
+  let stigWhereClause = {};
+  if (stigId) {
+    stigWhereClause = { id: stigId };
+  }
 
   let statusWhereCluase = {};
   if (poam) {
@@ -248,6 +240,7 @@ export async function getEvaluationSummary(
                 attributes: ["id"],
                 where: {
                   succeededByAssessmentId: { [Op.is]: null },
+                  StigId: { [Op.col]: "Stig.id" },
                 },
                 required: true,
                 include: [
@@ -272,7 +265,7 @@ export async function getEvaluationSummary(
               {
                 model: Evaluation,
                 attributes: [],
-                where: combinedWhereClause,
+                where: { BoundaryId: boundaryId, StigId: { [Op.col]: "Stig.id" } },
                 required: true,
               },
             ],
@@ -311,6 +304,7 @@ export async function getEvaluationSummary(
   const evalSummary: EvalSummary[] = [];
 
   perfTimer.start("New Findings Object");
+  // console.log(results);
   if (results?.length > 0) {
     for (const stig of results) {
       const evalSummaryItem: EvalSummary = {
@@ -326,7 +320,7 @@ export async function getEvaluationSummary(
       if (stig?.StigData) {
         for (const stigData of stig?.StigData) {
           const systemFindingCounts: SystemFindingCounts[] = [];
-
+          const systemSeverities: SystemSeverity[] = [];
           const overrides = [];
 
           const newEvalItems: EvalSummaryEvaluationItem[] = [];
@@ -399,11 +393,29 @@ export async function getEvaluationSummary(
               };
 
               systemFindingCounts.push(newFindingCount);
+
+              const systemId = assessmentItem.Assessment?.System?.id;
+
+              if (systemId !== undefined) {
+                systemSeverities.push({
+                  severity: assessmentItem.severityOverride || stigData.severity,
+                  systemId,
+                });
+              }
             }
           }
 
           if (stigData.StigOverrides) {
             for (const override of stigData.StigOverrides ?? []) {
+              if (override.type === "severity") {
+                const systemSeverity = systemSeverities.find(
+                  (item) => item.systemId === override.System.id,
+                );
+
+                if (systemSeverity) {
+                  systemSeverity.severity = catSeverityToStig(override.value);
+                }
+              }
               const newOverride: EvalSummaryOverride = {
                 type: override.type,
                 value: override.value,
@@ -449,6 +461,10 @@ export async function getEvaluationSummary(
             description: stigData.description,
             rule_id: stigData.rule_id,
             severity: stigData.severity,
+            effectiveSeverity: getHighestStigSeverity(
+              systemSeverities.map((item) => item.severity),
+              stigData.severity,
+            ),
             weight: parseInt(stigData.weight, 10),
             rule_ver: stigData.rule_ver,
             rule_title: stigData.rule_title,
