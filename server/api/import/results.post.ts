@@ -165,18 +165,12 @@ export default defineEventHandler(async (event) => {
             }
 
             if (path.extname(baseFilename) === ".ckl") {
-              const result = await importChecklist(fileData, systemId);
-              if (!result.error) {
-                await updateSystemLastUpdate([systemId]);
-              }
+              await importChecklist(fileData, systemId);
             }
 
             if (path.extname(baseFilename) === ".cklb") {
               const checklistData: ChecklistV3 = JSON.parse(fileData);
-              const result = await importChecklistV3(checklistData, systemId);
-              if (!result.error) {
-                await updateSystemLastUpdate([systemId]);
-              }
+              await importChecklistV3(checklistData, systemId);
             }
           }
         } finally {
