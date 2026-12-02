@@ -56,6 +56,20 @@ export default defineEventHandler(async (event) => {
         return id;
       };
 
+      const updateSystemLastUpdate = async (systemIds: number[]) => {
+        if (!systemIds.length) return;
+
+        await System.update(
+          { lastUpdate: new Date().toISOString() },
+          {
+            where: {
+              id: [...new Set(systemIds)],
+              BoundaryId: boundaryId,
+            },
+          },
+        );
+      };
+
       const requestedSystemIds = (body.SystemId ?? []).map(validateSystemId);
 
       const nessusMatches = (body.systemsMatchArray ?? []).map((raw: string) => {
@@ -134,6 +148,7 @@ export default defineEventHandler(async (event) => {
             if (path.extname(baseFilename) === ".xml") {
               if (verifyXccdf(fileData)) {
                 await importXccdf(fileData, systemId);
+                await updateSystemLastUpdate([systemId]);
               }
             }
 
@@ -146,15 +161,22 @@ export default defineEventHandler(async (event) => {
               }
 
               await importNessus(fileData, nessusMatches[i]);
+              await updateSystemLastUpdate(nessusMatches[i].map((match) => match.SystemId));
             }
 
             if (path.extname(baseFilename) === ".ckl") {
-              await importChecklist(fileData, systemId);
+              const result = await importChecklist(fileData, systemId);
+              if (!result.error) {
+                await updateSystemLastUpdate([systemId]);
+              }
             }
 
             if (path.extname(baseFilename) === ".cklb") {
               const checklistData: ChecklistV3 = JSON.parse(fileData);
-              await importChecklistV3(checklistData, systemId);
+              const result = await importChecklistV3(checklistData, systemId);
+              if (!result.error) {
+                await updateSystemLastUpdate([systemId]);
+              }
             }
           }
         } finally {
