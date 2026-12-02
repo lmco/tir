@@ -1,0 +1,327 @@
+import { rmSync } from "node:fs";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { DataTypes, type Sequelize } from "sequelize";
+import { up as createAuditLog } from "../../../db/migrations/2026.12.02T00.00.00.AuditLog.js";
+import { audit, auditSessionStart, setAuditActor, SYSTEM } from "../../../server/audit/audit";
+import { auditLogger } from "../../../server/audit/auditLogger";
+import { AuditLog } from "../../../db/models/auditLog";
+
+// One connection, as the application's SQLite pool has: a helper that asked for a connection of
+// its own while a transaction is open would hang these tests.
+const db = await vi.hoisted(async () => {
+  const { Sequelize } = await import("sequelize");
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "tir-audit-"));
+  const sequelize = new Sequelize({
+    dialect: "sqlite",
+    storage: join(dir, "audit.sqlite"),
+    logging: false,
+    pool: { max: 1, min: 0, acquire: 2000, idle: 0 },
+  });
+  (globalThis as any).sequelize = sequelize;
+  return { dir, sequelize: sequelize as Sequelize };
+});
+
+const settings = vi.hoisted(() => ({
+  failurePolicy: "strict",
+  trustedProxyDepth: 0,
+  problems: [],
+}));
+
+vi.mock("~/db/models", async () => ({
+  AuditLog: (await import("../../../db/models/auditLog")).AuditLog,
+}));
+vi.mock("../../../server/audit/settings", () => ({ auditSettings: () => settings }));
+
+const Account = db.sequelize.define("Account", { role: DataTypes.INTEGER }, {
+  timestamps: false,
+  noIsoTimestamps: true,
+} as any);
+
+const SESSION_ID = "a".repeat(64);
+
+function request(headers: Record<string, string> = {}) {
+  return {
+    node: { req: { headers, method: "PUT", socket: { remoteAddress: "10.0.0.9" } } },
+    path: "/api/users/edit?code=secret",
+  } as any;
+}
+
+function signedIn(headers?: Record<string, string>) {
+  const event = request(headers);
+  setAuditActor(
+    event,
+    { id: 7, email: "admin@example.com" },
+    { id: SESSION_ID, authMethod: "local" },
+  );
+  return event;
+}
+
+const roleChange = {
+  action: "user.role.change",
+  outcome: "success",
+  target: { type: "User", id: 12, label: "user@example.com", userId: 12 },
+  detail: { from: { UserRoleId: 2 }, to: { UserRoleId: 1 } },
+} as const;
+
+const entries = async () =>
+  (await AuditLog.findAll({ order: [["id", "ASC"]] })).map((entry) => entry.get({ plain: true }));
+const insertFails = () =>
+  vi.spyOn(AuditLog, "create").mockRejectedValueOnce(new Error("disk full"));
+
+let info: ReturnType<typeof vi.spyOn>;
+let error: ReturnType<typeof vi.spyOn>;
+
+beforeAll(async () => {
+  await createAuditLog({ context: db.sequelize });
+  await Account.sync();
+});
+
+beforeEach(async () => {
+  vi.restoreAllMocks();
+  info = vi.spyOn(auditLogger, "info").mockImplementation(() => auditLogger);
+  error = vi.spyOn(auditLogger, "error").mockImplementation(() => auditLogger);
+  settings.failurePolicy = "strict";
+  settings.trustedProxyDepth = 0;
+  await db.sequelize.query(`DELETE FROM "AuditLogs"`);
+  await Account.destroy({ where: {} });
+});
+
+afterAll(async () => {
+  await db.sequelize.close();
+  rmSync(db.dir, { recursive: true, force: true });
+});
+
+describe("a change", () => {
+  test("commits with its entry, which names the actor from the session", async () => {
+    await db.sequelize.transaction(async (transaction) => {
+      await Account.create({ role: 1 }, { transaction });
+      await audit(signedIn(), roleChange, transaction);
+      expect(info).not.toHaveBeenCalled();
+    });
+
+    expect(await Account.count()).toBe(1);
+    const [entry] = await entries();
+    expect(entry).toMatchObject({
+      action: "user.role.change",
+      outcome: "success",
+      actorUserId: 7,
+      actorLabel: "admin@example.com",
+      actorAuthMethod: "local",
+      targetType: "User",
+      targetId: "12",
+      targetUserId: 12,
+      sourceIp: "10.0.0.9",
+      method: "PUT",
+      route: "/api/users/edit",
+      detail: { from: { UserRoleId: 2 }, to: { UserRoleId: 1 } },
+    });
+    expect(entry.time).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+    expect(entry.sessionRef).toHaveLength(64);
+    expect(entry.sessionRef).not.toBe(SESSION_ID);
+    expect(info).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "user.role.change", stored: true }),
+    );
+  });
+
+  test("rolls back with its entry when the change fails", async () => {
+    const change = db.sequelize.transaction(async (transaction) => {
+      await audit(signedIn(), roleChange, transaction);
+      await Account.create({ role: 1 }, { transaction });
+      throw new Error("save failed");
+    });
+
+    await expect(change).rejects.toThrow("save failed");
+    expect(await Account.count()).toBe(0);
+    expect(await entries()).toHaveLength(0);
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  test("is refused when its entry cannot be written, under either policy", async () => {
+    for (const policy of ["strict", "available"]) {
+      settings.failurePolicy = policy;
+      insertFails();
+      const change = db.sequelize.transaction(async (transaction) => {
+        await Account.create({ role: 1 }, { transaction });
+        await audit(signedIn(), roleChange, transaction);
+      });
+
+      await expect(change).rejects.toMatchObject({ statusCode: 503 });
+      expect(await Account.count()).toBe(0);
+      expect(error).toHaveBeenCalledWith(
+        expect.objectContaining({ stored: false, storeError: "disk full" }),
+      );
+    }
+  });
+
+  test("needs its transaction", async () => {
+    await expect((audit as any)(signedIn(), roleChange)).rejects.toThrow("needs its transaction");
+  });
+
+  test("with no session user is an error and not an anonymous entry", async () => {
+    const change = db.sequelize.transaction((transaction) =>
+      audit(request(), roleChange, transaction),
+    );
+    await expect(change).rejects.toThrow("needs an actor");
+    expect(await entries()).toHaveLength(0);
+  });
+});
+
+describe("the source address", () => {
+  test("ignores a forged header at depth 0 and keeps it in detail", async () => {
+    const event = signedIn({ "x-forwarded-for": "203.0.113.7" });
+    await db.sequelize.transaction((transaction) => audit(event, roleChange, transaction));
+
+    const [entry] = await entries();
+    expect(entry.sourceIp).toBe("10.0.0.9");
+    expect(entry.detail).toMatchObject({ forwardedFor: "203.0.113.7", to: { UserRoleId: 1 } });
+  });
+
+  test("is taken from the header at the trusted depth", async () => {
+    settings.trustedProxyDepth = 1;
+    const event = signedIn({ "x-forwarded-for": "198.51.100.1, 203.0.113.7" });
+    await db.sequelize.transaction((transaction) => audit(event, roleChange, transaction));
+
+    expect((await entries())[0].sourceIp).toBe("203.0.113.7");
+  });
+});
+
+describe("a best-effort event", () => {
+  test("from the system is stored with no actor", async () => {
+    await audit(SYSTEM, {
+      action: "app.start",
+      outcome: "success",
+      detail: { failurePolicy: "strict" },
+    });
+
+    const [entry] = await entries();
+    expect(entry).toMatchObject({
+      action: "app.start",
+      actorUserId: null,
+      actorLabel: null,
+      sourceIp: null,
+    });
+    expect(entry.detail).toEqual({ failurePolicy: "strict" });
+  });
+
+  test("does not reject when its entry cannot be written", async () => {
+    insertFails();
+    await audit(SYSTEM, { action: "app.start", outcome: "success" });
+
+    expect(await entries()).toHaveLength(0);
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "app.start", stored: false }),
+    );
+  });
+
+  test("a refused login goes to the log stream only and needs no actor", async () => {
+    await audit(request(), {
+      action: "auth.login",
+      outcome: "denied",
+      target: { type: "User", label: "nobody@example.com" },
+      detail: { authMethod: "local", reason: "unknown account" },
+    });
+
+    expect(await entries()).toHaveLength(0);
+    expect(info).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "auth.login",
+        outcome: "denied",
+        targetLabel: "nobody@example.com",
+        stored: false,
+      }),
+    );
+  });
+});
+
+describe("a session starting", () => {
+  const login = {
+    action: "auth.login",
+    outcome: "success",
+    actor: { id: 12, email: "user@example.com" },
+    authMethod: "oidc",
+  } as const;
+  const openSession = async (transaction?: any) => {
+    await Account.create({ role: 2 }, { transaction });
+    return SESSION_ID;
+  };
+
+  test("is stored with the resolved user as the actor under both policies", async () => {
+    for (const policy of ["strict", "available"]) {
+      settings.failurePolicy = policy;
+      await expect(auditSessionStart(request(), login, openSession)).resolves.toBe(SESSION_ID);
+    }
+
+    const stored = await entries();
+    expect(stored).toHaveLength(2);
+    expect(stored[0]).toMatchObject({
+      action: "auth.login",
+      actorUserId: 12,
+      actorAuthMethod: "oidc",
+    });
+    expect(stored[0].sessionRef).not.toBe(SESSION_ID);
+    expect(info).toHaveBeenCalledTimes(2);
+  });
+
+  test("under strict is refused, and leaves no session, when its entry cannot be written", async () => {
+    insertFails();
+    await expect(auditSessionStart(request(), login, openSession)).rejects.toMatchObject({
+      statusCode: 503,
+    });
+
+    expect(await Account.count()).toBe(0);
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  test("under available proceeds, and the lost entry is logged at error level", async () => {
+    settings.failurePolicy = "available";
+    insertFails();
+    await expect(auditSessionStart(request(), login, openSession)).resolves.toBe(SESSION_ID);
+
+    expect(await Account.count()).toBe(1);
+    expect(await entries()).toHaveLength(0);
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "auth.login",
+        outcome: "success",
+        actorUserId: 12,
+        stored: false,
+      }),
+    );
+  });
+});
+
+describe("the audit record", () => {
+  test("reads an entry a migration inserted with raw SQL", async () => {
+    await db.sequelize.query(
+      `INSERT INTO "AuditLogs" ("time", "action", "outcome", "targetUserId", "detail")
+       VALUES (:time, 'user.identity.placeholder', 'success', 12, :detail)`,
+      {
+        replacements: {
+          time: new Date().toISOString(),
+          detail: JSON.stringify({ reason: "cutover" }),
+        },
+      },
+    );
+
+    const entry = await AuditLog.findOne({ where: { targetUserId: 12 } });
+    expect(entry?.actorUserId).toBeNull();
+    expect(entry?.detail).toEqual({ reason: "cutover" });
+  });
+
+  test("is append-only", async () => {
+    await audit(SYSTEM, { action: "app.start", outcome: "success" });
+    const entry = (await AuditLog.findOne())!;
+
+    await expect(entry.update({ outcome: "denied" })).rejects.toThrow("append-only");
+    await expect(entry.destroy()).rejects.toThrow("append-only");
+    await expect(AuditLog.update({ outcome: "denied" }, { where: {} })).rejects.toThrow(
+      "append-only",
+    );
+    await expect(AuditLog.destroy({ where: {} })).rejects.toThrow("append-only");
+    await expect(AuditLog.truncate()).rejects.toThrow("append-only");
+    expect(await entries()).toHaveLength(1);
+  });
+});

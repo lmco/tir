@@ -59,6 +59,18 @@ DATABASE_PASSWORD= # Required: Postgres User Password
 DATABASE_NAME= # Required: Database Name for TIR
 ```
 
+#### `.env` for the audit record
+
+```ini
+AUDIT_FAILURE_POLICY= # Optional: strict (default) or available
+TRUSTED_PROXY_DEPTH= # Optional: Number of trusted reverse proxies in front of TIR. Defaults to 0
+```
+
+TIR keeps an audit record in the `AuditLogs` table and copies every audit event to stdout as a JSON line with `"service":"audit"`. When file or syslog logging is enabled the lines are also written to `tir-audit-<date>.log` in the log folder and to the syslog target. The log levels on the logging page do not apply to audit lines. Both settings are read once when TIR starts, from the environment of the running server, and cannot be changed from inside the application.
+
+- `AUDIT_FAILURE_POLICY` decides what happens when an audit entry cannot be written. Under `strict` the action is refused, a login included, until the fault is repaired or TIR is restarted under `available`. Under `available` a change is still refused, but a login whose only entry is its own proceeds and the lost entry is written to the audit log stream at error level.
+- `TRUSTED_PROXY_DEPTH` decides which address an audit entry records. At `0` it is the address of the connecting socket and `X-Forwarded-For` is ignored, so behind a reverse proxy every entry records the proxy. At `N` it is the entry `N` from the right of that header. Set it to the number of proxies in front of TIR that you control.
+
 > **Note:** If passwords (`INIT_PASSWORD`, `DATABASE_PASSWORD`) or keys contain special characters like `$` or `#`, enclose the value in single quotes (e.g., `INIT_PASSWORD='my$ecurePassword'`). This prevents Docker Compose and most environment loaders from misinterpreting `$` as a variable substitution. The Nuxt dev server still evaluates `$` within quotes, so avoid `$` and `${` followed by a letter or `_` in these values.
 
 #### Initialize Database
