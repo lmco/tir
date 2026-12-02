@@ -7,6 +7,17 @@ const safeName = (name: string, fallback: string) =>
     .replace(/[\\/:\x00-\x1f\x7f]/g, "_")
     .replace(/\.\./g, "_");
 
+const uniqueZipEntry = (used: Set<string>, folder: string, file: string) => {
+  let entry = `${folder}/${file}.cklb`;
+  let suffix = 2;
+  while (used.has(entry)) {
+    entry = `${folder}/${file}-${suffix}.cklb`;
+    suffix++;
+  }
+  used.add(entry);
+  return entry;
+};
+
 export default defineEventHandler(async (event) => {
   const query = await getQuery(event);
   const groupValue = query.groupValue === "system" ? "system" : "host";
@@ -30,6 +41,7 @@ export default defineEventHandler(async (event) => {
 
     // Zip and return checklist array for boundary X
     const zip = new ZipFile();
+    const usedEntries = new Set<string>();
     for (const ckl of checklists) {
       const pretty = JSON.stringify(ckl);
       // using ckl.target_data.host_name / as folder containing each file to be zipped
@@ -41,7 +53,10 @@ export default defineEventHandler(async (event) => {
       const safeFolderName = safeName(folderName, "system");
       const safeFileName = safeName(ckl.title, "checklist");
 
-      zip.addBuffer(Buffer.from(pretty, "utf8"), `${safeFolderName}/${safeFileName}.cklb`);
+      zip.addBuffer(
+        Buffer.from(pretty, "utf8"),
+        uniqueZipEntry(usedEntries, safeFolderName, safeFileName),
+      );
     }
     event.node.res.setHeader("Content-Type", "application/zip");
     const filename = `${boundary.name}-ChecklistsV3.zip`;
