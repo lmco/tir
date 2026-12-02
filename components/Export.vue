@@ -401,6 +401,7 @@ type SctmStatus = (typeof sctmOptions)[number]["value"];
 const checkedSctmStatus = ref<SctmStatus>("eMASS");
 
 const { boundaryId, open, boundaryName } = props;
+const notificationStore = useNotificationStore();
 
 const poamDownload = async () => {
   const bodyData = {
@@ -457,6 +458,40 @@ const findingsDownload = async () => {
 
 const cklOptions = ref([]);
 
+const checklistExportError = async (response: Response) => {
+  const text = await response.text();
+  try {
+    const body = JSON.parse(text) as { statusMessage?: unknown; message?: unknown };
+    if (typeof body.statusMessage === "string" && body.statusMessage) return body.statusMessage;
+    if (typeof body.message === "string" && body.message) return body.message;
+  } catch {
+    // The error body is not JSON.
+  }
+  const trimmed = text.trim();
+  if (trimmed && trimmed.length < 200 && !trimmed.startsWith("<")) return trimmed;
+  return `Checklist export failed (${response.status}).`;
+};
+
+const saveChecklistDownload = async (response: Response, filename: string) => {
+  if (!response.ok) {
+    notificationStore.addNotification({
+      type: "error",
+      message: await checklistExportError(response),
+    });
+    return;
+  }
+
+  const blob = await response.blob();
+  const url = window.URL.createObjectURL(new Blob([blob], { type: "application/zip" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.setAttribute("download", filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.URL.revokeObjectURL(url);
+};
+
 const cklDownload = async () => {
   const queryParams = new URLSearchParams();
   queryParams.append("BoundaryId", boundaryId);
@@ -465,39 +500,15 @@ const cklDownload = async () => {
     queryParams.append(option, true);
   });
   if (cklOptions.value[0] === "cklb" || cklOptions.value[1] === "cklb") {
-    await fetch(`/api/export/cklv3?${queryParams}`, {
+    const response = await fetch(`/api/export/cklv3?${queryParams}`, {
       method: "GET",
-    })
-      .then((response) => response.blob())
-      .then((blob) => {
-        const url = window.URL.createObjectURL(new Blob([blob], { type: "application/zip" }));
-        const link = document.createElement("a");
-        link.href = url;
-        link.setAttribute("download", `${boundaryName}-ChecklistsV3.zip`);
-
-        document.body.appendChild(link);
-
-        link.click();
-
-        document.body.removeChild(link);
-      });
+    });
+    await saveChecklistDownload(response, `${boundaryName}-ChecklistsV3.zip`);
   } else {
-    await fetch(`/api/boundaries/ckl2?${queryParams}`, {
+    const response = await fetch(`/api/boundaries/ckl2?${queryParams}`, {
       method: "GET",
-    })
-      .then((response) => response.blob())
-      .then((blob) => {
-        const url = window.URL.createObjectURL(new Blob([blob], { type: "application/zip" }));
-        const link = document.createElement("a");
-        link.href = url;
-        link.setAttribute("download", `${boundaryName}-Checklists.zip`);
-
-        document.body.appendChild(link);
-
-        link.click();
-
-        document.body.removeChild(link);
-      });
+    });
+    await saveChecklistDownload(response, `${boundaryName}-Checklists.zip`);
   }
 };
 
