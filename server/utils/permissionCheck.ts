@@ -150,7 +150,7 @@ export async function userCheck(
 }
 
 export async function requireAdmin(event: any) {
-  const checkResult = await userCheck(event);
+  const checkResult = await requireSessionUser(event);
   if (checkResult.UserRoleId !== 1) {
     throw createError({ statusCode: 403, statusMessage: "Administrator role required." });
   }
