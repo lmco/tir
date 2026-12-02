@@ -1,20 +1,23 @@
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-const { findAll, update, importChecklist, importChecklistV3, parseUpload } = vi.hoisted(() => ({
-  findAll: vi.fn(),
-  update: vi.fn(),
-  importChecklist: vi.fn(),
-  importChecklistV3: vi.fn(),
-  parseUpload: vi.fn(),
-}));
+const { findAll, update, importChecklist, importChecklistV3, importXccdf, parseXml, parseUpload } =
+  vi.hoisted(() => ({
+    findAll: vi.fn(),
+    update: vi.fn(),
+    importChecklist: vi.fn(),
+    importChecklistV3: vi.fn(),
+    importXccdf: vi.fn(),
+    parseXml: vi.fn(),
+    parseUpload: vi.fn(),
+  }));
 vi.mock("~/db/models", () => ({ System: { findAll, update } }));
 vi.mock("~/server/utils/checklist", () => ({ importChecklist, importChecklistV3 }));
-vi.mock("~/server/utils/xccdf", () => ({ importXccdf: vi.fn() }));
+vi.mock("~/server/utils/xccdf", () => ({ importXccdf }));
 vi.mock("~/server/utils/nessus", () => ({ importNessus: vi.fn() }));
-vi.mock("libxmljs", () => ({ parseXml: vi.fn() }));
+vi.mock("libxmljs", () => ({ parseXml }));
 vi.mock("formidable", () => ({
   default: (options: unknown) => ({ parse: parseUpload.bind(null, options) }),
 }));
@@ -88,7 +91,7 @@ function makeSession(...names: string[]) {
       originalName,
       path,
       fileId: originalName,
-      ext: originalName.endsWith(".cklb") ? ".cklb" : ".ckl",
+      ext: extname(originalName),
     };
   });
   fs.writeFileSync(
@@ -134,6 +137,31 @@ test("reports both failed checklist types and can recover the result without com
 
   userId++;
   await expect(request({ statusOnly: true })).rejects.toMatchObject({ statusCode: 403 });
+});
+
+test("skips an XCCDF result whose STIG is not in the library and still fails on other errors", async () => {
+  const { analysisId } = makeSession("missing.xml", "good.xml", "broken.xml");
+  parseXml.mockReturnValue({ validate: () => true });
+  const failure = new Error("database unavailable");
+  importXccdf
+    .mockRejectedValueOnce(Object.assign(new Error("no matching STIG"), { statusCode: 415 }))
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(failure);
+  const { default: commit } = await import("~/server/api/import/results/commit.post");
+  const assignments = ["missing.xml", "good.xml", "broken.xml"].map((fileId) => ({
+    fileId,
+    systemId: 7,
+  }));
+  const request = (body: Record<string, unknown>) =>
+    commit({ body: { analysisId, ...body } } as never);
+
+  await expect(request({ assignments })).rejects.toBe(failure);
+  expect(importXccdf).toHaveBeenCalledTimes(3);
+  await expect(request({ statusOnly: true })).resolves.toMatchObject({
+    status: "failed",
+    filesWritten: 1,
+    skippedFiles: ["missing.xml"],
+  });
 });
 
 test("distinguishes an active commit from one that failed after writing may have begun", async () => {

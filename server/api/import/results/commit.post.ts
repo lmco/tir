@@ -244,7 +244,16 @@ export default defineEventHandler(async (event) => {
           continue;
         }
 
-        await importXccdf(fileData, systemId);
+        try {
+          await importXccdf(fileData, systemId);
+        } catch (error) {
+          // importXccdf answers 415 before writing anything when the library lacks the benchmark's STIG.
+          if ((error as { statusCode?: number }).statusCode !== 415) {
+            throw error;
+          }
+          skippedFiles.push(file.originalName);
+          continue;
+        }
         await updateSystemLastUpdate([systemId]);
         filesWritten++;
       }
