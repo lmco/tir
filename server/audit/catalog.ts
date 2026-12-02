@@ -1,11 +1,8 @@
 export type AuditOutcome = "success" | "denied" | "failure";
 
-/**
- * How an outcome is written.
- * - `change`: on the transaction that writes the change, and the change is refused without it.
- * - `session`: a session starting, which the deployment's failure policy governs.
- * - `bestEffort`: nothing to undo, so a failed write never refuses anything.
- */
+// change: on the change's own transaction, and the change is refused without its entry.
+// session: a session starting, which the deployment's failure policy governs.
+// bestEffort: nothing to undo, so a failed write never refuses anything.
 type AuditWrite = "change" | "session" | "bestEffort";
 
 interface OutcomeRule {
@@ -20,8 +17,6 @@ interface OutcomeRule {
 // the action is refused, so every event with a `change` or `session` outcome declares it.
 const STOPPED = { write: "bestEffort", stored: false, anonymous: true } as const;
 
-// The action names what was attempted and the outcome carries the result. An outcome that is not
-// declared here cannot be written.
 export const AUDIT_EVENTS = {
   "app.start": {
     success: { write: "bestEffort", stored: true },

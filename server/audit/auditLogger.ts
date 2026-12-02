@@ -6,10 +6,6 @@ import type { LogConfig } from "~/types/log";
 // The least severe level, so no transport of this logger ever filters a line out.
 const EVERYTHING = "debug";
 
-/**
- * The audit log stream. It is separate from the operational logger: it always writes to stdout,
- * and the level chosen for an output on the logging page does not apply to it.
- */
 export const auditLogger = winston.createLogger({
   levels: winston.config.syslog.levels,
   level: EVERYTHING,
@@ -30,7 +26,6 @@ function replaceTransport(
   if (next) auditLogger.add(next);
 }
 
-/** Follows the file and syslog outputs of the operational logger as they are switched on and off. */
 export function syncAuditOutputs(config: LogConfig) {
   const file = {
     filename: "tir-audit-%DATE%.log",
