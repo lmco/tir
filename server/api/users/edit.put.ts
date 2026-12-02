@@ -35,7 +35,6 @@ export default defineEventHandler(async (event) => {
 
   const orginalUser = user.email;
   const methodBeforeEdit = accountMethod(user);
-  const roleBeforeEdit = user.UserRoleId;
 
   if (body.email) {
     if (body.email !== user?.email) {
@@ -130,15 +129,26 @@ export default defineEventHandler(async (event) => {
       }
       // The entry joins this transaction and not the one that holds the guard's lock.
       await sequelize.transaction(async (transaction) => {
+        // Another save may have moved the role since this request loaded the account, so the
+        // entry reports the role the row holds now.
+        const stored = await User.findByPk(user.id, {
+          attributes: ["UserRoleId"],
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (!stored) throw createError({ statusCode: 404, statusMessage: "User not found." });
         await user.save({ transaction });
-        if (!roleChange) return;
+        if (!roleChange || stored.UserRoleId === user.UserRoleId) return;
         await audit(
           event,
           {
             action: "user.role.change",
             outcome: "success",
             target: { type: "User", id: user.id, label: orginalUser, userId: user.id },
-            detail: { from: { UserRoleId: roleBeforeEdit }, to: { UserRoleId: user.UserRoleId } },
+            detail: {
+              from: { UserRoleId: stored.UserRoleId },
+              to: { UserRoleId: user.UserRoleId },
+            },
           },
           transaction,
         );

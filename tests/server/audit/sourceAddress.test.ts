@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { AUDIT_EVENTS } from "../../../server/audit/catalog";
 import { readAuditSettings } from "../../../server/audit/settings";
 import { resolveSourceAddress } from "../../../server/audit/sourceAddress";
 
@@ -24,6 +25,21 @@ describe("resolveSourceAddress", () => {
   test("a header shorter than the depth falls back to the socket peer", () => {
     expect(resolveSourceAddress("10.0.0.9", "203.0.113.7", 2).sourceIp).toBe("10.0.0.9");
     expect(resolveSourceAddress("10.0.0.9", undefined, 1)).toEqual({ sourceIp: "10.0.0.9" });
+  });
+
+  test("a trusted entry that is not an IP address falls back to the socket peer", () => {
+    const junk = "x".repeat(5000);
+    expect(resolveSourceAddress("10.0.0.9", junk, 1)).toEqual({
+      sourceIp: "10.0.0.9",
+      forwardedFor: junk.slice(0, 512),
+    });
+    expect(resolveSourceAddress("10.0.0.9", "unknown", 1).sourceIp).toBe("10.0.0.9");
+  });
+
+  test("a port on a trusted entry is dropped", () => {
+    expect(resolveSourceAddress("10.0.0.9", "203.0.113.7:51234", 1).sourceIp).toBe("203.0.113.7");
+    expect(resolveSourceAddress("10.0.0.9", "[2001:db8::1]:51234", 1).sourceIp).toBe("2001:db8::1");
+    expect(resolveSourceAddress("10.0.0.9", "2001:db8::1", 1).sourceIp).toBe("2001:db8::1");
   });
 
   test("the raw header is kept only when it differs from the source", () => {
@@ -57,5 +73,16 @@ describe("readAuditSettings", () => {
     expect(settings.failurePolicy).toBe("strict");
     expect(settings.trustedProxyDepth).toBe(0);
     expect(settings.problems).toHaveLength(2);
+  });
+});
+
+describe("the event catalog", () => {
+  test("an event that can be refused for its entry declares the failure outcome", () => {
+    for (const [action, outcomes] of Object.entries(AUDIT_EVENTS)) {
+      const rules: { write: string; stored: boolean }[] = Object.values(outcomes);
+      if (!rules.some((rule) => rule.write !== "bestEffort")) continue;
+      expect(outcomes, action).toHaveProperty("failure");
+      expect((outcomes as any).failure.stored, action).toBe(false);
+    }
   });
 });
