@@ -42,15 +42,14 @@ export default defineEventHandler(async (event) => {
   }
 
   const knownHeaders = parseKnownHeaders(query.selectedHeaders);
+  const factorOverrides = query.factorOverrides?.toString().toLowerCase() !== "false";
 
-  const successorQuery = new URLSearchParams();
-  if (knownHeaders.length > 0) successorQuery.set("selectedHeaders", knownHeaders.join(","));
-  const factorOverridesRaw = query.factorOverrides?.toString();
-  if (factorOverridesRaw) successorQuery.set("factorOverrides", factorOverridesRaw);
-  const successorPath = `/api/boundaries/${BoundaryId}/exports/nessus`;
-  const successorSearch = successorQuery.toString();
-  const successorUrl = successorSearch ? `${successorPath}?${successorSearch}` : successorPath;
-  setResponseHeader(event, "Link", `<${successorUrl}>; rel="successor-version"`);
+  if (knownHeaders.length > 0) {
+    const successorQuery = new URLSearchParams({ selectedHeaders: knownHeaders.join(",") });
+    if (query.factorOverrides) successorQuery.set("factorOverrides", String(factorOverrides));
+    const successorUrl = `/api/boundaries/${BoundaryId}/exports/nessus?${successorQuery}`;
+    setResponseHeader(event, "Link", `<${successorUrl}>; rel="successor-version"`);
+  }
 
   const checkResult = await userCheck(event, undefined, query.BoundaryId?.toString(), undefined);
 
@@ -63,6 +62,7 @@ export default defineEventHandler(async (event) => {
 
   logger.warning({
     service: "API",
+    requestId: event.context.requestId,
     message: `Deprecated endpoint /api/boundaries/nessus used by ${checkResult.user.email} for boundary ${BoundaryId}`,
   });
   if (!query.selectedHeaders) {
@@ -73,8 +73,6 @@ export default defineEventHandler(async (event) => {
   }
 
   const selectedHeaders = knownHeaders;
-
-  const factorOverrides = query.factorOverrides?.toString().toLowerCase() !== "false";
 
   const boundary = await Boundary.findByPk(BoundaryId);
   if (!boundary) {
