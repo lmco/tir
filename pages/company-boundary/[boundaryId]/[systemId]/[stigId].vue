@@ -254,7 +254,7 @@
               <div>
                 <div class="flex items-center justify-between pb-2">
                   <p class="text-md dark:text-white">Severity:</p>
-                  <Listbox v-model="severity" as="div">
+                  <Listbox v-model="severity" as="div" @update:model-value="checkSeverity($event.title)">
                     <div class="relative">
                       <div class="inline-flex divide-x divide-indigo-700 rounded-md shadow-sm">
                         <div
@@ -290,7 +290,6 @@
                                 active ? 'bg-indigo-600 text-white' : 'text-gray-800 dark:text-gray-200',
                                 'cursor-default select-none p-4 text-sm',
                               ]"
-                              @click="[checkSeverity(option.title)]"
                             >
                               <div class="flex flex-col">
                                 <div class="flex justify-between">
@@ -309,7 +308,7 @@
                 </div>
                 <div class="flex items-center justify-between">
                   <p class="mr-4 dark:text-white">Finding Status:</p>
-                  <Listbox v-model="selected" as="div">
+                  <Listbox v-model="selected" as="div" @update:model-value="editStatus = $event.title">
                     <div class="relative">
                       <div class="inline-flex divide-x divide-indigo-700 rounded-md shadow-sm">
                         <div
@@ -345,7 +344,6 @@
                                 active ? 'bg-indigo-600 text-white' : 'text-gray-800 dark:text-gray-200',
                                 'cursor-default select-none p-4 text-sm',
                               ]"
-                              @click="editStatus = option.title"
                             >
                               <div class="flex flex-col">
                                 <div class="flex justify-between">
@@ -879,6 +877,10 @@ function cancelSeverityOverride() {
   editJustification.value = justificationBeforeDialog.value;
   closeModal();
 }
+function revertToStoredOverride(check) {
+  editSeverity.value = check.severityOverride ? severityMap.get(check.severityOverride) : null;
+  editJustification.value = check.severityOverrideJustification;
+}
 function checkSeverity(selectedCategory) {
   const check = listOfChecks[checkData.value];
   const baseCategory = severityMap.get(currentSeverity.value);
@@ -895,6 +897,8 @@ function checkSeverity(selectedCategory) {
   }
 
   if (selectedCategory === lockedCategory) {
+    revertToStoredOverride(check);
+    appliedSeverity.value = catOptions.find((option) => option.title === selectedCategory);
     return;
   }
 
