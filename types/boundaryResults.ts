@@ -30,11 +30,16 @@ export type BoundaryResults = {
   companyName: string;
   boundaryID: number;
   boundaryName: string;
+  uniqueOpen: number;
+  uniqueClose: number;
+  uniqueNA: number;
+  uniqueNotReviewed: number;
+  totalRules: number;
   totalOpen: number;
   totalClose: number;
   totalNA: number;
   totalNotReviewed: number;
-  totalRules: number;
+  totalChecks: number;
   limit: number;
   offset: number;
   results: BoundaryResultRule[];

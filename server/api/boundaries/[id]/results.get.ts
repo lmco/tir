@@ -46,6 +46,13 @@ const totalKey = {
   Not_Reviewed: "totalNotReviewed",
 } as const;
 
+const uniqueKey = {
+  Open: "uniqueOpen",
+  NotAFinding: "uniqueClose",
+  Not_Applicable: "uniqueNA",
+  Not_Reviewed: "uniqueNotReviewed",
+} as const;
+
 const splitList = (value: string | null | undefined): string[] =>
   (value ?? "")
     .split(/[\s,;]+/)
@@ -188,15 +195,21 @@ export default defineEventHandler(async (event): Promise<BoundaryResults> => {
   );
 
   const totals = { totalOpen: 0, totalClose: 0, totalNA: 0, totalNotReviewed: 0 };
+  const uniques = { uniqueOpen: 0, uniqueClose: 0, uniqueNA: 0, uniqueNotReviewed: 0 };
+  let totalChecks = 0;
   const rules: BoundaryResultRule[] = [];
   for (const group of ordered) {
     const { stigData } = group;
     const catalogSeverity = stigData.severity ?? "";
 
     const counts = initializeCounts();
-    for (const host of group.hosts) counts[host.status]++;
+    for (const host of group.hosts) {
+      counts[host.status]++;
+      totals[totalKey[host.status]]++;
+    }
+    totalChecks += group.hosts.length;
     const status = uniqueTransform(counts) as BoundaryResultStatus;
-    totals[totalKey[status]]++;
+    uniques[uniqueKey[status]]++;
 
     const severity = getHighestStigSeverity(
       group.hosts.map((host) => host.effectiveSeverity),
@@ -227,8 +240,10 @@ export default defineEventHandler(async (event): Promise<BoundaryResults> => {
     companyName: boundary.Tier?.name ?? "",
     boundaryID: boundary.id,
     boundaryName: boundary.name,
-    ...totals,
+    ...uniques,
     totalRules: rules.length,
+    ...totals,
+    totalChecks,
     limit,
     offset,
     results: rules.slice(offset, offset + limit),
