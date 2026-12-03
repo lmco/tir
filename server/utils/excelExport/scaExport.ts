@@ -583,6 +583,15 @@ export async function generateSecurityControlAssessment(
       newRow[Columns.assessmentStatus] = "";
       newRow[Columns.assessmentComments] = "";
     } else {
+      if (statusMap?.has("Open")) {
+        newRow[Columns.technicalAssessmentStatus] = "Non-Compliant";
+      } else if (statusMap?.has("Not_Reviewed")) {
+        newRow[Columns.technicalAssessmentStatus] = "Not Reviewed";
+      } else if (statusMap?.has("NotAFinding")) {
+        newRow[Columns.technicalAssessmentStatus] = "Compliant";
+      } else {
+        newRow[Columns.technicalAssessmentStatus] = "Not-Applicable";
+      }
       newRow[Columns.auditStatus] = complianceStatusMap.get(item.AuditControlStatusId ?? -1) || "";
       newRow[Columns.assessmentStatus] =
         complianceStatusMap.get(item.AssessorControlStatusId ?? -1) || "";
@@ -608,22 +617,6 @@ export async function generateSecurityControlAssessment(
     newRow[Columns.narrative] = item.implementationNarrative || "";
 
     controlArray.push(newRow);
-  }
-  for (const row of controlArray) {
-    if (row[Columns.implementationStatus] === "Not Applicable") continue;
-    const statusText = row[Columns.technicalAssessmentComments] || "";
-
-    if (statusText.includes("Open")) {
-      row[Columns.technicalAssessmentStatus] = "Non-Compliant";
-    } else if (statusText.includes("Not_Reviewed")) {
-      row[Columns.technicalAssessmentStatus] = "Not Reviewed";
-    } else if (statusText.includes("NotAFinding")) {
-      row[Columns.technicalAssessmentStatus] = "Compliant";
-    } else if (statusText.includes("Not_Applicable")) {
-      row[Columns.technicalAssessmentStatus] = "Not-Applicable";
-    } else {
-      row[Columns.technicalAssessmentStatus] = "Not-Applicable";
-    }
   }
 
   sheet.insertRows(6, controlArray);
