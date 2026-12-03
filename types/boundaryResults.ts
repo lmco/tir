@@ -2,14 +2,11 @@ export type BoundaryResultSeverity = "CAT I" | "CAT II" | "CAT III" | "";
 
 export type BoundaryResultStatus = "Open" | "NotAFinding" | "Not_Applicable" | "Not_Reviewed";
 
-export type BoundaryResultHost = {
-  host: string;
-  fqdn: string;
-  ip: string[];
-  mac: string[];
-  status: BoundaryResultStatus;
-  severity: BoundaryResultSeverity;
-  isDowngraded: boolean;
+type BoundaryResultsHeader = {
+  companyID: number | null;
+  companyName: string;
+  boundaryID: number;
+  boundaryName: string;
 };
 
 export type BoundaryResultRule = {
@@ -22,14 +19,9 @@ export type BoundaryResultRule = {
   isDowngraded: boolean;
   controls: string[];
   ccis: string[];
-  hosts: BoundaryResultHost[];
 };
 
-export type BoundaryResults = {
-  companyID: number | null;
-  companyName: string;
-  boundaryID: number;
-  boundaryName: string;
+export type BoundaryResults = BoundaryResultsHeader & {
   uniqueOpen: number;
   uniqueClose: number;
   uniqueNA: number;
@@ -43,4 +35,34 @@ export type BoundaryResults = {
   limit: number;
   offset: number;
   results: BoundaryResultRule[];
+};
+
+export type BoundaryHostFinding = {
+  vulnID: string;
+  ruleID: string;
+  stigID: string;
+  status: BoundaryResultStatus;
+  severity: BoundaryResultSeverity;
+  isDowngraded: boolean;
+};
+
+export type BoundaryHostStig = {
+  title: string;
+  findings: BoundaryHostFinding[];
+};
+
+export type BoundaryHost = {
+  systemID: number;
+  host: string;
+  fqdn: string;
+  ip: string[];
+  mac: string[];
+  stigs: BoundaryHostStig[];
+};
+
+export type BoundaryHostSummary = BoundaryResultsHeader & {
+  totalHosts: number;
+  limit: number;
+  offset: number;
+  results: BoundaryHost[];
 };

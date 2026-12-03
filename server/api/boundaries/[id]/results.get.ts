@@ -2,42 +2,30 @@ import { Op } from "sequelize";
 import {
   Assessment,
   AssessmentItem,
-  Boundary,
   CciItem,
   CciReference,
   Stig,
   StigData,
   StigIdent,
   System,
-  Tier,
 } from "../../../../db/models";
 import { initializeCounts, uniqueTransform } from "../../../utils/findings";
+import {
+  compareVulnNum,
+  isSeverityDowngraded,
+  readResultsPaging,
+  requireResultsBoundary,
+  resultSeverity,
+} from "../../../utils/boundaryResults";
 import { getHighestStigSeverity } from "~/utils/stig";
 import type {
-  BoundaryResultHost,
   BoundaryResultRule,
-  BoundaryResultSeverity,
   BoundaryResultStatus,
   BoundaryResults,
 } from "~/types/boundaryResults";
 
 const DEFAULT_LIMIT = 500;
 const MAX_LIMIT = 1000;
-
-const severityRank: Record<string, number> = { high: 3, medium: 2, low: 1 };
-const severityLabel: Record<string, BoundaryResultSeverity> = {
-  high: "CAT I",
-  medium: "CAT II",
-  low: "CAT III",
-};
-
-// The one place stored statuses become response strings, so an alternate style can be added here.
-const statusLabel: Record<string, BoundaryResultStatus> = {
-  Open: "Open",
-  NotAFinding: "NotAFinding",
-  Not_Applicable: "Not_Applicable",
-  Not_Reviewed: "Not_Reviewed",
-};
 
 const totalKey = {
   Open: "totalOpen",
@@ -53,60 +41,16 @@ const uniqueKey = {
   Not_Reviewed: "uniqueNotReviewed",
 } as const;
 
-const splitList = (value: string | null | undefined): string[] =>
-  (value ?? "")
-    .split(/[\s,;]+/)
-    .map((item) => item.trim())
-    .filter(Boolean);
-
-const isDowngraded = (effective: string, catalog: string): boolean =>
-  (severityRank[effective] ?? 0) < (severityRank[catalog] ?? 0);
-
-function readWholeNumber(value: unknown, name: string, fallback: number): number {
-  if (value === undefined || value === "") return fallback;
-  const text = String(value);
-  if (!/^\d+$/.test(text)) {
-    throw createError({ statusCode: 400, statusMessage: `${name} must be a whole number.` });
-  }
-  return parseInt(text, 10);
-}
-
 type RuleGroup = {
   title: string;
   stigData: StigData;
-  hosts: (BoundaryResultHost & { effectiveSeverity: string })[];
+  statuses: BoundaryResultStatus[];
+  severities: string[];
 };
 
 export default defineEventHandler(async (event): Promise<BoundaryResults> => {
-  const rawId = getRouterParam(event, "id") ?? "";
-  if (!/^\d+$/.test(rawId)) {
-    throw createError({ statusCode: 400, statusMessage: "Valid boundary id required." });
-  }
-  const boundaryId = parseInt(rawId, 10);
-
-  const query = getQuery(event);
-  const requestedLimit = readWholeNumber(query.limit, "limit", DEFAULT_LIMIT);
-  if (requestedLimit < 1) {
-    throw createError({ statusCode: 400, statusMessage: "limit must be at least 1." });
-  }
-  const limit = Math.min(requestedLimit, MAX_LIMIT);
-  const offset = readWholeNumber(query.offset, "offset", 0);
-
-  const checkResult = await userCheck(event, undefined, boundaryId, undefined);
-  if (!checkResult.BoundaryRoleId) {
-    throw createError({
-      statusCode: 401,
-      statusMessage: "Permission Not Granted. Not a member of this boundary.",
-    });
-  }
-
-  const boundary = await Boundary.findByPk(boundaryId, {
-    attributes: ["id", "name", "PolicyDocumentId"],
-    include: [{ model: Tier, attributes: ["id", "name"] }],
-  });
-  if (!boundary) {
-    throw createError({ statusCode: 404, statusMessage: `Boundary not found: ${boundaryId}` });
-  }
+  const { limit, offset } = readResultsPaging(event, DEFAULT_LIMIT, MAX_LIMIT);
+  const { boundary, header } = await requireResultsBoundary(event);
 
   const cciItems = await CciItem.findAll({
     attributes: ["cciId"],
@@ -137,12 +81,7 @@ export default defineEventHandler(async (event): Promise<BoundaryResults> => {
         required: true,
         where: { succeededByAssessmentId: { [Op.is]: null } },
         include: [
-          {
-            model: System,
-            attributes: ["id", "name", "hostName", "hostFQDN", "hostIP", "hostMAC"],
-            required: true,
-            where: { BoundaryId: boundaryId },
-          },
+          { model: System, attributes: ["id"], required: true, where: { BoundaryId: boundary.id } },
           { model: Stig, attributes: ["id", "title"], required: true },
         ],
       },
@@ -166,31 +105,19 @@ export default defineEventHandler(async (event): Promise<BoundaryResults> => {
   const groups = new Map<number, RuleGroup>();
   for (const item of items) {
     const stigData = item.StigDatum!;
-    const system = item.Assessment!.System!;
-    const catalogSeverity = stigData.severity ?? "";
-    const effectiveSeverity = item.severityOverride || catalogSeverity;
-
     let group = groups.get(stigData.id);
     if (!group) {
-      group = { title: item.Assessment!.Stig!.title, stigData, hosts: [] };
+      group = { title: item.Assessment!.Stig!.title, stigData, statuses: [], severities: [] };
       groups.set(stigData.id, group);
     }
-    group.hosts.push({
-      host: system.hostName || system.name,
-      fqdn: system.hostFQDN ?? "",
-      ip: splitList(system.hostIP),
-      mac: splitList(system.hostMAC),
-      status: statusLabel[item.statusOverride || item.status],
-      severity: severityLabel[effectiveSeverity] ?? "",
-      isDowngraded: isDowngraded(effectiveSeverity, catalogSeverity),
-      effectiveSeverity,
-    });
+    group.statuses.push((item.statusOverride || item.status) as BoundaryResultStatus);
+    group.severities.push(item.severityOverride || (stigData.severity ?? ""));
   }
 
   const ordered = [...groups.values()].sort(
     (a, b) =>
       a.title.localeCompare(b.title) ||
-      a.stigData.vuln_num.localeCompare(b.stigData.vuln_num, undefined, { numeric: true }) ||
+      compareVulnNum(a.stigData.vuln_num, b.stigData.vuln_num) ||
       a.stigData.id - b.stigData.id,
   );
 
@@ -203,19 +130,15 @@ export default defineEventHandler(async (event): Promise<BoundaryResults> => {
     const catalogSeverity = stigData.severity ?? "";
 
     const counts = initializeCounts();
-    for (const host of group.hosts) {
-      counts[host.status]++;
-      totals[totalKey[host.status]]++;
+    for (const hostStatus of group.statuses) {
+      counts[hostStatus]++;
+      totals[totalKey[hostStatus]]++;
     }
-    totalChecks += group.hosts.length;
+    totalChecks += group.statuses.length;
     const status = uniqueTransform(counts) as BoundaryResultStatus;
     uniques[uniqueKey[status]]++;
 
-    const severity = getHighestStigSeverity(
-      group.hosts.map((host) => host.effectiveSeverity),
-      catalogSeverity,
-    );
-
+    const severity = getHighestStigSeverity(group.severities, catalogSeverity);
     const ccis = [...new Set((stigData.StigIdents ?? []).map((ident) => ident.text))].sort();
     const controls = [...new Set(ccis.flatMap((cci) => controlsByCci.get(cci) ?? []))].sort();
 
@@ -225,21 +148,15 @@ export default defineEventHandler(async (event): Promise<BoundaryResults> => {
       ruleID: stigData.rule_id,
       stigID: stigData.rule_ver,
       status,
-      severity: severityLabel[severity] ?? "",
-      isDowngraded: isDowngraded(severity, catalogSeverity),
+      severity: resultSeverity(severity),
+      isDowngraded: isSeverityDowngraded(severity, catalogSeverity),
       controls,
       ccis,
-      hosts: group.hosts
-        .map(({ effectiveSeverity: _effectiveSeverity, ...host }) => host)
-        .sort((a, b) => a.host.localeCompare(b.host)),
     });
   }
 
   return {
-    companyID: boundary.Tier?.id ?? null,
-    companyName: boundary.Tier?.name ?? "",
-    boundaryID: boundary.id,
-    boundaryName: boundary.name,
+    ...header,
     ...uniques,
     totalRules: rules.length,
     ...totals,
