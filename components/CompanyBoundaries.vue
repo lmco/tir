@@ -202,17 +202,15 @@
                     <td class="whitespace-nowrap px-2 py-4">
                       <button
                         type="button"
-                        @click.stop="toggleFavorite(item)"
+                        :aria-pressed="isFavorite(item)"
+                        :aria-label="
+                          isFavorite(item) ? `Remove ${item.name} from favorites` : `Add ${item.name} to favorites`
+                        "
                         class="text-gray-400 hover:text-yellow-400"
+                        @click.stop="toggleFavorite(item)"
                       >
-                        <StarIcon
-                          v-if="isFavorite(item)"
-                          class="h-5 w-5 fill-yellow-400 text-yellow-400"
-                        />
-                        <StarIcon
-                          v-else
-                          class="h-5 w-5"
-                        />
+                        <StarIcon v-if="isFavorite(item)" class="h-5 w-5 fill-yellow-400 text-yellow-400" />
+                        <StarIcon v-else class="h-5 w-5" />
                       </button>
                     </td>
                     <td class="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm sm:pr-0">
@@ -1292,14 +1290,10 @@ const isFavorite = (item) => {
   }
 
   if (item.type === "Company") {
-    return favorites.value.FavoriteTiers.some(
-      (tier) => tier.id === item.id,
-    );
+    return favorites.value.FavoriteTiers.some((tier) => tier.id === item.id);
   }
 
-  return favorites.value.FavoriteBoundaries.some(
-    (boundary) => boundary.id === item.id,
-  );
+  return favorites.value.FavoriteBoundaries.some((boundary) => boundary.id === item.id);
 };
 
 const warnings = ref([]);
@@ -1425,7 +1419,7 @@ async function loadFavoriteTier(id) {
       });
 
       if (!tier?.length) {
-        break;
+        throw new Error("This favorite or one of its parent companies no longer exists.");
       }
 
       const company = tier[0];
@@ -1438,7 +1432,7 @@ async function loadFavoriteTier(id) {
 
       currentTierId = company.parentId;
     }
-
+    await updateList(id);
     pages.value.length = 0;
 
     for (const page of breadcrumbPages) {
@@ -1447,7 +1441,6 @@ async function loadFavoriteTier(id) {
 
     tierId.value = id;
 
-    await updateList(id);
   } catch (error) {
     errorObject.value = error;
     showErrorNotification.value = true;
@@ -1831,5 +1824,4 @@ async function removeBoundary(boundaryId) {
     loading.value = false;
   }
 }
-
 </script>
