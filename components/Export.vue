@@ -10,7 +10,7 @@
         leave-from="opacity-100"
         leave-to="opacity-0"
       >
-        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+        <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
       </TransitionChild>
 
       <div class="fixed inset-0 z-10 w-screen overflow-y-auto">
@@ -25,7 +25,7 @@
             leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
           >
             <DialogPanel
-              class="relative transform overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-4xl sm:p-6"
+              class="relative overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-4xl sm:p-6"
             >
               <div class="overflow-y-hidden">
                 <div class="border-b border-gray-400 pb-5 dark:border-gray-200 sm:pb-0">
@@ -94,7 +94,7 @@
                           aria-describedby="open-description"
                           name="open"
                           type="checkbox"
-                          class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                          class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
                         />
                       </div>
                       <div class="ml-3 text-sm leading-6">
@@ -111,7 +111,7 @@
                           aria-describedby="notAfinding-description"
                           name="notAfinding"
                           type="checkbox"
-                          class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                          class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
                         />
                       </div>
                       <div class="ml-3 text-sm leading-6">
@@ -130,7 +130,7 @@
                           aria-describedby="notApplicable-description"
                           name="notApplicable"
                           type="checkbox"
-                          class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                          class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
                         />
                       </div>
                       <div class="ml-3 text-sm leading-6">
@@ -151,7 +151,7 @@
                           aria-describedby="notReviewed-description"
                           name="notReviewed"
                           type="checkbox"
-                          class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                          class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
                         />
                       </div>
                       <div class="ml-3 text-sm leading-6">
@@ -198,7 +198,7 @@
                           value="cklb"
                           aria-describedby="comments-description"
                           type="checkbox"
-                          class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                          class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
                         />
                       </div>
                       <div class="ml-3 text-sm leading-6">
@@ -216,7 +216,7 @@
                           aria-describedby="comments-description"
                           name="singleStigPerCkl"
                           type="checkbox"
-                          class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                          class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
                         />
                       </div>
                       <div class="ml-3 text-sm leading-6">
@@ -338,7 +338,7 @@
                           :value="option.value"
                           name="status"
                           type="radio"
-                          class="h-4 w-4 border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                          class="size-4 border-gray-300 text-indigo-600 focus:ring-indigo-600"
                         />
                       </div>
                       <div class="ml-3 text-sm leading-6">
@@ -401,6 +401,7 @@ type SctmStatus = (typeof sctmOptions)[number]["value"];
 const checkedSctmStatus = ref<SctmStatus>("eMASS");
 
 const { boundaryId, open, boundaryName } = props;
+const notificationStore = useNotificationStore();
 
 const poamDownload = async () => {
   const bodyData = {
@@ -457,6 +458,40 @@ const findingsDownload = async () => {
 
 const cklOptions = ref([]);
 
+const checklistExportError = async (response: Response) => {
+  const text = await response.text();
+  try {
+    const body = JSON.parse(text) as { statusMessage?: unknown; message?: unknown };
+    if (typeof body.statusMessage === "string" && body.statusMessage) return body.statusMessage;
+    if (typeof body.message === "string" && body.message) return body.message;
+  } catch {
+    // The error body is not JSON.
+  }
+  const trimmed = text.trim();
+  if (trimmed && trimmed.length < 200 && !trimmed.startsWith("<")) return trimmed;
+  return `Checklist export failed (${response.status}).`;
+};
+
+const saveChecklistDownload = async (response: Response, filename: string) => {
+  if (!response.ok) {
+    notificationStore.addNotification({
+      type: "error",
+      message: await checklistExportError(response),
+    });
+    return;
+  }
+
+  const blob = await response.blob();
+  const url = window.URL.createObjectURL(new Blob([blob], { type: "application/zip" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.setAttribute("download", filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.URL.revokeObjectURL(url);
+};
+
 const cklDownload = async () => {
   const queryParams = new URLSearchParams();
   queryParams.append("BoundaryId", boundaryId);
@@ -465,39 +500,15 @@ const cklDownload = async () => {
     queryParams.append(option, true);
   });
   if (cklOptions.value[0] === "cklb" || cklOptions.value[1] === "cklb") {
-    await fetch(`/api/export/cklv3?${queryParams}`, {
+    const response = await fetch(`/api/export/cklv3?${queryParams}`, {
       method: "GET",
-    })
-      .then((response) => response.blob())
-      .then((blob) => {
-        const url = window.URL.createObjectURL(new Blob([blob], { type: "application/zip" }));
-        const link = document.createElement("a");
-        link.href = url;
-        link.setAttribute("download", `${boundaryName}-ChecklistsV3.zip`);
-
-        document.body.appendChild(link);
-
-        link.click();
-
-        document.body.removeChild(link);
-      });
+    });
+    await saveChecklistDownload(response, `${boundaryName}-ChecklistsV3.zip`);
   } else {
-    await fetch(`/api/boundaries/ckl2?${queryParams}`, {
+    const response = await fetch(`/api/boundaries/ckl2?${queryParams}`, {
       method: "GET",
-    })
-      .then((response) => response.blob())
-      .then((blob) => {
-        const url = window.URL.createObjectURL(new Blob([blob], { type: "application/zip" }));
-        const link = document.createElement("a");
-        link.href = url;
-        link.setAttribute("download", `${boundaryName}-Checklists.zip`);
-
-        document.body.appendChild(link);
-
-        link.click();
-
-        document.body.removeChild(link);
-      });
+    });
+    await saveChecklistDownload(response, `${boundaryName}-Checklists.zip`);
   }
 };
 
