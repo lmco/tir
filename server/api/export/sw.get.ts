@@ -52,7 +52,6 @@ export default defineEventHandler(async (event) => {
     const systems = await System.findAll({ where: { BoundaryId: body.BoundaryId } });
     var reports: NessusReport[] = [];
     for (const system of systems) {
-      console.log("Getting export for system", system.id);
       const report = await NessusReport.findOne({
         where: { SystemId: system.id },
         include: [
@@ -68,8 +67,6 @@ export default defineEventHandler(async (event) => {
       });
       if (report != null) {
         reports.push(report);
-      } else {
-        console.log("No report data for system", system.id);
       }
     }
     const nessusSW = await generateNessusSW(body.BoundaryId, reports);
@@ -238,7 +235,6 @@ export default defineEventHandler(async (event) => {
     swSheet.insertRow(2, general_headers);
 
     const softwareArray: (string | number)[][] = [];
-    var currentRow = 2;
     var skipTitle = true
     for (const sw of nessusSW) {
       if (skipTitle) {
@@ -261,7 +257,6 @@ export default defineEventHandler(async (event) => {
           sw[4]
         ];
         softwareArray.push(newRow);
-        currentRow++;
       }
     }
 
@@ -277,10 +272,11 @@ export default defineEventHandler(async (event) => {
       };
     });
 
-    swSheet.insertRows(3, softwareArray, "o")
-    for (let i = 2; i < nessusSW.length + 3; i++) {
+    swSheet.insertRows(3, softwareArray, "o");
+    const lastSoftwareRow = 2 + softwareArray.length;
+    for (let i = 2; i <= lastSoftwareRow; i++) {
       const row = swSheet.getRow(i);
-      if (i == 2) {
+      if (i === 2) {
         row.eachCell({ includeEmpty: true }, (cell) => {
           cell.font = { name: "Arial", size: 8, bold: true };
           cell.alignment = { horizontal: "center", vertical: "top", wrapText: false };
@@ -304,9 +300,8 @@ export default defineEventHandler(async (event) => {
         });
       }
     }
-    swSheet.autoFilter = "A2:L" + (nessusSW.length + 1);
+    swSheet.autoFilter = `A2:M${lastSoftwareRow}`;
 
-    // Create and format Hardware Sheet
     const hwSheet = workbook.addWorksheet("HW List");
     hwSheet.insertRow(1, ["Device Name", "Mfg", "Part Number", "Description", "Qty", "U/M", "Purpose", "IA or IA Enabled", "CC Certification Date", "CC Certification Report", "Engineering Notes", "Serial Number"]);
     for (let i = 1; i <= 5; i++) {
@@ -328,7 +323,6 @@ export default defineEventHandler(async (event) => {
       hwSheet.getRow(i).height = (i == 1) ? 30 : 20;
     }
   
-    // Width of Hardware Sheet Columns
     const widthCells: [number, number][] = [
       [1, 21],
       [2, 14],
