@@ -1223,7 +1223,10 @@ import inflection from "inflection";
 import { DateTime } from "luxon";
 import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
 import { useAliasStore } from "~/stores/AliasStorage";
+import { useNotificationStore } from "~/stores/NotificationStore";
+
 const aliasStore = useAliasStore();
+const notificationStore = useNotificationStore();
 
 const showErrorNotification = ref(false);
 const errorObject = ref();
@@ -1636,7 +1639,13 @@ async function userConfirm() {
       showWarnings.value = true;
       return;
     }
-    await changeStigLibrary();
+    const changeResponse = await changeStigLibrary();
+    console.log("results", changeResponse)
+    notificationStore.addNotification({
+      type: "success",
+      message: "STIG migration completed successfully. Migrated: " + changeResponse.migrated + ", including " +
+        changeResponse.vulnOnly + " matched only by vuln_num. New unmatched: " + changeResponse.unmatched + ", Obsolete: " + changeResponse.obsolete
+    });
   } catch (err) {
     showRequestError(err);
   } finally {
@@ -1658,11 +1667,13 @@ async function warningConfirm() {
 }
 
 async function changeStigLibrary() {
-  await $fetch("/api/boundaries/changeStigLibrary", {
+  const result = await $fetch("/api/boundaries/changeStigLibrary", {
     method: "POST",
     body: { BoundaryId: editId.value, StigLibraryId: editData.value.StigLibraryId },
   });
   await editBoundary(editData.value);
+
+  return result;
 }
 
 function showRequestError(err) {
