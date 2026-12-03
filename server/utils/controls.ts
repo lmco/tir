@@ -241,7 +241,7 @@ export async function createControlRecords(BoundaryId: number, controlRev: strin
 function getBaseFields(item: any): BaseFields {
   return {
     ControlRecordItemId: item.id,
-    family: item.Control.ControlFamily?.name || "",
+    family: item.ControlRecord?.ControlFamily?.name ?? "",
     ComplianceStatusId: item.ComplianceStatusId,
     ImplementationStatusId: item.ImplementationStatusId,
     CommonControlProviderId: item.CommonControlProviderId,
@@ -348,16 +348,11 @@ function buildDisplayLines(statusMap: Map<string, Set<string>>): string[] {
   return lines;
 }
 
-function determineCciStatus(cciVKeys: { vKey: string; status: string }[]): string {
-  if (cciVKeys.some((cciVKey) => cciVKey.status === "Open")) {
-    return "Non-Compliant";
-  } else if (cciVKeys.some((cciVKey) => cciVKey.status === "Not_Reviewed")) {
-    return "Not Reviewed";
-  } else if (cciVKeys.some((cciVKey) => cciVKey.status === "NotAFinding")) {
-    return "Compliant";
-  } else {
-    return "Not-Applicable";
-  }
+function determineCciStatus(statuses: Set<string>): string {
+  if (statuses.has("Open")) return "Non-Compliant";
+  if (statuses.has("Not_Reviewed")) return "Not Reviewed";
+  if (statuses.has("NotAFinding")) return "Compliant";
+  return "Not-Applicable";
 }
 
 interface TechnicalAssessment {
@@ -370,7 +365,7 @@ function getTechnicalAssessment(
   normalizedControlNumber: string,
   controlToStatusMap: Map<string, Map<string, Set<string>>>,
   cciMap: Map<string, string[]>,
-  stigLookup: Record<string, { cciIds: Set<string>; stig: any }>,
+  statusesByCci: Map<string, Set<string>>,
 ): TechnicalAssessment {
   const statusMap = controlToStatusMap.get(normalizedControlNumber);
   const cciIds = cciMap.get(normalizedControlNumber) ?? [];
@@ -388,23 +383,7 @@ function getTechnicalAssessment(
   const cciLines: string[] = [];
 
   for (const cciId of cciIds) {
-    const cciVKeys: { vKey: string; status: string }[] = [];
-
-    for (const [status, vKeys] of statusMap) {
-      for (const displayValue of vKeys) {
-        const vKey = displayValue.split(" - ")[0];
-        const stigEntry = stigLookup[vKey];
-
-        if (stigEntry?.cciIds.has(cciId)) {
-          cciVKeys.push({ vKey, status });
-        }
-      }
-    }
-
-    const cciStatus =
-      cciVKeys.length > 0
-        ? determineCciStatus(cciVKeys)
-        : "Not-Applicable";
+    const cciStatus = determineCciStatus(statusesByCci.get(cciId) ?? new Set<string>());
 
     cciLines.push(`  ${cciId}: ${cciStatus}`);
   }
@@ -420,14 +399,15 @@ function parseTopLevelControl(raw: string): string {
   if (!raw) return "";
 
   const cleaned = raw.toUpperCase().replace(/\s+/g, "");
-  const match = cleaned.match(/^([A-Z]{2,3}-\d+)(\(\d+\))?/);
+  const match = cleaned.match(/^([A-Z]{2,3})-0*(\d+)(?:\(0*(\d+)\))?/);
+  if (!match) return cleaned;
 
-  return match
-    ? match[1] + (match[2] ?? "")
-    : cleaned;
+  const [, family, control, enhancement] = match;
+  return `${family}-${control}${enhancement === undefined ? "" : `(${enhancement})`}`;
 }
 
-async function loadCciItems(policyDocumentId: number | undefined) {
+async function loadCciItems(policyDocumentId: number | null | undefined) {
+  if (policyDocumentId == null) return [];
   return CciItem.findAll({
     attributes: ["cciId", "definition"],
     include: [
@@ -542,27 +522,24 @@ export async function getControlSummary(
 
   const { cciItemMap, cciMap } = buildCciMaps(cciItems);
 
-  const stigResults = await getEvaluationSummary(BoundaryId, undefined, false);
+  const stigResults = await getEvaluationSummary(BoundaryId, undefined, false, true);
 
   const stigArray = Array.isArray(stigResults) ? stigResults : [stigResults];
   const controlToStatusMap = new Map<string, Map<string, Set<string>>>();
-  const stigLookup: { [vKey: string]: { cciIds: Set<string>; stig: any } } = {};
+  const statusesByCci = new Map<string, Set<string>>();
 
   for (const stig of stigArray) {
     for (const stigData of stig.StigData) {
-      for (const stigIdent of stigData.StigIdents) {
-        const vKey = stigData.vuln_num;
-        stigLookup[vKey] ??= { cciIds: new Set(), stig };
-        stigLookup[vKey].cciIds.add(stigIdent.text);
-      }
       const status = stigData.status;
       const vKey = stigData.vuln_num;
       const title = stig.title || "";
       const displayValue = title ? `${vKey} - ${title}` : vKey;
 
-      const cciIds = stigData.StigIdents.map((c: any) => c.text);
+      for (const { text: cciId } of stigData.StigIdents) {
+        const statuses = statusesByCci.get(cciId) ?? new Set<string>();
+        statuses.add(status);
+        statusesByCci.set(cciId, statuses);
 
-      for (const cciId of cciIds) {
         const cciItem = cciItemMap.get(cciId);
         const cciReferences = cciItem?.CciReferences ?? [];
 
@@ -605,7 +582,7 @@ export async function getControlSummary(
           normalizedControlNumber,
           controlToStatusMap,
           cciMap,
-          stigLookup,
+          statusesByCci,
         );
 
         return getEnhancementSummary(
@@ -625,7 +602,7 @@ export async function getControlSummary(
           normalizedControlNumber,
           controlToStatusMap,
           cciMap,
-          stigLookup,
+          statusesByCci,
         );
 
         return getStandardControlSummary(
