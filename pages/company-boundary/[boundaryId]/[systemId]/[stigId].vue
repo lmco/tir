@@ -365,7 +365,7 @@
               </div>
             </div>
             <TransitionRoot appear :show="isOpen" as="template">
-              <Dialog as="div" class="relative z-10" @close="closeModal">
+              <Dialog as="div" class="relative z-10" @close="cancelSeverityOverride">
                 <TransitionChild
                   as="template"
                   enter="duration-300 ease-out"
@@ -402,11 +402,18 @@
                           </p>
                         </DialogTitle>
                         <div class="mt-2">
+                          <label
+                            for="severity_justification_dialog"
+                            class="block text-sm font-medium leading-6 text-gray-900 dark:text-white"
+                          >
+                            Override Reason (Required)
+                          </label>
                           <textarea
-                            id="severity_justification"
+                            id="severity_justification_dialog"
                             v-model="editJustification"
                             name="severityOverrideJustification"
                             rows="3"
+                            required
                             class="block w-full rounded-md border-0 bg-white py-1.5 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-gray-500/25 dark:text-gray-300 sm:text-sm sm:leading-6"
                           />
                         </div>
@@ -415,19 +422,15 @@
                           <button
                             type="button"
                             class="inline-flex justify-center rounded-md border border-transparent bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-                            @click="
-                              [
-                                (editJustification = listOfChecks[assessmentId].severityOverrideJustification),
-                                closeModal(),
-                              ]
-                            "
+                            @click="cancelSeverityOverride"
                           >
                             Cancel
                           </button>
                           <button
                             type="button"
-                            class="inline-flex justify-center rounded-md border border-transparent bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-                            @click="[(editSeverity = severity.title), closeModal()]"
+                            class="inline-flex justify-center rounded-md border border-transparent bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-indigo-600"
+                            :disabled="!editJustification?.trim()"
+                            @click="saveSeverityOverride"
                           >
                             Save
                           </button>
@@ -731,6 +734,7 @@ function updateVar() {
   startingCatPosition.value = catOptions.findIndex((option) => option.title === getCheckSeverity(check));
 
   severity.value = catOptions[startingCatPosition.value] || blankCategory;
+  appliedSeverity.value = severity.value;
 
   editSeverity.value = check.severityOverride ? severityMap.get(check.severityOverride) : null;
 }
@@ -775,6 +779,9 @@ const startingCatPosition = ref(
 );
 
 const severity = ref(catOptions[startingCatPosition.value] || blankCategory);
+// The Listbox moves `severity` as soon as an option is picked, so Cancel needs the last accepted one.
+const appliedSeverity = ref(severity.value);
+const justificationBeforeDialog = ref(null);
 
 const editId = ref(listOfChecks[assessmentId.value].id);
 const editFinding = ref(listOfChecks[assessmentId.value].finding_details);
@@ -858,6 +865,20 @@ function closeModal() {
 function openModal() {
   isOpen.value = true;
 }
+function saveSeverityOverride() {
+  if (!editJustification.value?.trim()) {
+    return;
+  }
+
+  editSeverity.value = severity.value.title;
+  appliedSeverity.value = severity.value;
+  closeModal();
+}
+function cancelSeverityOverride() {
+  severity.value = appliedSeverity.value;
+  editJustification.value = justificationBeforeDialog.value;
+  closeModal();
+}
 function checkSeverity(selectedCategory) {
   const check = listOfChecks[checkData.value];
   const baseCategory = severityMap.get(currentSeverity.value);
@@ -869,11 +890,18 @@ function checkSeverity(selectedCategory) {
   if (selectedCategory === baseCategory) {
     editSeverity.value = null;
     editJustification.value = null;
+    appliedSeverity.value = catOptions.find((option) => option.title === selectedCategory);
     return;
   }
 
   if (selectedCategory === lockedCategory) {
     return;
+  }
+
+  justificationBeforeDialog.value = editJustification.value;
+
+  if (selectedCategory !== editSeverity.value) {
+    editJustification.value = null;
   }
 
   openModal();
