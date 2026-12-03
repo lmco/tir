@@ -1224,7 +1224,6 @@ import { DateTime } from "luxon";
 import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
 import { useAliasStore } from "~/stores/AliasStorage";
 import { useNotificationStore } from "~/stores/NotificationStore";
-
 const aliasStore = useAliasStore();
 const notificationStore = useNotificationStore();
 
@@ -1640,11 +1639,10 @@ async function userConfirm() {
       return;
     }
     const changeResponse = await changeStigLibrary();
-    console.log("results", changeResponse)
     notificationStore.addNotification({
       type: "success",
-      message: "STIG migration completed successfully. Migrated: " + changeResponse.migrated + ", including " +
-        changeResponse.vulnOnly + " matched only by vuln_num. New unmatched: " + changeResponse.unmatched + ", Obsolete: " + changeResponse.obsolete
+      message: "STIG migration completed successfully. Migrated: " + changeResponse.migrated + " total items." +
+        "Note: Of those migrated items, " + changeResponse.vulnOnly + " items were matched only by vuln_num. " + changeResponse.unmatched + " items were unmatched and " + changeResponse.obsolete + " items are not obsolete."
     });
   } catch (err) {
     showRequestError(err);

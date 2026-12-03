@@ -20,6 +20,7 @@ import { createBlankAssessment } from "./assessments";
 import { createEvaluation } from "./evaluations";
 import { recomputeAndSummarize, type RevisionSummary } from "./libraryRevisions";
 import { importJobWorkDir } from "./importJobFiles";
+
 import type { ParseStigResults } from "./importStig";
 import type { ProgressStreamer } from "~/server/utils/progressBar";
 
@@ -67,7 +68,6 @@ async function resolveBoundaryStigMappings(
   const mappings: StigMapping[] = [];
 
   for (const system of systems) {
-    // Reads active Stig_Systems links before any mutations happen
     const activeStigs = await system.getStigs();
 
     for (const oldStig of activeStigs) {
@@ -181,8 +181,6 @@ const isUntouchedEval = (check: EvaluationItem) =>
   isEmpty(check.Recommendations);
 
 async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number): Promise<void> {
-  console.log(`[MIGRATE:COPY_CHECK] Starting`);
-
   const include = [{ model: StigData, attributes: ["vuln_num", "rule_id"] }];
   const oldChecks = await AssessmentItem.findAll({
     where: { AssessmentId: oldAssessmentId },
@@ -192,11 +190,6 @@ async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number
     where: { AssessmentId: newAssessmentId },
     include,
   });
-
-  console.log(
-    `[MIGRATE:ASSESSMENT_CHECKS] Copying checks oldAssessmentId=${oldAssessmentId} (${oldChecks.length} items) -> ` +
-      `newAssessmentId=${newAssessmentId} (${newChecks.length} items)`,
-  );
 
   let copiedCount = 0;
   let unmatchedCount = 0;
@@ -210,10 +203,6 @@ async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number
     }
     if (!isUntouched(check)) {
       skippedTouchedCount++;
-      console.log(
-        `[MIGRATE:ASSESSMENT_CHECKS]   SKIPPED (target already touched) rule_id=${check.StigDatum?.rule_id} ` +
-          `targetStatus=${check.status} oldStatus=${matchingCheck.status}`,
-      );
       continue;
     }
 
@@ -231,26 +220,14 @@ async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number
     check.AssessmentId = newAssessmentId;
     await check.save();
     copiedCount++;
-
-    if (hadNonDefaultData) {
-      console.log(
-        `[MIGRATE:ASSESSMENT_CHECKS]   COPIED rule_id=${check.StigDatum?.rule_id} (${check.StigDatum?.vuln_num}) ` +
-          `status=${check.status} hasComments=${Boolean(check.comments)} hasDetails=${Boolean(check.finding_details)}`,
-      );
-    }
   }
-
-  console.log(
-    `[MIGRATE:ASSESSMENT_CHECKS] Summary oldAssessmentId=${oldAssessmentId} -> newAssessmentId=${newAssessmentId}: ` +
-      `copied=${copiedCount}, unmatched=${unmatchedCount}, skippedAlreadyTouched=${skippedTouchedCount}`,
-  );
 }
 
 export type EvaluationMigrationSummary = {
-  migratedCount: number;         // Evaluation items with non-empty data copied over
-  vulnOnlyMigratedCount: number; // Migrated items with data matched only by vuln_num (rule_id changed)
-  newUnmatchedCount: number;     // New evaluation items with no matching old item
-  obsoleteCount: number;         // Old evaluation items with no match in the new STIG
+  migratedCount: number;
+  vulnOnlyMigratedCount: number;
+  newUnmatchedCount: number;
+  obsoleteCount: number;
 };
 
 async function copyCheckResultsEvaluation(
@@ -258,7 +235,6 @@ async function copyCheckResultsEvaluation(
   newEvaluationId: number,
   summary: EvaluationMigrationSummary,
 ): Promise<void> {
-  console.log("[MIGRATE:COPY_CHECK_EVAL] Starting old ID", oldEvaluationId, "to new ID", newEvaluationId);
   const include = [{ model: StigData, attributes: ["vuln_num", "rule_id"] }];
   const oldChecks = await EvaluationItem.findAll({
     where: { EvaluationId: oldEvaluationId },
@@ -268,8 +244,6 @@ async function copyCheckResultsEvaluation(
     where: { EvaluationId: newEvaluationId },
     include,
   });
-  console.log("Trying to migrate old id", oldEvaluationId, "to new id", newEvaluationId);
-
   const MIGRATION_PREFIX = "[THIS EVALUATION HAS BEEN MIGRATED, PLEASE VERIFY ACCURACY]";
   const matchedOldCheckIds = new Set<number>();
 
@@ -283,22 +257,12 @@ async function copyCheckResultsEvaluation(
     if (!matchingCheck || matchType === "none") {
       unmatchedCount++;
       continue;
-    } else if (matchingCheck.id == 1) {
-      console.log("Found matchingCheck", matchingCheck);
-      console.log("Matching check has poam comments", matchingCheck.dataValues.Poam_Comments);
     }
 
-    // Track that this old item still exists in the new STIG (not obsolete)
     matchedOldCheckIds.add(matchingCheck.id);
 
     if (!isUntouchedEval(check)) {
       skippedTouchedCount++;
-      if (matchingCheck.id == 1) {
-        console.log(
-          `[MIGRATE:EVAL_CHECKS]   SKIPPED (target eval item touched) id=${check.id} StigDatumId=${check.StigDatumId} ` +
-            `vuln_num=${check.StigDatum?.vuln_num}`,
-        );
-      }
       continue;
     }
 
@@ -312,15 +276,6 @@ async function copyCheckResultsEvaluation(
     // Prefix Poam_Comments when matched only by vuln_num
     check.Poam_Comments = matchingCheck.dataValues.Poam_Comments;
     if (matchType === "vuln") {
-      console.log(
-        "## Updating Poam_Comments for Eval ID",
-        check.id,
-        "with migration prefix since matched only by vuln_num",
-        "Poam Comments from matching id",
-        matchingCheck.id,
-        "found are",
-        matchingCheck.dataValues.Poam_Comments,
-      );
       if (
         matchingCheck.dataValues.Poam_Comments &&
         matchingCheck.dataValues.Poam_Comments.trim() !== ""
@@ -338,7 +293,6 @@ async function copyCheckResultsEvaluation(
       if (hasContent) {
         vulnOnlyCount++;
       }
-      console.log("Using migration prefix for Eval ID", check.id, "since matched only by vuln_num");
     }
 
     check.Mitigations = matchingCheck.dataValues.Mitigations;
@@ -364,12 +318,6 @@ async function copyCheckResultsEvaluation(
   summary.vulnOnlyMigratedCount += vulnOnlyCount;
   summary.newUnmatchedCount += unmatchedCount;
   summary.obsoleteCount += obsoleteCount;
-
-  console.log(
-    `[MIGRATE:EVAL_CHECKS] Summary oldEvaluationId=${oldEvaluationId} -> newEvaluationId=${newEvaluationId}: ` +
-      `migrated=${copiedCount} (vulnOnly=${vulnOnlyCount}), newUnmatched=${unmatchedCount}, ` +
-      `obsolete=${obsoleteCount}, skippedAlreadyTouched=${skippedTouchedCount}`,
-  );
 }
 
 async function migrateAssessment(
@@ -377,13 +325,7 @@ async function migrateAssessment(
   oldStig: Stig,
   newStig: Stig | null,
 ): Promise<void> {
-  console.log(
-    `[MIGRATE:ASSESSMENT] Start systemId=${system.id} oldStigId=${oldStig.id} (${oldStig.stigid}) -> ` +
-      `newStigId=${newStig?.id ?? "NULL"}`,
-  );
-
   if (newStig && oldStig.id === newStig.id) {
-    console.log(`[MIGRATE:ASSESSMENT]   No-op: oldStig.id === newStig.id (${oldStig.id})`);
     return;
   }
 
@@ -391,9 +333,6 @@ async function migrateAssessment(
     const deletedCount = await Assessment.destroy({
       where: { SystemId: system.id, StigId: oldStig.id },
     });
-    console.log(
-      `[MIGRATE:ASSESSMENT]   DESTROYED ${deletedCount} assessment(s) for systemId=${system.id}, oldStigId=${oldStig.id} (no target STIG)`,
-    );
     return;
   }
 
@@ -405,9 +344,6 @@ async function migrateAssessment(
     },
   });
   if (!oldAssessment) {
-    console.log(
-      `[MIGRATE:ASSESSMENT]   No active oldAssessment found for systemId=${system.id}, oldStigId=${oldStig.id}; skipping`,
-    );
     return;
   }
 
@@ -422,40 +358,22 @@ async function migrateAssessment(
   const newAssessment =
     existingNewAssessment ?? (await createBlankAssessment(system.id, newStig.id));
 
-  console.log(
-    `[MIGRATE:ASSESSMENT]   Target newAssessmentId=${newAssessment.id} ` +
-      `(${existingNewAssessment ? "EXISTING" : "CREATED_BLANK"}) for systemId=${system.id}, newStigId=${newStig.id}`,
-  );
-
   await copyCheckResults(oldAssessment.id, newAssessment.id);
   oldAssessment.succeededByAssessmentId = newAssessment.id;
   await oldAssessment.save();
-
-  console.log(
-    `[MIGRATE:ASSESSMENT]   Completed: oldAssessmentId=${oldAssessment.id} marked succeededByAssessmentId=${newAssessment.id}`,
-  );
 }
 
 export const migrateBoundary = async (
   boundaryId: number,
   newStigLibraryId: number,
 ): Promise<{ results: string, migrated: number, vulnOnly: number, unmatched: number, obsolete: number }> => {
-  console.log(
-    `==================== [MIGRATE:START] boundaryId=${boundaryId} -> newStigLibraryId=${newStigLibraryId} ====================`,
-  );
-
   try {
-    // 1. Snapshot all active (system, oldStig -> newStig) mappings upfront
     const mappings = await resolveBoundaryStigMappings(boundaryId, newStigLibraryId);
 
-    // 2. Migrate per-system Assessments
-    console.log(`[MIGRATE:PHASE_2] Migrating per-system Assessments (${mappings.length} mapping(s))...`);
     for (const { system, oldStig, newStig } of mappings) {
       if (newStig && oldStig.id === newStig.id) continue;
       await migrateAssessment(system, oldStig, newStig);
     }
-
-    console.log(`[MIGRATE:PHASE_3] Starting`);
 
     const evaluationSummary: EvaluationMigrationSummary = {
       migratedCount: 0,
@@ -464,40 +382,25 @@ export const migrateBoundary = async (
       obsoleteCount: 0,
     };
 
-    // 3. Migrate per-boundary Evaluations (deduplicated by oldStig.id)
     const uniqueBoundaryStigs = new Map<number, { oldStig: Stig; newStig: Stig | null }>();
     for (const { oldStig, newStig } of mappings) {
       uniqueBoundaryStigs.set(oldStig.id, { oldStig, newStig });
     }
-    console.log(
-      `[MIGRATE:PHASE_3] Migrating per-boundary Evaluations (${uniqueBoundaryStigs.size} unique STIG(s))...`,
-    );
 
     for (const { oldStig, newStig } of uniqueBoundaryStigs.values()) {
       if (newStig && oldStig.id === newStig.id) continue;
       await migrateEvaluation(boundaryId, oldStig, newStig, evaluationSummary);
     }
 
-    // 4. Wipe old Stig_Systems links and attach new ones once migrations succeed
-    console.log(`[MIGRATE:PHASE_4] Swapping Stig_Systems join table links...`);
     for (const { system, oldStig, newStig } of mappings) {
       if (newStig && oldStig.id === newStig.id) continue;
       if (newStig) {
         await system.addStig(newStig);
-        console.log(`[MIGRATE:PHASE_4]   System ${system.id}: ATTACHED newStigId=${newStig.id} (${newStig.stigid})`);
       }
       await system.removeStig(oldStig);
-      console.log(`[MIGRATE:PHASE_4]   System ${system.id}: REMOVED oldStigId=${oldStig.id} (${oldStig.stigid})`);
     }
-
-    console.log(
-      `==================== [MIGRATE:SUCCESS] boundaryId=${boundaryId} -> newStigLibraryId=${newStigLibraryId} ====================`,
-    );
-
-    console.log(evaluationSummary)
     return { results: "Success", migrated: evaluationSummary.migratedCount, vulnOnly: evaluationSummary.vulnOnlyMigratedCount, unmatched: evaluationSummary.newUnmatchedCount, obsolete: evaluationSummary.obsoleteCount };
   } catch (error) {
-    console.error(`[MIGRATE:FAILED] boundaryId=${boundaryId} -> newStigLibraryId=${newStigLibraryId}`, error);
     logger.error(error);
     throw createError({
       statusCode: 400,
@@ -512,18 +415,11 @@ async function migrateEvaluation(
   newStig: Stig | null,
   summary: EvaluationMigrationSummary,
 ): Promise<void> {
-  console.log(
-    `[MIGRATE:EVALUATION] Start boundaryId=${boundaryId} oldStigId=${oldStig.id} (${oldStig.stigid}) -> ` +
-      `newStigId=${newStig?.id ?? "NULL"}`,
-  );
-
   if (newStig && oldStig.id === newStig.id) {
-    console.log(`[MIGRATE:EVALUATION]   No-op: oldStig.id === newStig.id (${oldStig.id})`);
     return;
   }
 
   if (!newStig) {
-    // Entire STIG removed in target library: count all its old evaluation items as obsolete
     const oldEval = await Evaluation.findOne({
       where: { BoundaryId: boundaryId, StigId: oldStig.id },
     });
@@ -544,9 +440,6 @@ async function migrateEvaluation(
     },
   });
   if (!oldEvaluation) {
-    console.log(
-      `[MIGRATE:EVALUATION]   No oldEvaluation found for boundaryId=${boundaryId}, oldStigId=${oldStig.id}; skipping`,
-    );
     return;
   }
 
@@ -564,7 +457,6 @@ async function migrateEvaluation(
 
   // if we just created a new evaluation, get the evaluation ID
   if (!newEvaluationId) {
-    console.log("WE CREATED THIS!", newEvaluation)
     const createdEvaluation = await Evaluation.findOne({
       where: {
         BoundaryId: boundaryId,
@@ -574,25 +466,13 @@ async function migrateEvaluation(
     newEvaluationId = createdEvaluation.id
   }
 
-  console.log(
-    `[MIGRATE:EVALUATION]   Target newEvaluationId=${newEvaluationId} ` +
-      `(${existingNewEvaluation ? "EXISTING" : "CREATED_NEW"}) for boundaryId=${boundaryId}, newStigId=${newStig.id}`,
-  );
-
   await copyCheckResultsEvaluation(oldEvaluation.id, newEvaluationId, summary);
-
-  console.log(
-    `[MIGRATE:EVALUATION]   Completed: oldEvaluationId=${oldEvaluation.id} -> newEvaluationId=${newEvaluationId}`,
-  );
 }
 
 export const checkBoundary = async (
   boundaryId: number,
   newStigLibraryId: number,
 ): Promise<{ results: { stigid: string; version: string }[] }> => {
-  console.log(
-    `[MIGRATE:CHECK] Checking boundaryId=${boundaryId} against newStigLibraryId=${newStigLibraryId}`,
-  );
   try {
     const reviewStigs = new Map<number, { stigid: string; version: string }>();
     for await (const { oldStig, newStig } of currentAssessments(boundaryId, newStigLibraryId)) {
@@ -603,13 +483,8 @@ export const checkBoundary = async (
       });
     }
     const results = [...reviewStigs.values()];
-    console.log(
-      `[MIGRATE:CHECK] Found ${results.length} STIG(s) without a match in library ${newStigLibraryId}:`,
-      results,
-    );
     return { results };
   } catch (error) {
-    console.error(`[MIGRATE:CHECK] Error checking boundaryId=${boundaryId}`, error);
     logger.error(error);
     throw createError({
       statusCode: 400,
@@ -643,10 +518,6 @@ export const findMatchEval = (
     : undefined;
 
   if (ruleMatch) {
-    // console.log(
-    //   `[MIGRATE:FIND_MATCH_EVAL] MATCHED_BY_RULE newEvalItemId=${check.id} -> oldEvalItemId=${ruleMatch.id} ` +
-    //     `rule_id=${targetRuleId} (newStigDatumId=${check.StigDatumId}, oldStigDatumId=${ruleMatch.StigDatumId})`,
-    // );
     return { match: ruleMatch, matchType: "rule" };
   }
 
@@ -655,10 +526,6 @@ export const findMatchEval = (
     : undefined;
 
   if (vulnMatch) {
-    // console.log(
-    //   `[MIGRATE:FIND_MATCH_EVAL] MATCHED_BY_VULN newEvalItemId=${check.id} -> oldEvalItemId=${vulnMatch.id} ` +
-    //     `vuln_num=${targetVulnNum} (newRuleId=${targetRuleId}, oldRuleId=${vulnMatch.StigDatum?.rule_id})`,
-    // );
     return { match: vulnMatch, matchType: "vuln" };
   }
 
