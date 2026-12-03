@@ -147,7 +147,19 @@ describe("BoundaryIdSchema", () => {
   });
 
   test("rejects zero, negatives, decimals and text", () => {
-    for (const bad of ["0", "-1", "1.5", "abc", "", undefined]) {
+    for (const bad of [
+      "0",
+      "-1",
+      "1.5",
+      "abc",
+      "",
+      undefined,
+      "1e1",
+      "0x10",
+      " 12 ",
+      "1.0",
+      "12abc",
+    ]) {
       expect(BoundaryIdSchema.safeParse(bad).success).toBe(false);
     }
   });
@@ -157,6 +169,7 @@ describe("BoundaryIdSchema", () => {
     expect(BoundaryIdOptionalSchema.parse("")).toBeUndefined();
     expect(BoundaryIdOptionalSchema.parse("7")).toBe(7);
     expect(BoundaryIdOptionalSchema.safeParse("x").success).toBe(false);
+    expect(BoundaryIdOptionalSchema.safeParse("1e1").success).toBe(false);
   });
 
   test("optional variant is accepted as an absent object key", () => {
