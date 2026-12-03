@@ -1,20 +1,32 @@
 import * as fs from "fs";
 import * as path from "path";
-import AdmZip from "adm-zip";
+import { pipeline } from "node:stream/promises";
+import { ZipFile } from "yazl";
 
-export function zipDirectoryContents(sourceDir: string, outputFile: string) {
-  const zip = new AdmZip();
+export function zipDirectoryContents(sourceDir: string, outputFile: string): Promise<void> {
+  const zip = new ZipFile();
+  const output = zip.outputStream;
+  const completion = pipeline(output, fs.createWriteStream(outputFile));
+  zip.on("error", (error) => output.destroy(error));
 
-  fs.readdirSync(sourceDir).forEach((file) => {
-    const filePath = path.join(sourceDir, file);
-    const stat = fs.statSync(filePath);
+  try {
+    addFolderToZip(zip, sourceDir, "");
+    zip.end();
+  } catch (error) {
+    output.destroy(error as Error);
+  }
 
-    if (stat.isDirectory()) {
-      zip.addLocalFolder(filePath, file);
+  return completion;
+}
+
+function addFolderToZip(zip: ZipFile, folderPath: string, zipPath: string) {
+  for (const file of fs.readdirSync(folderPath)) {
+    const fullPath = path.join(folderPath, file);
+    const entryPath = path.posix.join(zipPath, file);
+    if (fs.statSync(fullPath).isDirectory()) {
+      addFolderToZip(zip, fullPath, entryPath);
     } else {
-      zip.addLocalFile(filePath);
+      zip.addFile(fullPath, entryPath);
     }
-  });
-
-  zip.writeZip(outputFile);
+  }
 }
