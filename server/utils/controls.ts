@@ -11,7 +11,6 @@ import {
   ControlEnhancement,
   ControlEnhancementStatement,
   Boundary,
-  Classification,
   PolicyDocument,
   CciReference,
   CciItem,
@@ -458,6 +457,43 @@ export async function getControlSummary(
   const perfTimer = new PerfTimer();
 
   perfTimer.start("Query");
+  const boundary = await Boundary.findOne({
+    where: { id: BoundaryId },
+    attributes: ["PolicyDocumentId"],
+    include: [{ model: PolicyDocument, attributes: ["version"] }],
+  });
+
+  if (boundary?.PolicyDocumentId != null) {
+    const record = await ControlRecord.findOne({
+      where: { id: ControlRecordId, BoundaryId },
+      attributes: ["ControlRevisionId"],
+    });
+
+    if (!record) return [];
+
+    const policyVersion = boundary.PolicyDocument?.version;
+    if (policyVersion == null) {
+      throw createError({
+        statusCode: 500,
+        statusMessage: "The boundary's selected policy document is missing its revision.",
+      });
+    }
+
+    const matchingRevision = await ControlRevision.findOne({
+      where: {
+        id: record.ControlRevisionId,
+        name: `rev${policyVersion}`,
+      },
+      attributes: ["id"],
+    });
+
+    if (!matchingRevision) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: "The boundary revision has changed. Reopen SCTM to view the current revision.",
+      });
+    }
+  }
   const results = await ControlRecordItem.findAll({
     where: { ControlRecordId },
     include: [
@@ -504,17 +540,6 @@ export async function getControlSummary(
     ],
   });
 
-  const boundary = await Boundary.findOne({
-    where: { id: BoundaryId },
-    include: [
-      {
-        model: Classification,
-      },
-      {
-        model: PolicyDocument,
-      },
-    ],
-  });
 
   const cciItems = await loadCciItems(
     boundary?.PolicyDocumentId,

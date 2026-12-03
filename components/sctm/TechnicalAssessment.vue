@@ -1,6 +1,6 @@
 <template>
   <div class="relative inline-block">
-    <h1 class="mb-2 cursor-help text-black underline dark:text-white">Technical Assessment Status</h1>
+    <h1 class="mb-2 text-black underline dark:text-white">Technical Assessment Status</h1>
   </div>
   <div class="grid grid-cols-8 gap-x-6 gap-y-8">
     <div class="col-span-8">
@@ -10,7 +10,7 @@
     </div>
   </div>
   <div class="relative mt-4 inline-block">
-    <h1 class="cursor-help text-black underline dark:text-white">Technical Assessment Comments</h1>
+    <h1 class="text-black underline dark:text-white">Technical Assessment Comments</h1>
   </div>
   <div class="grid grid-cols-8 gap-x-6 gap-y-8">
     <div class="col-span-8">
@@ -37,7 +37,7 @@
     </div>
   </div>
   <div class="relative mt-4 inline-block">
-    <h1 class="mb-2 cursor-help text-black underline dark:text-white">CCI</h1>
+    <h1 class="mb-2 text-black underline dark:text-white">CCI</h1>
   </div>
   <div class="grid grid-cols-8 gap-x-6 gap-y-8">
     <div class="col-span-8">

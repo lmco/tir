@@ -11,7 +11,7 @@
                 <p>Back</p>
               </a>
               <h4 class="text-xl font-bold tracking-tight text-gray-800 dark:text-white sm:text-2xl">
-                {{ BoundaryName }} | {{ controlRecord[0].family }}
+                {{ BoundaryName }}<template v-if="controlRecord?.[0]?.family"> | {{ controlRecord[0].family }}</template>
               </h4>
             </div>
 
@@ -408,7 +408,14 @@ const { data: controlRecord, error: queryError } = await useFetch("/api/control/
   query: controlBoundary,
   key: "controlRecordAPI",
 });
-
+if (queryError.value) {
+  const error = queryError.value;
+  throw createError({
+    statusCode: error.statusCode ?? 500,
+    statusMessage: error.data?.statusMessage ?? "Unable to load the SCTM control summary.",
+    fatal: true,
+  });
+}
 // Filter Items
 const controlRecordItems = computed(() => {
   return controlRecord.value || []; // Default to empty array if StigData is not available
