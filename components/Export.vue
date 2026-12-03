@@ -581,32 +581,20 @@ const poamDownload = async () => {
 
 const findingsDownload = async () => {
   const selectedStatuses = [...checkedStatus.value];
-  const { data: currentUser } = await useFetch("/api/auth/currentUser");
   const bodyData = {
     BoundaryId: boundaryId,
     filterStatus: selectedStatuses,
-    userEmail: currentUser.value.email,
   };
 
-  await fetch("/api/boundaries/findingsDownload", {
+  const filename = selectedStatuses.includes("RMF")
+  ? `${boundaryName}-RMF-Findings.xlsx`
+  : `${boundaryName}-Findings.xlsx`;
+
+  await downloadBlob("/api/boundaries/findingsDownload", filename, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(bodyData),
-  })
-    .then((response) => response.blob())
-    .then((blob) => {
-      const filename = selectedStatuses.includes("RMF") ? `${boundaryName}-RMF` : boundaryName;
-      const url = window.URL.createObjectURL(new Blob([blob]));
-      const link = document.createElement("a");
-      link.href = url;
-      link.setAttribute("download", `${filename}-Findings.xlsx`);
-
-      document.body.appendChild(link);
-
-      link.click();
-
-      document.body.removeChild(link);
-    });
+  });
 };
 
 const checklistVersion = ref("cklb");

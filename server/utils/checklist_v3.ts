@@ -231,10 +231,9 @@ export async function convertToCKL3(
                 overrideContent["reason"] = ai.severityOverrideJustification;
                 currentOverride["severity"] = overrideContent;
               }
-              // Use Severity Override
-              if (ai.StigDatum.Overrides != null) {
+              if (!ignoreOverrides && ai.StigDatum.Overrides != null) {
                 for (const thisOverride of ai.StigDatum.Overrides) {
-                  if (thisOverride.status != "" && thisOverride.SystemId == thisSystem.id) {
+                  if (thisOverride.status !== "" && thisOverride.SystemId === thisSystem.id) {
                     const overrideContent: { [property: string]: string } = {};
                     overrideContent["status"] = thisOverride.status;
                     overrideContent["reason"] = "TBD";
