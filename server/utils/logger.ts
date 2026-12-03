@@ -86,6 +86,14 @@ export const logger = winston.createLogger({
   ],
 });
 
+async function loadSavedConfig(): Promise<LogConfig> {
+  const cfg = await loadLogConfig();
+  cfg.consoleLogLevel = normalizeLevel(cfg.consoleLogLevel);
+  cfg.fileLogLevel = normalizeLevel(cfg.fileLogLevel);
+  cfg.syslogLogLevel = normalizeLevel(cfg.syslogLogLevel);
+  return cfg;
+}
+
 class LoggerService {
   private currentConfig?: LogConfig;
 
@@ -122,10 +130,13 @@ class LoggerService {
   }
 
   async reload(): Promise<LogConfig> {
-    const cfg = await loadLogConfig();
-    cfg.consoleLogLevel = normalizeLevel(cfg.consoleLogLevel);
-    cfg.fileLogLevel = normalizeLevel(cfg.fileLogLevel);
-    cfg.syslogLogLevel = normalizeLevel(cfg.syslogLogLevel);
+    return this.applyConfig(await loadSavedConfig());
+  }
+
+  /** TIR_DEBUG keeps its console level at start. Saving the logging page replaces it. */
+  async applySavedAtStart(): Promise<LogConfig> {
+    const cfg = await loadSavedConfig();
+    if (envConsoleLevel) cfg.consoleLogLevel = envConsoleLevel;
     return this.applyConfig(cfg);
   }
 
