@@ -8,6 +8,7 @@ import { Boundary, System } from "~/db/models";
 import { NessusCsvHeaders, type HeaderLabel } from "~/types/nessus";
 import { Cve } from "~/db/models/cve";
 import { NessusOverride } from "~/db/models/nessusOverride";
+import { BoundaryIdSchema } from "~/server/utils/validation/fields";
 
 const headerValues = Object.values(NessusCsvHeaders);
 
@@ -44,10 +45,12 @@ export default defineEventHandler(async (event) => {
   const knownHeaders = parseKnownHeaders(query.selectedHeaders);
   const factorOverrides = query.factorOverrides?.toString().toLowerCase() !== "false";
 
-  if (knownHeaders.length > 0) {
+  const successorBoundaryId = BoundaryIdSchema.safeParse(query.BoundaryId);
+
+  if (successorBoundaryId.success && knownHeaders.length > 0) {
     const successorQuery = new URLSearchParams({ selectedHeaders: knownHeaders.join(",") });
     if (query.factorOverrides) successorQuery.set("factorOverrides", String(factorOverrides));
-    const successorUrl = `/api/boundaries/${BoundaryId}/exports/nessus?${successorQuery}`;
+    const successorUrl = `/api/boundaries/${successorBoundaryId.data}/exports/nessus?${successorQuery}`;
     setResponseHeader(event, "Link", `<${successorUrl}>; rel="successor-version"`);
   }
 
