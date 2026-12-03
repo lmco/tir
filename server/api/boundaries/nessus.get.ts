@@ -10,6 +10,9 @@ import { Cve } from "~/db/models/cve";
 import { NessusOverride } from "~/db/models/nessusOverride";
 import { BoundaryIdSchema } from "~/server/utils/validation/fields";
 
+// RFC 9745 date form, 2026-12-03T00:00:00Z.
+const DEPRECATED_SINCE = "@1796256000";
+
 const headerValues = Object.values(NessusCsvHeaders);
 
 function parseKnownHeaders(raw: unknown): HeaderLabel[] {
@@ -22,7 +25,7 @@ function parseKnownHeaders(raw: unknown): HeaderLabel[] {
 }
 
 export default defineEventHandler(async (event) => {
-  setResponseHeader(event, "Deprecation", "true");
+  setResponseHeader(event, "Deprecation", DEPRECATED_SINCE);
 
   const query = getQuery(event);
 
