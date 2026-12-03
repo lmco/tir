@@ -14,6 +14,6 @@ export default defineNitroPlugin(async () => {
     }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    logger.error({ service: "logger", message: `Saved log settings were not applied: ${reason}` });
+    logger.error({ service: "logger", message: `A saved log output was not applied: ${reason}` });
   }
 });
