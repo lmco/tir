@@ -4,7 +4,9 @@ export function normalizeCciControlIndex(index: string): string | null {
   const controlMatch = index
     .trim()
     .toUpperCase()
-    .match(/^([A-Z]{2}-\s*\d+(?:\s*\(\d+\))?)/);
+    .match(
+      /^([A-Z]{2}-\s*\d+(?:\s*\(\d+\))?)(?:\.\d+)*(?:\s*\([A-Z0-9]+(?:\s+(?:AND|OR)\s+[A-Z0-9]+)*\))*$/,
+    );
 
   return controlMatch
     ? controlMatch[1].replace(/\s+/g, "")
