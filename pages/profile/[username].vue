@@ -509,7 +509,7 @@ async function generateToken() {
     expirationDate.value = "";
     await refreshTokens();
   } catch (error) {
-    console.error("Token creation failed", error);
+    alertsStore.reportError("Token creation failed", error);
   }
 }
 
@@ -533,23 +533,10 @@ const deleteTheToken = async (tokenId) => {
   const prevToken = [...currentToken.value];
   currentToken.value = currentToken.value.filter((token) => token.id !== tokenId);
   try {
-    console.log("deleting the token with ID:", tokenId);
-
-    const response = await fetch("/api/users/token/token", {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ id: tokenId }),
-    });
-    const responseData = await response.json();
-    if (!responseData.success) {
-      console.error("token was NOT deleted..");
-      currentToken.value = prevToken;
-    }
+    await $fetch("/api/users/token/token", { method: "DELETE", body: { id: tokenId } });
   } catch (error) {
-    console.error("Error: ", error);
     currentToken.value = prevToken;
+    alertsStore.reportError("Token deletion failed", error);
   }
 };
 
