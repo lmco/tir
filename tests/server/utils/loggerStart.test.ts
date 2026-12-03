@@ -1,9 +1,10 @@
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import DailyRotateFile from "winston-daily-rotate-file";
+import { Syslog } from "winston-syslog";
 import type { LogConfig } from "~/types/log";
 
 const saved = vi.hoisted(() => ({ config: {} as LogConfig }));
@@ -83,6 +84,22 @@ describe("the logger at start", () => {
     await Logger.applySavedAtStart();
 
     expect(fileOutput(logger)).toBeUndefined();
+  });
+
+  test("still attaches syslog when the file output cannot be set up", async () => {
+    const notAFolder = path.join(logPath, "a-file");
+    writeFileSync(notAFolder, "");
+    saved.config.logPath = path.join(notAFolder, "logs");
+    saved.config.syslogLogEnabled = true;
+    saved.config.syslogTarget = "127.0.0.1";
+    const { Logger, logger } = await startedLogger();
+
+    await expect(Logger.applySavedAtStart()).rejects.toThrow("a-file");
+
+    const syslog = logger.transports.find((transport) => transport instanceof Syslog);
+    expect(syslog).toBeDefined();
+    expect(fileOutput(logger)).toBeUndefined();
+    syslog?.close?.();
   });
 
   test("keeps the TIR_DEBUG console level over the saved one", async () => {

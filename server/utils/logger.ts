@@ -120,11 +120,27 @@ class LoggerService {
       logger.notice?.({ service: "logger", message: "Logger config unchanged; no updates." });
     }
 
-    this.updateConsole(cfg);
-    this.updateFile(cfg);
-    this.updateSyslog(cfg);
+    // An output that fails must not keep the others from being attached.
+    const failures: unknown[] = [];
+    const updates = [
+      () => this.updateConsole(cfg),
+      () => this.updateFile(cfg),
+      () => this.updateSyslog(cfg),
+    ];
+    for (const update of updates) {
+      try {
+        update();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
 
     this.currentConfig = cfg;
+    if (failures.length === 1) throw failures[0];
+    if (failures.length) {
+      const reasons = failures.map((e) => (e instanceof Error ? e.message : String(e)));
+      throw new AggregateError(failures, reasons.join(". "));
+    }
     logger.notice?.({ service: "logger", message: "Logger transports reconfigured." });
     return cfg;
   }
