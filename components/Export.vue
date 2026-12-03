@@ -573,7 +573,7 @@ const nessusDownload = async () => {
   link.click();
   link.remove();
 
-  window.URL.revokeObjectURL(downloadUrl);
+  setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 1000);
 };
 
 const ppsmDownload = async () => {
