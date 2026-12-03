@@ -44,11 +44,6 @@ export default defineEventHandler(async (event) => {
     root: "params",
   });
 
-  const { selectedHeaders, factorOverrides } = parseOrThrow(QuerySchema, getQuery(event), {
-    event,
-    root: "query",
-  });
-
   const checkResult = await userCheck(event, undefined, BoundaryId.toString(), undefined);
 
   if (!checkResult.BoundaryRoleId) {
@@ -59,6 +54,11 @@ export default defineEventHandler(async (event) => {
       requestId,
     });
   }
+
+  const { selectedHeaders, factorOverrides } = parseOrThrow(QuerySchema, getQuery(event), {
+    event,
+    root: "query",
+  });
 
   const boundary = await Boundary.findByPk(BoundaryId);
 
