@@ -47,13 +47,6 @@ type AssessmentMigration = {
   newStig: Stig | null;
 };
 
-type EvaluationMigration = {
-  system: System;
-  evaluation: Evaluation;
-  oldStig: Stig | null;
-  newStig: Stig | null;
-};
-
 type StigMapping = {
   system: System;
   oldStig: Stig;
@@ -113,49 +106,6 @@ async function* currentAssessments(
   }
 }
 
-async function* currentEvaluations(
-  boundaryId: number,
-  newStigLibraryId: number,
-): AsyncGenerator<EvaluationMigration> {
-  const boundarySystems = await System.findAll({ where: { BoundaryId: boundaryId } });
-  for (const system of boundarySystems) {
-    const evaluations = await Evaluation.findAll({
-      where: {
-        BoundaryId: boundaryId,
-      },
-      include: [
-        {
-          model: Boundary,
-          attributes: [],
-          required: true,
-          include: [
-            {
-              model: System,
-              attributes: [],
-              required: true,
-              where: { id: system.id },
-              include: [
-                {
-                  model: Stig,
-                  attributes: [],
-                  through: { attributes: [] },
-                  where: { id: { [Op.col]: "Evaluation.StigId" } },
-                  required: true,
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    });
-    for (const evaluation of evaluations) {
-      const currentStig = await Stig.findOne({ where: { id: evaluation.StigId } });
-      const newStig = await findStigByStigId(currentStig.stigid, newStigLibraryId);
-      yield { system, evaluation, currentStig, newStig };
-    }
-  }
-}
-
 const isUntouched = (check: AssessmentItem) =>
   check.status === "Not_Reviewed" &&
   !check.comments &&
@@ -179,7 +129,8 @@ const isUntouchedEval = (check: EvaluationItem) =>
   isEmpty(check.Impact) &&
   isEmpty(check.Impact_Description) &&
   isEmpty(check.Residual_Risk_Level) &&
-  isEmpty(check.Recommendations);
+  isEmpty(check.Recommendations) &&
+  (!(check.Milestones as Milestone[]) || !(check.Milestones as Milestone[]).length || !((check.Milestones as Milestone[]).length == 0));
 
 async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number): Promise<void> {
   const include = [{ model: StigData, attributes: ["vuln_num", "rule_id"] }];
@@ -192,26 +143,14 @@ async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number
     include,
   });
 
-  let copiedCount = 0;
-  let unmatchedCount = 0;
-  let skippedTouchedCount = 0;
-
   for (const check of newChecks) {
     const matchingCheck = findMatch(check, oldChecks);
     if (!matchingCheck) {
-      unmatchedCount++;
       continue;
     }
     if (!isUntouched(check)) {
-      skippedTouchedCount++;
       continue;
     }
-
-    const hadNonDefaultData =
-      matchingCheck.status !== "Not_Reviewed" ||
-      Boolean(matchingCheck.comments) ||
-      Boolean(matchingCheck.finding_details) ||
-      Boolean(matchingCheck.severityOverride);
 
     check.status = matchingCheck.status;
     check.comments = matchingCheck.comments;
@@ -220,7 +159,6 @@ async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number
     check.severityOverrideJustification = matchingCheck.severityOverrideJustification;
     check.AssessmentId = newAssessmentId;
     await check.save();
-    copiedCount++;
   }
 }
 
@@ -260,12 +198,17 @@ async function copyCheckResultsEvaluation(
   let copiedCount = 0;
   let vulnOnlyCount = 0;
   let unmatchedCount = 0;
-  let skippedTouchedCount = 0;
 
   for (const check of newChecks) {
     const { match: matchingCheck, matchType } = findMatchEval(check, oldChecks);
     if (!matchingCheck || matchType === "none") {
       unmatchedCount++;
+      continue;
+    }
+
+    matchedOldCheckIds.add(matchingCheck.id);
+
+    if (!isUntouchedEval(check)) {
       continue;
     }
 
@@ -278,20 +221,17 @@ async function copyCheckResultsEvaluation(
             EvaluationItemId: check.id,
             item: milestoneFields.item,
             completion_date: milestoneFields.completion_date,
+            creationDate: milestoneFields.creationDate,
+            lastUpdate: DateTime.now().toISO(),
           },
           defaults: {
             ...milestoneFields,
             EvaluationItemId: check.id,
+            creationDate: DateTime.now().toISO(),
+            lastUpdate: DateTime.now().toISO(),
           },
         });
       }
-    }
-
-    matchedOldCheckIds.add(matchingCheck.id);
-
-    if (!isUntouchedEval(check)) {
-      skippedTouchedCount++;
-      continue;
     }
 
     const hasContent = !isUntouchedEval(matchingCheck);
@@ -300,12 +240,10 @@ async function copyCheckResultsEvaluation(
     check.Resources_Required = matchingCheck.dataValues.Resources_Required;
     check.Scheduled_Completion_Date = matchingCheck.dataValues.Scheduled_Completion_Date;
     check.Milestone_Changes = matchingCheck.dataValues.Milestone_Changes;
-
-    // Prefix Poam_Comments when matched only by vuln_num
     check.Poam_Comments = matchingCheck.dataValues.Poam_Comments;
     if (matchType === "vuln") {
       const existingComment = matchingCheck.dataValues.Poam_Comments?.trim();
-      if (existingComment) {
+      if (hasContent) {
         check.Poam_Comments = existingComment.startsWith(MIGRATION_PREFIX)
           ? existingComment
           : `${MIGRATION_PREFIX} ${existingComment}`;
@@ -324,6 +262,8 @@ async function copyCheckResultsEvaluation(
     check.Impact_Description = matchingCheck.dataValues.Impact_Description;
     check.Residual_Risk_Level = matchingCheck.dataValues.Residual_Risk_Level;
     check.Recommendations = matchingCheck.dataValues.Recommendations;
+    check.creationDate = matchingCheck.dataValues.creationDate;
+    check.lastUpdate = DateTime.now().toISO();
     check.EvaluationId = newEvaluationId;
     await check.save();
 
@@ -332,7 +272,6 @@ async function copyCheckResultsEvaluation(
     }
   }
 
-  // Any old evaluation item that wasn't matched to a new item is now obsolete
   const obsoleteCount = oldChecks.filter((oldCheck) => !matchedOldCheckIds.has(oldCheck.id)).length;
 
   summary.migratedCount += copiedCount;
@@ -351,7 +290,7 @@ async function migrateAssessment(
   }
 
   if (!newStig) {
-    const deletedCount = await Assessment.destroy({
+    await Assessment.destroy({
       where: { SystemId: system.id, StigId: oldStig.id },
     });
     return;
@@ -476,7 +415,6 @@ async function migrateEvaluation(
 
   let newEvaluationId = newEvaluation?.id
 
-  // if we just created a new evaluation, get the evaluation ID
   if (!newEvaluationId) {
     const createdEvaluation = await Evaluation.findOne({
       where: {
