@@ -4,27 +4,28 @@
       <li
         v-for="favorite in favorites"
         :key="`${favorite.type}-${favorite.id}`"
-        class="flex cursor-pointer items-center justify-between gap-x-4 px-4 py-4 hover:bg-gray-100 dark:hover:bg-gray-800"
-        @click="openFavorite(favorite)"
+        class="flex items-center justify-between gap-x-4 px-4 py-4 hover:bg-gray-100 dark:hover:bg-gray-800"
       >
-        <div class="flex min-w-0 items-center gap-x-3">
-          <div>
-            <p class="truncate text-sm font-semibold text-gray-900 dark:text-white">
-              {{ favorite.name }}
-            </p>
-
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {{ favorite.typeLabel }}
-            </p>
-          </div>
-        </div>
+        <button
+          type="button"
+          class="min-w-0 flex-1 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
+          @click="openFavorite(favorite)"
+        >
+          <span class="block truncate text-sm font-semibold text-gray-900 dark:text-white">
+            {{ favorite.name }}
+          </span>
+          <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">
+            {{ favorite.typeLabel }}
+          </span>
+        </button>
 
         <button
           type="button"
-          class="shrink-0 rounded p-1 text-yellow-400 hover:text-yellow-500"
-          @click.stop="removeFavorite(favorite)"
+          :aria-label="`Remove ${favorite.name} from favorites`"
+          class="shrink-0 rounded p-1 text-yellow-400 hover:text-yellow-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
+          @click="removeFavorite(favorite)"
         >
-          <StarIcon class="h-5 w-5 fill-current" />
+          <StarIcon aria-hidden="true" class="h-5 w-5 fill-current" />
         </button>
       </li>
 
@@ -33,7 +34,7 @@
       </li>
     </ul>
   </div>
-    <ErrorNotification
+  <ErrorNotification
     v-if="showErrorNotification"
     :show="showErrorNotification"
     :error="errorObject"
@@ -78,17 +79,20 @@ if (config.value) {
 }
 
 const removeFavorite = async (favorite) => {
-  if (favorite.type === "Company") {
-    await $fetch(`/api/favorites/tiers/${favorite.id}`, {
+  try {
+    const resource = favorite.type === "Company" ? "tiers" : "boundaries";
+    await $fetch(`/api/favorites/${resource}/${favorite.id}`, {
       method: "DELETE",
     });
-  } else {
-    await $fetch(`/api/favorites/boundaries/${favorite.id}`, {
-      method: "DELETE",
-    });
-  }
 
-  favorites.value = favorites.value.filter((f) => !(f.id === favorite.id && f.type === favorite.type));
+    favorites.value = favorites.value.filter(
+      (item) => !(item.id === favorite.id && item.type === favorite.type),
+    );
+  } catch (error) {
+    errorObject.value = error;
+    showErrorNotification.value = true;
+    setTimeout(() => (showErrorNotification.value = false), 6000);
+  }
 };
 
 const openFavorite = async (favorite) => {
@@ -99,7 +103,6 @@ const openFavorite = async (favorite) => {
         favoriteTierId: favorite.id,
       },
     });
-
   } else {
     try {
       await $fetch("/api/boundaries/summary", {
