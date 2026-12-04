@@ -77,7 +77,7 @@ export default defineEventHandler(async (event) => {
   const transaction = await sequelize.transaction();
 
   try {
-    const newUser = await User.create(
+    await User.create(
       {
         firstName,
         lastName,
@@ -101,7 +101,7 @@ export default defineEventHandler(async (event) => {
       message: `User ${email} Successfully Created with Role: ${userRole?.name}`,
     });
 
-    return newUser;
+    return { success: true };
   } catch (error) {
     await transaction.rollback();
     throw error;

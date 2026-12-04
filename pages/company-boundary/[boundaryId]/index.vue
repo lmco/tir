@@ -1554,16 +1554,15 @@ const isFavorite = computed(() => {
 });
 
 const toggleFavorite = async () => {
-  const method = isFavorite.value ? "DELETE" : "POST";
-
-  await $fetch(
-    `/api/favorites/boundaries/${boundaryId}`,
-    {
-      method,
-    },
-  );
-
-  await loadFavorites();
+  try {
+    const method = isFavorite.value ? "DELETE" : "POST";
+    await $fetch(`/api/favorites/boundaries/${boundaryId}`, { method });
+    await loadFavorites();
+  } catch (err) {
+    errorObject.value = err;
+    showErrorNotification.value = true;
+    setTimeout(() => (showErrorNotification.value = false), 6000);
+  }
 };
 
 
