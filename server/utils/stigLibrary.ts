@@ -130,7 +130,7 @@ const isUntouchedEval = (check: EvaluationItem) =>
   isEmpty(check.Impact_Description) &&
   isEmpty(check.Residual_Risk_Level) &&
   isEmpty(check.Recommendations) &&
-  (!(check.Milestones as Milestone[]) || !(check.Milestones as Milestone[]).length || !((check.Milestones as Milestone[]).length == 0));
+  !(check.Milestones?.length);
 
 async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number): Promise<void> {
   const include = [{ model: StigData, attributes: ["vuln_num", "rule_id"] }];
@@ -189,7 +189,13 @@ async function copyCheckResultsEvaluation(
 
   const newChecks = await EvaluationItem.findAll({
     where: { EvaluationId: newEvaluationId },
-    include: [stigInclude], // Needed so findMatchEval can read vuln_num & rule_id
+    include: [
+      stigInclude,  // Needed so findMatchEval can read vuln_num & rule_id
+      {
+        model: Milestone,
+        required: false, 
+      },
+    ],
   });
 
   const MIGRATION_PREFIX = "[THIS EVALUATION HAS BEEN MIGRATED, PLEASE VERIFY ACCURACY]";
@@ -221,8 +227,6 @@ async function copyCheckResultsEvaluation(
             EvaluationItemId: check.id,
             item: milestoneFields.item,
             completion_date: milestoneFields.completion_date,
-            creationDate: milestoneFields.creationDate,
-            lastUpdate: DateTime.now().toISO(),
           },
           defaults: {
             ...milestoneFields,
@@ -242,7 +246,7 @@ async function copyCheckResultsEvaluation(
     check.Milestone_Changes = matchingCheck.dataValues.Milestone_Changes;
     check.Poam_Comments = matchingCheck.dataValues.Poam_Comments;
     if (matchType === "vuln") {
-      const existingComment = matchingCheck.dataValues.Poam_Comments?.trim();
+      const existingComment = matchingCheck.dataValues.Poam_Comments?.trim() ?? '';
       if (hasContent) {
         check.Poam_Comments = existingComment.startsWith(MIGRATION_PREFIX)
           ? existingComment
@@ -399,33 +403,34 @@ async function migrateEvaluation(
       StigId: oldStig.id,
     },
   });
-  if (!oldEvaluation) {
-    return;
-  }
+  if (oldEvaluation) {
 
-  const existingNewEvaluation = await Evaluation.findOne({
-    where: {
-      BoundaryId: boundaryId,
-      StigId: newStig.id,
-    },
-  });
-
-  const newEvaluation =
-    existingNewEvaluation ?? (await createEvaluation(boundaryId, newStig.id));
-
-  let newEvaluationId = newEvaluation?.id
-
-  if (!newEvaluationId) {
-    const createdEvaluation = await Evaluation.findOne({
+    const existingNewEvaluation = await Evaluation.findOne({
       where: {
         BoundaryId: boundaryId,
         StigId: newStig.id,
       },
     });
-    newEvaluationId = createdEvaluation.id
-  }
 
-  await copyCheckResultsEvaluation(oldEvaluation.id, newEvaluationId, summary);
+    const newEvaluation =
+      existingNewEvaluation ?? (await createEvaluation(boundaryId, newStig.id));
+
+    let newEvaluationId = newEvaluation?.id
+
+    if (!newEvaluationId) {
+      const createdEvaluation = await Evaluation.findOne({
+        where: {
+          BoundaryId: boundaryId,
+          StigId: newStig.id,
+        },
+      });
+      newEvaluationId = createdEvaluation.id
+    }
+
+    await copyCheckResultsEvaluation(oldEvaluation.id, newEvaluationId, summary);
+  } else {
+    await createEvaluation(boundaryId, newStig.id);
+  }
 }
 
 export const checkBoundary = async (

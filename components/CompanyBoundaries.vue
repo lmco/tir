@@ -1641,8 +1641,7 @@ async function userConfirm() {
     const changeResponse = await changeStigLibrary();
     notificationStore.addNotification({
       type: "success",
-      message: "STIG migration completed successfully. Migrated: " + changeResponse.migrated + " total items. " +
-        "Note: Of those migrated items, " + changeResponse.vulnOnly + " items were matched only by vuln_num. " + changeResponse.unmatched + " items were unmatched and " + changeResponse.obsolete + " items are obsolete."
+      message: changeResponse.message
     });
   } catch (err) {
     showRequestError(err);
@@ -1659,8 +1658,7 @@ async function warningConfirm() {
     const changeResponse = await changeStigLibrary();
     notificationStore.addNotification({
       type: "success",
-      message: "STIG migration completed successfully. Migrated: " + changeResponse.migrated + " total items. " +
-        "Note: Of those migrated items, " + changeResponse.vulnOnly + " items were matched only by vuln_num. " + changeResponse.unmatched + " items were unmatched and " + changeResponse.obsolete + " items are obsolete."
+      message: result.message
     });
   } catch (err) {
     showRequestError(err);
@@ -1676,6 +1674,8 @@ async function changeStigLibrary() {
   });
   await editBoundary(editData.value);
 
+  result.message = "STIG migration completed successfully. Migrated: " + changeResponse.migrated + " total items. " +
+        "Note: Of those migrated items, " + changeResponse.vulnOnly + " items were matched only by vuln_num. " + changeResponse.unmatched + " items were unmatched and " + changeResponse.obsolete + " items are obsolete."
   return result;
 }
 
