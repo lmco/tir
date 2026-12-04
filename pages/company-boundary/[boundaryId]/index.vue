@@ -1483,7 +1483,13 @@ definePageMeta({
 });
 
 onMounted(async () => {
+  try {
   await loadFavorites();
+} catch (err) {
+  errorObject.value = err;
+  showErrorNotification.value = true;
+  setTimeout(() => (showErrorNotification.value = false), 6000);
+}
 });
 const id = useId();
 // const storeID = useIdStorageStore();

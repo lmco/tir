@@ -29,7 +29,7 @@
         </button>
       </li>
 
-      <li v-if="favorites.length === 0" class="py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+      <li v-if="!error && favorites.length === 0" class="py-8 text-center text-sm text-gray-500 dark:text-gray-400">
         No favorites yet.
       </li>
     </ul>
@@ -72,10 +72,8 @@ if (config.value) {
     })),
   ];
 } else if (error.value) {
-  logger.error({
-    service: "UserConfig",
-    message: `Failed to load user config: ${error.value}`,
-  });
+  errorObject.value = error.value;
+  showErrorNotification.value = true;
 }
 
 const removeFavorite = async (favorite) => {

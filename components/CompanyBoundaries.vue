@@ -1275,10 +1275,15 @@ const loadFavorites = async () => {
 };
 
 onMounted(async () => {
-  await loadFavorites();
+  try {
+    await loadFavorites();
+  } catch (err) {
+    errorObject.value = err;
+    showErrorNotification.value = true;
+    setTimeout(() => (showErrorNotification.value = false), 6000);
+  }
 
   const favoriteTierId = route.query.favoriteTierId;
-
   if (favoriteTierId) {
     await loadFavoriteTier(Number(favoriteTierId));
   }
