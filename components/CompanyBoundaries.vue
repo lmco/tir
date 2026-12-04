@@ -152,6 +152,9 @@
                         </span>
                       </a>
                     </th>
+                    <th scope="col" class="px-2 py-3.5">
+                      <span class="sr-only">Favorite</span>
+                    </th>
                     <th scope="col" class="relative py-3.5 pl-3 pr-0">
                       <span class="sr-only">Edit</span>
                     </th>
