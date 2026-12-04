@@ -244,7 +244,7 @@ async function copyCheckResultsEvaluation(
       stigInclude,
       {
         model: Milestone,
-        required: false, // LEFT JOIN: still load oldChecks that have 0 milestones
+        required: false, 
       },
     ],
   });
@@ -267,6 +267,24 @@ async function copyCheckResultsEvaluation(
     if (!matchingCheck || matchType === "none") {
       unmatchedCount++;
       continue;
+    }
+
+    const oldMilestones = (matchingCheck as any).Milestones as Milestone[] | undefined;
+    if (oldMilestones?.length) {
+      for (const milestone of oldMilestones) {
+        const { id, ...milestoneFields } = milestone.get({ plain: true });
+        await Milestone.findOrCreate({
+          where: {
+            EvaluationItemId: check.id,
+            item: milestoneFields.item,
+            completion_date: milestoneFields.completion_date,
+          },
+          defaults: {
+            ...milestoneFields,
+            EvaluationItemId: check.id,
+          },
+        });
+      }
     }
 
     matchedOldCheckIds.add(matchingCheck.id);
@@ -308,14 +326,6 @@ async function copyCheckResultsEvaluation(
     check.Recommendations = matchingCheck.dataValues.Recommendations;
     check.EvaluationId = newEvaluationId;
     await check.save();
-
-    const oldMilestones = (matchingCheck as any).Milestones as Milestone[] | undefined;
-    if (oldMilestones?.length) {
-      for (const milestone of oldMilestones) {
-        const { id, ...milestoneFields } = milestone.get({ plain: true });
-        await Milestone.create({ ...milestoneFields, EvaluationItemId: check.id });
-      }
-    }
 
     if (hasContent) {
       copiedCount++;
