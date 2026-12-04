@@ -14,6 +14,7 @@ import {
   Evaluation,
   EvaluationItem,
   Boundary,
+  Milestone,
 } from "../../db/models";
 import { hashFile } from "./hash";
 import { createBlankAssessment } from "./assessments";
@@ -235,15 +236,24 @@ async function copyCheckResultsEvaluation(
   newEvaluationId: number,
   summary: EvaluationMigrationSummary,
 ): Promise<void> {
-  const include = [{ model: StigData, attributes: ["vuln_num", "rule_id"] }];
+  const stigInclude = { model: StigData, attributes: ["vuln_num", "rule_id"] };
+
   const oldChecks = await EvaluationItem.findAll({
     where: { EvaluationId: oldEvaluationId },
-    include,
+    include: [
+      stigInclude,
+      {
+        model: Milestone,
+        required: false, // LEFT JOIN: still load oldChecks that have 0 milestones
+      },
+    ],
   });
+
   const newChecks = await EvaluationItem.findAll({
     where: { EvaluationId: newEvaluationId },
-    include,
+    include: [stigInclude], // Needed so findMatchEval can read vuln_num & rule_id
   });
+
   const MIGRATION_PREFIX = "[THIS EVALUATION HAS BEEN MIGRATED, PLEASE VERIFY ACCURACY]";
   const matchedOldCheckIds = new Set<number>();
 
@@ -276,18 +286,11 @@ async function copyCheckResultsEvaluation(
     // Prefix Poam_Comments when matched only by vuln_num
     check.Poam_Comments = matchingCheck.dataValues.Poam_Comments;
     if (matchType === "vuln") {
-      if (
-        matchingCheck.dataValues.Poam_Comments &&
-        matchingCheck.dataValues.Poam_Comments.trim() !== ""
-      ) {
-        const existingComment = matchingCheck.dataValues.Poam_Comments?.trim();
-        if (existingComment) {
-          check.Poam_Comments = existingComment;
-
-          if (!existingComment.startsWith(MIGRATION_PREFIX)) {
-            check.Poam_Comments = `${MIGRATION_PREFIX} ${existingComment}`;
-          }
-        }
+      const existingComment = matchingCheck.dataValues.Poam_Comments?.trim();
+      if (existingComment) {
+        check.Poam_Comments = existingComment.startsWith(MIGRATION_PREFIX)
+          ? existingComment
+          : `${MIGRATION_PREFIX} ${existingComment}`;
       }
 
       if (hasContent) {
@@ -305,6 +308,14 @@ async function copyCheckResultsEvaluation(
     check.Recommendations = matchingCheck.dataValues.Recommendations;
     check.EvaluationId = newEvaluationId;
     await check.save();
+
+    const oldMilestones = (matchingCheck as any).Milestones as Milestone[] | undefined;
+    if (oldMilestones?.length) {
+      for (const milestone of oldMilestones) {
+        const { id, ...milestoneFields } = milestone.get({ plain: true });
+        await Milestone.create({ ...milestoneFields, EvaluationItemId: check.id });
+      }
+    }
 
     if (hasContent) {
       copiedCount++;
