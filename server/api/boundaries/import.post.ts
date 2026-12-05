@@ -27,6 +27,7 @@ import { Stig } from "../../../db/models/stig";
 import { StigData } from "../../../db/models/stigData";
 import { StigOverride } from "~/db/models/stigOverride";
 import { BoundaryLookup, BoundaryExportObject } from "../../utils/exporter";
+import { latestOverridesForSystem } from "../../utils/stigOverrideImport";
 import { subscribe } from "diagnostics_channel";
 import { log } from "console";
 import { LessThanEqualsFilter } from "ldapjs";
@@ -460,9 +461,11 @@ export default defineEventHandler(async (event) => {
                         ai.StigDatum.StigOverrides != null &&
                         ai.StigDatum.StigOverrides.length > 0
                       ) {
-                        for (const so of ai.StigDatum.StigOverrides) {
-                          if (so.SystemId !== assessment.SystemId) continue;
-
+                        const overrides = latestOverridesForSystem(
+                          ai.StigDatum.StigOverrides,
+                          assessment.SystemId,
+                        );
+                        for (const so of overrides) {
                           let myMappedStigDatum = DatumLookupTable[so.StigDatumId].value;
                           const [myOverride, created] = await StigOverride.findOrCreate({
                             where: {
