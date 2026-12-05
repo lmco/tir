@@ -163,6 +163,9 @@ export const up = async ({ context: sequelize }) => {
       }
 
       if (dialect === "postgres") {
+        await sequelize.query(`LOCK TABLE ${table} IN SHARE ROW EXCLUSIVE MODE`, {
+          transaction: archiveTransaction,
+        });
         await createPostgresTimestampParser(sequelize, archiveTransaction);
       }
 
