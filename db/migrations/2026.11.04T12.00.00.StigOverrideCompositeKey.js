@@ -375,12 +375,21 @@ export const down = async ({ context: sequelize }) => {
         await preserveSqliteSequence(sequelize, sqliteMaxId, restoreTransaction);
       }
 
-      await queryInterface.dropTable(duplicateTableName, { transaction: restoreTransaction });
+      await sequelize.query(
+        `
+        DELETE FROM ${duplicateTable}
+        WHERE id IN (SELECT id FROM ${table})
+      `,
+        { transaction: restoreTransaction },
+      );
+      if (skippedCount === 0) {
+        await queryInterface.dropTable(duplicateTableName, { transaction: restoreTransaction });
+      }
       await restoreTransaction.commit();
 
       if (skippedCount > 0) {
         console.log(
-          `[StigOverrideCompositeKey] Skipped restoring ${skippedCount} archived row(s) from "${duplicateTableName}" because their referenced SystemId or StigDatumId no longer exists.`,
+          `[StigOverrideCompositeKey] Kept ${skippedCount} archived row(s) in "${duplicateTableName}" because their referenced SystemId or StigDatumId no longer exists.`,
         );
       }
     } catch (error) {
