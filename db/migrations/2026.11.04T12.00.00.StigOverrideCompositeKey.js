@@ -23,8 +23,23 @@ const areForeignKeysNotNull = async (queryInterface, tableName, transaction) => 
 
 const normalizedLastUpdate = (column, dialect) =>
   dialect === "postgres"
-    ? `CAST(NULLIF(${column}, '') AS TIMESTAMPTZ)`
+    ? `pg_temp.stig_override_timestamp(${column})`
     : `julianday(NULLIF(${column}, ''))`;
+
+const createPostgresTimestampParser = (sequelize, transaction) =>
+  sequelize.query(
+    `
+    CREATE OR REPLACE FUNCTION pg_temp.stig_override_timestamp(value TEXT)
+    RETURNS TIMESTAMPTZ AS $$
+    BEGIN
+      RETURN CAST(NULLIF(value, '') AS TIMESTAMPTZ);
+    EXCEPTION WHEN data_exception THEN
+      RETURN NULL;
+    END
+    $$ LANGUAGE plpgsql
+  `,
+    { transaction },
+  );
 
 const duplicateIds = (table, dialect) => `
   SELECT id
@@ -147,6 +162,10 @@ export const up = async ({ context: sequelize }) => {
         );
       }
 
+      if (dialect === "postgres") {
+        await createPostgresTimestampParser(sequelize, archiveTransaction);
+      }
+
       const [beforeCountRows] = await sequelize.query(
         `SELECT COUNT(*) AS "count" FROM ${duplicateTable}`,
         { transaction: archiveTransaction },
@@ -180,6 +199,11 @@ export const up = async ({ context: sequelize }) => {
         { transaction: archiveTransaction },
       );
 
+      if (dialect === "postgres") {
+        await sequelize.query(`DROP FUNCTION pg_temp.stig_override_timestamp(TEXT)`, {
+          transaction: archiveTransaction,
+        });
+      }
       await archiveTransaction.commit();
 
       console.log(
