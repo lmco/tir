@@ -3,6 +3,7 @@ import DailyRotateFile from "winston-daily-rotate-file";
 import { Syslog, type SyslogTransportOptions } from "winston-syslog";
 import { loadLogConfig, saveLogConfig } from "~/server/utils/config/logConfig";
 import { LOG_SCHEMA, type LogConfig } from "~/types/log";
+import { syncAuditOutputs } from "~/server/audit/auditLogger";
 
 const SYSLOG_LEVELS = Object.keys(winston.config.syslog.levels);
 const isValidLevel = (lvl?: string) => !!lvl && SYSLOG_LEVELS.includes(lvl.toLowerCase());
@@ -115,6 +116,7 @@ class LoggerService {
     this.updateConsole(cfg);
     this.updateFile(cfg);
     this.updateSyslog(cfg);
+    syncAuditOutputs(cfg);
 
     this.currentConfig = cfg;
     logger.notice?.({ service: "logger", message: "Logger transports reconfigured." });

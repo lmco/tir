@@ -10,6 +10,7 @@ import {
 import { availableMethods, loadAuthConfig } from "~/server/utils/config/authConfig";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
 import { SessionService } from "~/server/auth/sessionService";
+import { audit } from "~/server/audit/audit";
 
 const sessionService = new SessionService();
 
@@ -126,7 +127,32 @@ export default defineEventHandler(async (event) => {
       if (anyAdminCanSignIn(others, available) && !anyAdminCanSignIn(after, available)) {
         throw createError({ statusCode: 400, statusMessage: LOCKOUT_REFUSAL });
       }
-      await user.save();
+      // The entry joins this transaction and not the one that holds the guard's lock.
+      await sequelize.transaction(async (transaction) => {
+        // Another save may have moved the role since this request loaded the account, so the
+        // entry reports the role the row holds now.
+        const stored = await User.findByPk(user.id, {
+          attributes: ["UserRoleId"],
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (!stored) throw createError({ statusCode: 404, statusMessage: "User not found." });
+        await user.save({ transaction });
+        if (!roleChange || stored.UserRoleId === user.UserRoleId) return;
+        await audit(
+          event,
+          {
+            action: "user.role.change",
+            outcome: "success",
+            target: { type: "User", id: user.id, label: orginalUser, userId: user.id },
+            detail: {
+              from: { UserRoleId: stored.UserRoleId },
+              to: { UserRoleId: user.UserRoleId },
+            },
+          },
+          transaction,
+        );
+      });
     });
   }
 
