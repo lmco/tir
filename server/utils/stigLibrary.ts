@@ -358,6 +358,13 @@ export const migrateBoundary = async (
 
     for (const { oldStig, newStig } of uniqueBoundaryStigs.values()) {
       if (newStig && oldStig.id === newStig.id) continue;
+
+      const stigMappings = mappings.filter((mapping) => mapping.oldStig.id === oldStig.id);
+      const allSystemsMigrated = stigMappings.every((mapping) =>
+        migratedPairs.has(`${mapping.system.id}:${oldStig.id}`),
+      );
+      if (!allSystemsMigrated) continue;
+
       await migrateEvaluation(boundaryId, oldStig, newStig, evaluationSummary);
     }
 

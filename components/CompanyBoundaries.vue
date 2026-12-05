@@ -1186,7 +1186,7 @@
   />
 </template>
 
-<script setup>
+<script setup lang="ts">
 import {
   PlusIcon,
   EllipsisVerticalIcon,
@@ -1619,10 +1619,7 @@ async function createBoundary(boundaryData) {
 
 async function confirmSelection() {
   if (originalStigLibrary.value.id === editData.value.StigLibraryId) {
-    const success = await editBoundary(editData.value);
-    if (!success) {
-      openConfirmation.value = true;
-    }
+    await editBoundary(editData.value);
   } else {
     openConfirmation.value = true;
   }
@@ -1641,7 +1638,7 @@ async function userConfirm() {
       showWarnings.value = true;
       return;
     }
-    const { success, changeResponse } = await changeStigLibrary();
+    const { success, result: changeResponse } = await changeStigLibrary();
     if (success && changeResponse) {
       notificationStore.addNotification({
         type: "success",
@@ -1665,7 +1662,7 @@ async function warningConfirm() {
   loading.value = true;
   loadingMsg.value = "Changing STIG Library";
   try {
-    const { success, changeResponse } = await changeStigLibrary();
+    const { success, result: changeResponse } = await changeStigLibrary();
     if (success && changeResponse) {
       notificationStore.addNotification({
         type: "success",
@@ -1713,6 +1710,7 @@ async function editBoundary(editData): Promise<boolean> {
       watch: false,
     });
   } catch (err) {
+    console.log("ERROR EDITING BOUNDARY", err)
     success=false
     errorObject.value = err;
     showErrorNotification.value = true;
@@ -1720,9 +1718,10 @@ async function editBoundary(editData): Promise<boolean> {
   } finally {
     updateList(tierId.value);
     addBoundary.value = false;
-    return success;
   }
+  return success;
 }
+
 async function removeBoundary(boundaryId) {
   try {
     loadingMsg.value = `Deleting ${boundaryTerm}`;
