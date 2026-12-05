@@ -363,7 +363,17 @@ export const migrateBoundary = async (
       const allSystemsMigrated = stigMappings.every((mapping) =>
         migratedPairs.has(`${mapping.system.id}:${oldStig.id}`),
       );
-      if (!allSystemsMigrated) continue;
+      if (!allSystemsMigrated) {
+        if (newStig) {
+          const existingEvaluation = await Evaluation.findOne({
+            where: { BoundaryId: boundaryId, StigId: newStig.id },
+          });
+          if (!existingEvaluation) {
+            await createEvaluation(boundaryId, newStig.id);
+          }
+        }
+        continue;
+      }
 
       await migrateEvaluation(boundaryId, oldStig, newStig, evaluationSummary);
     }
@@ -406,7 +416,6 @@ async function migrateEvaluation(
       });
       summary.obsoleteCount += obsoleteItems;
     }
-    await Evaluation.destroy({ where: { BoundaryId: boundaryId, StigId: oldStig.id } });
     return;
   }
 
@@ -416,33 +425,24 @@ async function migrateEvaluation(
       StigId: oldStig.id,
     },
   });
-  if (oldEvaluation) {
 
-    const existingNewEvaluation = await Evaluation.findOne({
-      where: {
-        BoundaryId: boundaryId,
-        StigId: newStig.id,
-      },
-    });
+  let newEvaluation = await Evaluation.findOne({
+    where: { BoundaryId: boundaryId, StigId: newStig.id },
+  });
 
-    const newEvaluation =
-      existingNewEvaluation ?? (await createEvaluation(boundaryId, newStig.id));
-
-    let newEvaluationId = newEvaluation?.id
-
-    if (!newEvaluationId) {
-      const createdEvaluation = await Evaluation.findOne({
-        where: {
-          BoundaryId: boundaryId,
-          StigId: newStig.id,
-        },
-      });
-      newEvaluationId = createdEvaluation.id
-    }
-
-    await copyCheckResultsEvaluation(oldEvaluation.id, newEvaluationId, summary);
-  } else {
+  if (!newEvaluation) {
     await createEvaluation(boundaryId, newStig.id);
+    newEvaluation = await Evaluation.findOne({
+      where: { BoundaryId: boundaryId, StigId: newStig.id },
+    });
+  }
+
+  if (!newEvaluation) {
+    throw new Error(`Failed to create evaluation for STIG ${newStig.id}`);
+  }
+
+  if (oldEvaluation) {
+    await copyCheckResultsEvaluation(oldEvaluation.id, newEvaluation.id, summary);
   }
 }
 
