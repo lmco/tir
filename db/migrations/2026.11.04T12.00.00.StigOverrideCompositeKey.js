@@ -336,23 +336,6 @@ export const down = async ({ context: sequelize }) => {
   if (archiveExists) {
     const restoreTransaction = await sequelize.transaction();
     try {
-      const [skippedRows] = await sequelize.query(
-        `
-        SELECT COUNT(*) AS "skippedCount"
-        FROM ${duplicateTable} AS archive
-        WHERE (
-          archive."SystemId" IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM ${systemsTable} AS s WHERE s.id = archive."SystemId")
-        )
-        OR (
-          archive."StigDatumId" IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM ${stigDataTable} AS sd WHERE sd.id = archive."StigDatumId")
-        )
-      `,
-        { transaction: restoreTransaction },
-      );
-      const skippedCount = Number(skippedRows[0]?.skippedCount ?? 0);
-
       await sequelize.query(
         `
         INSERT INTO ${table} (${overrideColumns})
@@ -382,14 +365,19 @@ export const down = async ({ context: sequelize }) => {
       `,
         { transaction: restoreTransaction },
       );
-      if (skippedCount === 0) {
+      const [remainingRows] = await sequelize.query(
+        `SELECT COUNT(*) AS "count" FROM ${duplicateTable}`,
+        { transaction: restoreTransaction },
+      );
+      const remainingCount = Number(remainingRows[0]?.count ?? 0);
+      if (remainingCount === 0) {
         await queryInterface.dropTable(duplicateTableName, { transaction: restoreTransaction });
       }
       await restoreTransaction.commit();
 
-      if (skippedCount > 0) {
+      if (remainingCount > 0) {
         console.log(
-          `[StigOverrideCompositeKey] Kept ${skippedCount} archived row(s) in "${duplicateTableName}" because their referenced SystemId or StigDatumId no longer exists.`,
+          `[StigOverrideCompositeKey] Kept ${remainingCount} archived row(s) in "${duplicateTableName}" because their referenced SystemId or StigDatumId no longer exists.`,
         );
       }
     } catch (error) {
