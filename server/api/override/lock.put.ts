@@ -5,7 +5,7 @@ import { StigOverride } from "~/db/models/stigOverride";
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
 
-  if (!body.systemId || !body.type || !body.stigDatumId || !body.value) {
+  if (!body?.systemId || !body.type || !body.stigDatumId || !body.value) {
     throw createError({
       statusCode: 400,
       statusMessage: `systemId, type, stigDatumId, and value are all required.`,
