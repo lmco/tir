@@ -1619,7 +1619,10 @@ async function createBoundary(boundaryData) {
 
 async function confirmSelection() {
   if (originalStigLibrary.value.id === editData.value.StigLibraryId) {
-    await editBoundary(editData.value);
+    const success = await editBoundary(editData.value);
+    if (!success) {
+      openConfirmation.value = true;
+    }
   } else {
     openConfirmation.value = true;
   }
@@ -1638,11 +1641,18 @@ async function userConfirm() {
       showWarnings.value = true;
       return;
     }
-    const changeResponse = await changeStigLibrary();
-    notificationStore.addNotification({
-      type: "success",
-      message: changeResponse.message
-    });
+    const { success, changeResponse } = await changeStigLibrary();
+    if (success && changeResponse) {
+      notificationStore.addNotification({
+        type: "success",
+        message: changeResponse.message
+      });
+    } else {
+      notificationStore.addNotification({
+        type: "error",
+        message: "Change Stig Library failure"
+      });
+    }
   } catch (err) {
     showRequestError(err);
   } finally {
@@ -1655,11 +1665,18 @@ async function warningConfirm() {
   loading.value = true;
   loadingMsg.value = "Changing STIG Library";
   try {
-    const changeResponse = await changeStigLibrary();
-    notificationStore.addNotification({
-      type: "success",
-      message: result.message
-    });
+    const { success, changeResponse } = await changeStigLibrary();
+    if (success && changeResponse) {
+      notificationStore.addNotification({
+        type: "success",
+        message: changeResponse.message
+      });
+    } else {
+      notificationStore.addNotification({
+        type: "error",
+        message: "Change Stig Library failure"
+      });
+    }
   } catch (err) {
     showRequestError(err);
   } finally {
@@ -1672,11 +1689,12 @@ async function changeStigLibrary() {
     method: "POST",
     body: { BoundaryId: editId.value, StigLibraryId: editData.value.StigLibraryId },
   });
-  await editBoundary(editData.value);
-
-  result.message = "STIG migration completed successfully. Migrated: " + changeResponse.migrated + " total items. " +
-        "Note: Of those migrated items, " + changeResponse.vulnOnly + " items were matched only by vuln_num. " + changeResponse.unmatched + " items were unmatched and " + changeResponse.obsolete + " items are obsolete."
-  return result;
+  const success = await editBoundary(editData.value);
+  if (success) {
+    result.message = "STIG migration completed successfully. Migrated: " + result.migrated + " total items. " +
+        "Note: Of those migrated items, " + result.vulnOnly + " items were matched only by vuln_num. " + result.unmatched + " items were unmatched and " + result.obsolete + " items are obsolete."  
+  }
+  return { success, result };
 }
 
 function showRequestError(err) {
@@ -1686,7 +1704,8 @@ function showRequestError(err) {
   setTimeout(() => (showErrorNotification.value = false), 6000);
 }
 
-async function editBoundary(editData) {
+async function editBoundary(editData): Promise<boolean> {
+  let success=true
   try {
     await $fetch("/api/boundaries/edit", {
       method: "PUT",
@@ -1694,12 +1713,14 @@ async function editBoundary(editData) {
       watch: false,
     });
   } catch (err) {
+    success=false
     errorObject.value = err;
     showErrorNotification.value = true;
     setTimeout(() => (showErrorNotification.value = false), 6000);
   } finally {
     updateList(tierId.value);
     addBoundary.value = false;
+    return success;
   }
 }
 async function removeBoundary(boundaryId) {

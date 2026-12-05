@@ -288,16 +288,9 @@ async function migrateAssessment(
   system: System,
   oldStig: Stig,
   newStig: Stig | null,
-): Promise<void> {
+): Promise<boolean> {
   if (newStig && oldStig.id === newStig.id) {
-    return;
-  }
-
-  if (!newStig) {
-    await Assessment.destroy({
-      where: { SystemId: system.id, StigId: oldStig.id },
-    });
-    return;
+    return false;
   }
 
   const oldAssessment = await Assessment.findOne({
@@ -308,7 +301,14 @@ async function migrateAssessment(
     },
   });
   if (!oldAssessment) {
-    return;
+    return false;
+  }
+
+  if (!newStig) {
+    await Assessment.destroy({
+      where: { SystemId: system.id, StigId: oldStig.id },
+    });
+    return true;
   }
 
   const existingNewAssessment = await Assessment.findOne({
@@ -325,6 +325,7 @@ async function migrateAssessment(
   await copyCheckResults(oldAssessment.id, newAssessment.id);
   oldAssessment.succeededByAssessmentId = newAssessment.id;
   await oldAssessment.save();
+  return true;
 }
 
 export const migrateBoundary = async (
@@ -333,10 +334,14 @@ export const migrateBoundary = async (
 ): Promise<{ results: string, migrated: number, vulnOnly: number, unmatched: number, obsolete: number }> => {
   try {
     const mappings = await resolveBoundaryStigMappings(boundaryId, newStigLibraryId);
+    const migratedPairs = new Set<string>();
 
     for (const { system, oldStig, newStig } of mappings) {
       if (newStig && oldStig.id === newStig.id) continue;
-      await migrateAssessment(system, oldStig, newStig);
+      const migrated = await migrateAssessment(system, oldStig, newStig);
+      if (migrated) {
+        migratedPairs.add(`${system.id}:${oldStig.id}`);
+      }
     }
 
     const evaluationSummary: EvaluationMigrationSummary = {
@@ -358,6 +363,7 @@ export const migrateBoundary = async (
 
     for (const { system, oldStig, newStig } of mappings) {
       if (newStig && oldStig.id === newStig.id) continue;
+      if (!migratedPairs.has(`${system.id}:${oldStig.id}`)) continue;
       if (newStig) {
         await system.addStig(newStig);
       }
