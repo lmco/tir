@@ -48,6 +48,11 @@ export default defineEventHandler(async (event) => {
   logger.info({
     service: "Boundary",
     message: `User: ${checkResult.user?.email} Edited Boundary STIG Baseline:"${boundary.name}" `,
+    results: response.results,
+    migrated: response.migrated, 
+    vulnOnly: response.vulnOnly,
+    obsolete: response.obsolete,
+    unmatched: response.unmatched
   });
   return response;
 });

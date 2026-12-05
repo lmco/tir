@@ -12,9 +12,14 @@ import {
   System,
   Stig,
   StigAlias,
+  Evaluation,
+  EvaluationItem,
+  Boundary,
+  Milestone,
 } from "../../db/models";
 import { hashFile } from "./hash";
 import { createBlankAssessment } from "./assessments";
+import { createEvaluation } from "./evaluations";
 import { recomputeAndSummarize, type RevisionSummary } from "./libraryRevisions";
 import { importJobWorkDir } from "./importJobFiles";
 
@@ -42,6 +47,32 @@ type AssessmentMigration = {
   oldStig: Stig | null;
   newStig: Stig | null;
 };
+
+type StigMapping = {
+  system: System;
+  oldStig: Stig;
+  newStig: Stig | null;
+};
+
+async function resolveBoundaryStigMappings(
+  boundaryId: number,
+  newStigLibraryId: number,
+): Promise<StigMapping[]> {
+  const systems = await System.findAll({ where: { BoundaryId: boundaryId } });
+
+  const mappings: StigMapping[] = [];
+
+  for (const system of systems) {
+    const activeStigs = await system.getStigs();
+
+    for (const oldStig of activeStigs) {
+      const newStig = await findStigByStigId(oldStig.stigid, newStigLibraryId);
+      mappings.push({ system, oldStig, newStig });
+    }
+  }
+
+  return mappings;
+}
 
 async function* currentAssessments(
   boundaryId: number,
@@ -83,6 +114,25 @@ const isUntouched = (check: AssessmentItem) =>
   !check.statusOverride &&
   !check.severityOverride;
 
+const isEmpty = (val: unknown): boolean =>
+  val == null || (typeof val === "string" && val.trim() === "");
+
+const isUntouchedEval = (check: EvaluationItem) =>
+  isEmpty(check.Office_Org) &&
+  isEmpty(check.Resources_Required) &&
+  isEmpty(check.Scheduled_Completion_Date) &&
+  isEmpty(check.Milestone_Changes) &&
+  isEmpty(check.Poam_Comments) &&
+  isEmpty(check.Mitigations) &&
+  isEmpty(check.Severity) &&
+  isEmpty(check.Relevance_of_Threat) &&
+  isEmpty(check.Likelihood) &&
+  isEmpty(check.Impact) &&
+  isEmpty(check.Impact_Description) &&
+  isEmpty(check.Residual_Risk_Level) &&
+  isEmpty(check.Recommendations) &&
+  !(check.Milestones?.length);
+
 async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number): Promise<void> {
   const include = [{ model: StigData, attributes: ["vuln_num", "rule_id"] }];
   const oldChecks = await AssessmentItem.findAll({
@@ -96,7 +146,13 @@ async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number
 
   for (const check of newChecks) {
     const matchingCheck = findMatch(check, oldChecks);
-    if (!matchingCheck || !isUntouched(check)) continue;
+    if (!matchingCheck) {
+      continue;
+    }
+    if (!isUntouched(check)) {
+      continue;
+    }
+
     check.status = matchingCheck.status;
     check.comments = matchingCheck.comments;
     check.finding_details = matchingCheck.finding_details;
@@ -107,44 +163,231 @@ async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number
   }
 }
 
-async function migrateAssessment(
-  boundaryId: number,
-  { system, assessment, oldStig, newStig }: AssessmentMigration,
+export type EvaluationMigrationSummary = {
+  migratedCount: number;
+  vulnOnlyMigratedCount: number;
+  newUnmatchedCount: number;
+  obsoleteCount: number;
+};
+
+async function copyCheckResultsEvaluation(
+  oldEvaluationId: number,
+  newEvaluationId: number,
+  summary: EvaluationMigrationSummary,
 ): Promise<void> {
-  if (oldStig && newStig && oldStig.id === newStig.id) return;
-  if (!newStig) {
-    if (oldStig) {
-      await Assessment.destroy({ where: { SystemId: system.id, StigId: oldStig.id } });
-      await system.removeStig(oldStig);
+  const stigInclude = { model: StigData, attributes: ["vuln_num", "rule_id"] };
+
+  const oldChecks = await EvaluationItem.findAll({
+    where: { EvaluationId: oldEvaluationId },
+    include: [
+      stigInclude,
+      {
+        model: Milestone,
+        required: false, 
+      },
+    ],
+  });
+
+  const newChecks = await EvaluationItem.findAll({
+    where: { EvaluationId: newEvaluationId },
+    include: [
+      stigInclude,  // Needed so findMatchEval can read vuln_num & rule_id
+      {
+        model: Milestone,
+        required: false, 
+      },
+    ],
+  });
+
+  const MIGRATION_PREFIX = "[THIS EVALUATION HAS BEEN MIGRATED, PLEASE VERIFY ACCURACY]";
+  const matchedOldCheckIds = new Set<number>();
+
+  let copiedCount = 0;
+  let vulnOnlyCount = 0;
+  let unmatchedCount = 0;
+
+  for (const check of newChecks) {
+    const { match: matchingCheck, matchType } = findMatchEval(check, oldChecks);
+    if (!matchingCheck || matchType === "none") {
+      unmatchedCount++;
+      continue;
     }
-    return;
+
+    matchedOldCheckIds.add(matchingCheck.id);
+
+    if (!isUntouchedEval(check)) {
+      continue;
+    }
+
+    const oldMilestones = (matchingCheck as any).Milestones as Milestone[] | undefined;
+    if (oldMilestones?.length) {
+      for (const milestone of oldMilestones) {
+        const { id, ...milestoneFields } = milestone.get({ plain: true });
+        await Milestone.findOrCreate({
+          where: {
+            EvaluationItemId: check.id,
+            item: milestoneFields.item,
+            completion_date: milestoneFields.completion_date,
+          },
+          defaults: {
+            ...milestoneFields,
+            EvaluationItemId: check.id,
+            creationDate: DateTime.now().toISO(),
+            lastUpdate: DateTime.now().toISO(),
+          },
+        });
+      }
+    }
+
+    const hasContent = !isUntouchedEval(matchingCheck);
+
+    check.Office_Org = matchingCheck.dataValues.Office_Org;
+    check.Resources_Required = matchingCheck.dataValues.Resources_Required;
+    check.Scheduled_Completion_Date = matchingCheck.dataValues.Scheduled_Completion_Date;
+    check.Milestone_Changes = matchingCheck.dataValues.Milestone_Changes;
+    check.Poam_Comments = matchingCheck.dataValues.Poam_Comments;
+    if (matchType === "vuln") {
+      const existingComment = matchingCheck.dataValues.Poam_Comments?.trim() ?? '';
+      if (hasContent) {
+        check.Poam_Comments = existingComment.startsWith(MIGRATION_PREFIX)
+          ? existingComment
+          : `${MIGRATION_PREFIX} ${existingComment}`;
+      }
+
+      if (hasContent) {
+        vulnOnlyCount++;
+      }
+    }
+
+    check.Mitigations = matchingCheck.dataValues.Mitigations;
+    check.Severity = matchingCheck.dataValues.Severity;
+    check.Relevance_of_Threat = matchingCheck.dataValues.Relevance_of_Threat;
+    check.Likelihood = matchingCheck.dataValues.Likelihood;
+    check.Impact = matchingCheck.dataValues.Impact;
+    check.Impact_Description = matchingCheck.dataValues.Impact_Description;
+    check.Residual_Risk_Level = matchingCheck.dataValues.Residual_Risk_Level;
+    check.Recommendations = matchingCheck.dataValues.Recommendations;
+    check.creationDate = matchingCheck.dataValues.creationDate;
+    check.lastUpdate = DateTime.now().toISO();
+    check.EvaluationId = newEvaluationId;
+    await check.save();
+
+    if (hasContent) {
+      copiedCount++;
+    }
   }
 
+  const obsoleteCount = oldChecks.filter((oldCheck) => !matchedOldCheckIds.has(oldCheck.id)).length;
+
+  summary.migratedCount += copiedCount;
+  summary.vulnOnlyMigratedCount += vulnOnlyCount;
+  summary.newUnmatchedCount += unmatchedCount;
+  summary.obsoleteCount += obsoleteCount;
+}
+
+async function migrateAssessment(
+  system: System,
+  oldStig: Stig,
+  newStig: Stig | null,
+): Promise<boolean> {
+  if (newStig && oldStig.id === newStig.id) {
+    return false;
+  }
+
+  const oldAssessment = await Assessment.findOne({
+    where: {
+      SystemId: system.id,
+      StigId: oldStig.id,
+      succeededByAssessmentId: { [Op.is]: null },
+    },
+  });
+  if (!oldAssessment) {
+    return false;
+  }
+
+  if (!newStig) {
+    await Assessment.destroy({
+      where: { SystemId: system.id, StigId: oldStig.id },
+    });
+    return true;
+  }
+
+  const existingNewAssessment = await Assessment.findOne({
+    where: {
+      SystemId: system.id,
+      StigId: newStig.id,
+      succeededByAssessmentId: { [Op.is]: null },
+    },
+  });
+
   const newAssessment =
-    (await Assessment.findOne({
-      where: {
-        SystemId: system.id,
-        StigId: newStig.id,
-        succeededByAssessmentId: { [Op.is]: null },
-      },
-    })) ?? (await createBlankAssessment(assessment.SystemId, newStig.id));
-  await createEvaluation(boundaryId, newStig.id);
-  await copyCheckResults(assessment.id, newAssessment.id);
-  assessment.succeededByAssessmentId = newAssessment.id;
-  await assessment.save();
-  await system.addStig(newStig);
-  if (oldStig) await system.removeStig(oldStig);
+    existingNewAssessment ?? (await createBlankAssessment(system.id, newStig.id));
+
+  await copyCheckResults(oldAssessment.id, newAssessment.id);
+  oldAssessment.succeededByAssessmentId = newAssessment.id;
+  await oldAssessment.save();
+  return true;
 }
 
 export const migrateBoundary = async (
   boundaryId: number,
   newStigLibraryId: number,
-): Promise<{ results: string }> => {
+): Promise<{ results: string, migrated: number, vulnOnly: number, unmatched: number, obsolete: number }> => {
   try {
-    for await (const migration of currentAssessments(boundaryId, newStigLibraryId)) {
-      await migrateAssessment(boundaryId, migration);
+    const mappings = await resolveBoundaryStigMappings(boundaryId, newStigLibraryId);
+    const migratedPairs = new Set<string>();
+
+    for (const { system, oldStig, newStig } of mappings) {
+      if (newStig && oldStig.id === newStig.id) continue;
+      const migrated = await migrateAssessment(system, oldStig, newStig);
+      if (migrated) {
+        migratedPairs.add(`${system.id}:${oldStig.id}`);
+      }
     }
-    return { results: "Success" };
+
+    const evaluationSummary: EvaluationMigrationSummary = {
+      migratedCount: 0,
+      vulnOnlyMigratedCount: 0,
+      newUnmatchedCount: 0,
+      obsoleteCount: 0,
+    };
+
+    const uniqueBoundaryStigs = new Map<number, { oldStig: Stig; newStig: Stig | null }>();
+    for (const { oldStig, newStig } of mappings) {
+      uniqueBoundaryStigs.set(oldStig.id, { oldStig, newStig });
+    }
+
+    for (const { oldStig, newStig } of uniqueBoundaryStigs.values()) {
+      if (newStig && oldStig.id === newStig.id) continue;
+
+      const stigMappings = mappings.filter((mapping) => mapping.oldStig.id === oldStig.id);
+      const allSystemsMigrated = stigMappings.every((mapping) =>
+        migratedPairs.has(`${mapping.system.id}:${oldStig.id}`),
+      );
+      if (!allSystemsMigrated) {
+        if (newStig) {
+          const existingEvaluation = await Evaluation.findOne({
+            where: { BoundaryId: boundaryId, StigId: newStig.id },
+          });
+          if (!existingEvaluation) {
+            await createEvaluation(boundaryId, newStig.id);
+          }
+        }
+        continue;
+      }
+
+      await migrateEvaluation(boundaryId, oldStig, newStig, evaluationSummary);
+    }
+
+    for (const { system, oldStig, newStig } of mappings) {
+      if (newStig && oldStig.id === newStig.id) continue;
+      if (!migratedPairs.has(`${system.id}:${oldStig.id}`)) continue;
+      if (newStig) {
+        await system.addStig(newStig);
+      }
+      await system.removeStig(oldStig);
+    }
+    return { results: "Success", migrated: evaluationSummary.migratedCount, vulnOnly: evaluationSummary.vulnOnlyMigratedCount, unmatched: evaluationSummary.newUnmatchedCount, obsolete: evaluationSummary.obsoleteCount };
   } catch (error) {
     logger.error(error);
     throw createError({
@@ -153,6 +396,56 @@ export const migrateBoundary = async (
     });
   }
 };
+
+async function migrateEvaluation(
+  boundaryId: number,
+  oldStig: Stig,
+  newStig: Stig | null,
+  summary: EvaluationMigrationSummary,
+): Promise<void> {
+  if (newStig && oldStig.id === newStig.id) {
+    return;
+  }
+
+  if (!newStig) {
+    const oldEval = await Evaluation.findOne({
+      where: { BoundaryId: boundaryId, StigId: oldStig.id },
+    });
+    if (oldEval) {
+      const obsoleteItems = await EvaluationItem.count({
+        where: { EvaluationId: oldEval.id },
+      });
+      summary.obsoleteCount += obsoleteItems;
+    }
+    return;
+  }
+
+  const oldEvaluation = await Evaluation.findOne({
+    where: {
+      BoundaryId: boundaryId,
+      StigId: oldStig.id,
+    },
+  });
+
+  let newEvaluation = await Evaluation.findOne({
+    where: { BoundaryId: boundaryId, StigId: newStig.id },
+  });
+
+  if (!newEvaluation) {
+    await createEvaluation(boundaryId, newStig.id);
+    newEvaluation = await Evaluation.findOne({
+      where: { BoundaryId: boundaryId, StigId: newStig.id },
+    });
+  }
+
+  if (!newEvaluation) {
+    throw new Error(`Failed to create evaluation for STIG ${newStig.id}`);
+  }
+
+  if (oldEvaluation) {
+    await copyCheckResultsEvaluation(oldEvaluation.id, newEvaluation.id, summary);
+  }
+}
 
 export const checkBoundary = async (
   boundaryId: number,
@@ -167,7 +460,8 @@ export const checkBoundary = async (
         version: `v${oldStig.version}r${oldStig.stigRelease}`,
       });
     }
-    return { results: [...reviewStigs.values()] };
+    const results = [...reviewStigs.values()];
+    return { results };
   } catch (error) {
     logger.error(error);
     throw createError({
@@ -178,8 +472,42 @@ export const checkBoundary = async (
 };
 
 export const findMatch = (check: AssessmentItem, array: AssessmentItem[]) => {
-  // return array.find((item) => item.StigDatum?.vuln_num === check.StigDatum?.vuln_num);
   return array.find((item) => item.StigDatum?.rule_id === check.StigDatum?.rule_id);
+};
+
+export type EvalMatchResult = {
+  match: EvaluationItem | undefined;
+  matchType: "rule" | "vuln" | "none";
+};
+
+export const findMatchEval = (
+  check: EvaluationItem,
+  array: EvaluationItem[],
+): EvalMatchResult => {
+  const targetRuleId = check.StigDatum?.rule_id;
+  const targetVulnNum = check.StigDatum?.vuln_num;
+
+  if (!targetRuleId && !targetVulnNum) {
+    return { match: undefined, matchType: "none" };
+  }
+
+  const ruleMatch = targetRuleId
+    ? array.find((item) => item.StigDatum?.rule_id === targetRuleId)
+    : undefined;
+
+  if (ruleMatch) {
+    return { match: ruleMatch, matchType: "rule" };
+  }
+
+  const vulnMatch = targetVulnNum
+    ? array.find((item) => item.StigDatum?.vuln_num === targetVulnNum)
+    : undefined;
+
+  if (vulnMatch) {
+    return { match: vulnMatch, matchType: "vuln" };
+  }
+
+  return { match: undefined, matchType: "none" };
 };
 
 const CLASSIFICATION_RANK: Record<Classification, number> = { U: 0, FOUO: 1, CUI: 2 };

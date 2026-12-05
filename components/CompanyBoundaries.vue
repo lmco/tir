@@ -1186,7 +1186,7 @@
   />
 </template>
 
-<script setup>
+<script setup lang="ts">
 import {
   PlusIcon,
   EllipsisVerticalIcon,
@@ -1223,7 +1223,9 @@ import inflection from "inflection";
 import { DateTime } from "luxon";
 import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
 import { useAliasStore } from "~/stores/AliasStorage";
+import { useNotificationStore } from "~/stores/NotificationStore";
 const aliasStore = useAliasStore();
+const notificationStore = useNotificationStore();
 
 const showErrorNotification = ref(false);
 const errorObject = ref();
@@ -1636,7 +1638,18 @@ async function userConfirm() {
       showWarnings.value = true;
       return;
     }
-    await changeStigLibrary();
+    const { success, result: changeResponse } = await changeStigLibrary();
+    if (success && changeResponse) {
+      notificationStore.addNotification({
+        type: "success",
+        message: changeResponse.message
+      });
+    } else {
+      notificationStore.addNotification({
+        type: "error",
+        message: "Change Stig Library failure"
+      });
+    }
   } catch (err) {
     showRequestError(err);
   } finally {
@@ -1649,7 +1662,18 @@ async function warningConfirm() {
   loading.value = true;
   loadingMsg.value = "Changing STIG Library";
   try {
-    await changeStigLibrary();
+    const { success, result: changeResponse } = await changeStigLibrary();
+    if (success && changeResponse) {
+      notificationStore.addNotification({
+        type: "success",
+        message: changeResponse.message
+      });
+    } else {
+      notificationStore.addNotification({
+        type: "error",
+        message: "Change Stig Library failure"
+      });
+    }
   } catch (err) {
     showRequestError(err);
   } finally {
@@ -1658,11 +1682,16 @@ async function warningConfirm() {
 }
 
 async function changeStigLibrary() {
-  await $fetch("/api/boundaries/changeStigLibrary", {
+  const result = await $fetch("/api/boundaries/changeStigLibrary", {
     method: "POST",
     body: { BoundaryId: editId.value, StigLibraryId: editData.value.StigLibraryId },
   });
-  await editBoundary(editData.value);
+  const success = await editBoundary(editData.value);
+  if (success) {
+    result.message = "STIG migration completed successfully. Migrated: " + result.migrated + " total items. " +
+        "Note: Of those migrated items, " + result.vulnOnly + " items were matched only by vuln_num. " + result.unmatched + " items were unmatched and " + result.obsolete + " items are obsolete."  
+  }
+  return { success, result };
 }
 
 function showRequestError(err) {
@@ -1672,7 +1701,8 @@ function showRequestError(err) {
   setTimeout(() => (showErrorNotification.value = false), 6000);
 }
 
-async function editBoundary(editData) {
+async function editBoundary(editData): Promise<boolean> {
+  let success=true
   try {
     await $fetch("/api/boundaries/edit", {
       method: "PUT",
@@ -1680,6 +1710,8 @@ async function editBoundary(editData) {
       watch: false,
     });
   } catch (err) {
+    console.log("ERROR EDITING BOUNDARY", err)
+    success=false
     errorObject.value = err;
     showErrorNotification.value = true;
     setTimeout(() => (showErrorNotification.value = false), 6000);
@@ -1687,7 +1719,9 @@ async function editBoundary(editData) {
     updateList(tierId.value);
     addBoundary.value = false;
   }
+  return success;
 }
+
 async function removeBoundary(boundaryId) {
   try {
     loadingMsg.value = `Deleting ${boundaryTerm}`;
