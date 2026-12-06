@@ -20,7 +20,6 @@
                 {{ evaluation.stigDate }}
               </h5>
             </div>
-            <div>{{ assessmentId }}</div>
             <div
               class="mx-auto mt-5 grid max-w-2xl grid-cols-1 gap-x-8 gap-y-16 border-t border-gray-500 lg:mx-0 lg:max-w-none lg:grid-cols-3"
             ></div>
@@ -61,7 +60,7 @@
                                           : 'text-gray-200',
                           '  group flex gap-x-3 rounded-md p-2 text-sm font-semibold leading-6',
                         ]"
-                        @click="[(item.current = !item.current), addFilter(item.name), getFilterItems()]"
+                        @click.stop="[(item.current = !item.current), addFilter(item.name), getFilterItems()]"
                       >
                         <span
                           :class="[
@@ -167,7 +166,7 @@
                       <a
                         :href="'#'"
                         class="group flex items-center rounded-md bg-white p-2 text-sm font-semibold leading-6 text-gray-800 dark:bg-gray-800 dark:text-white"
-                        @click="
+                        @click.stop="
                           [
                             findCheck(check.id),
                             (editId = check.EvaluationItems?.[0]?.id ?? null),

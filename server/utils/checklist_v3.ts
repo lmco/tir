@@ -150,6 +150,7 @@ export function convertToV2Status(oldStatus: string): string {
 export async function convertToCKL3(
   systemData: System[],
   oneStigPerChecklist: string | null,
+  ignoreOverrides: boolean,
 ): Promise<ChecklistV3[]> {
   const cklDataV3: ChecklistV3[] = [];
   let singleStig: boolean = false;
@@ -230,10 +231,9 @@ export async function convertToCKL3(
                 overrideContent["reason"] = ai.severityOverrideJustification;
                 currentOverride["severity"] = overrideContent;
               }
-              // Use Severity Override
-              if (ai.StigDatum.Overrides != null) {
+              if (!ignoreOverrides && ai.StigDatum.Overrides != null) {
                 for (const thisOverride of ai.StigDatum.Overrides) {
-                  if (thisOverride.status != "" && thisOverride.SystemId == thisSystem.id) {
+                  if (thisOverride.status !== "" && thisOverride.SystemId === thisSystem.id) {
                     const overrideContent: { [property: string]: string } = {};
                     overrideContent["status"] = thisOverride.status;
                     overrideContent["reason"] = "TBD";
@@ -248,6 +248,12 @@ export async function convertToCKL3(
               }
 
               const thisRuleId = ai.StigDatum.rule_id.replace("_rule", "");
+
+              const thisVulnStatus =
+                !ignoreOverrides && ai.statusOverride
+                  ? ai.statusOverride
+                  : ai.status;
+
 
               // build rule
               const thisRule: CklStigRuleV3 = {
@@ -279,7 +285,7 @@ export async function convertToCKL3(
                 rule_version: ai.StigDatum.rule_ver,
                 security_override_guidance: ai.StigDatum.security_override_guidance,
                 severity: ai.StigDatum.severity,
-                status: convertToV3Status(ai.status),
+                status: convertToV3Status(thisVulnStatus),
                 stig_uuid: STIGUUID,
                 third_party_tools: ai.StigDatum.third_party_tools,
                 uuid: ai.StigDatumId?.toString() || "",

@@ -193,6 +193,7 @@ export async function getEvaluationSummary(
   boundaryId: number,
   stigId?: number,
   poam?: boolean,
+  allowEmpty = false,
 ): Promise<EvalSummary[] | EvalSummary> {
   const perfTimer = new PerfTimer();
 
@@ -498,7 +499,7 @@ export async function getEvaluationSummary(
         evalSummary.push(evalSummaryItem);
       }
     }
-  } else {
+  } else if (!allowEmpty || stigId !== undefined) {
     throw createError({
       statusCode: 404,
       statusMessage: `No Evals found with BoundaryId: ${boundaryId} and StigId: ${stigId}.`,
