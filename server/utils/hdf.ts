@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { version } from "../../package.json";
-import { Boundary, System } from "../../db/models";
+import { Boundary, CciItem, CciReference, System } from "../../db/models";
 import {
   getEvaluationSummary,
   type EvalSummary,
@@ -184,7 +184,13 @@ export function resolveStigItem(
   return { systemName: system.name, status, severity, overrides };
 }
 
-export function hdfStigControl(stigData: EvalSummaryStigData, startTime: string): HdfControl {
+export function hdfStigControl(
+  stigData: EvalSummaryStigData,
+  startTime: string,
+  nistByCci: Map<string, string[]> = new Map(),
+): HdfControl {
+  const ccis = stigData.StigIdents.map((ident) => ident.text);
+  const nist = [...new Set(ccis.flatMap((cci) => nistByCci.get(cci) ?? []))];
   const resolved = stigData.AssessmentItems.map((item) => ({
     item,
     ...resolveStigItem(item, stigData.Overrides, stigData.severity),
@@ -210,7 +216,8 @@ export function hdfStigControl(stigData: EvalSummaryStigData, startTime: string)
       rid: stigData.rule_id,
       stig_id: stigData.rule_ver,
       severity: stigData.effectiveSeverity,
-      cci: stigData.StigIdents.map((ident) => ident.text),
+      cci: ccis,
+      ...(nist.length > 0 && { nist }),
       ...(stigData.effectiveSeverity !== stigData.severity && {
         original_severity: stigData.severity,
       }),
@@ -348,18 +355,51 @@ function hdfProfile(
   };
 }
 
-export function hdfStigProfile(stig: EvalSummary, startTime: string): HdfProfile {
+export function hdfStigProfile(
+  stig: EvalSummary,
+  startTime: string,
+  nistByCci: Map<string, string[]> = new Map(),
+): HdfProfile {
   const stigVersion = `V${stig.version}R${stig.stigRelease}`;
   return hdfProfile(
     stig.title,
     stig.title,
     stigVersion,
     joinText(`${stig.title} ${stigVersion}`, stig.stigDate),
-    stig.StigData.map((stigData) => hdfStigControl(stigData, startTime)),
+    stig.StigData.map((stigData) => hdfStigControl(stigData, startTime, nistByCci)),
   );
 }
 
-async function stigProfiles(boundaryId: number, startTime: string): Promise<HdfProfile[]> {
+async function nistControlsByCci(
+  policyDocumentId: number,
+  ccis: string[],
+): Promise<Map<string, string[]>> {
+  if (ccis.length === 0) return new Map();
+  const items = await CciItem.findAll({
+    attributes: ["id", "cciId"],
+    where: { cciId: ccis },
+    include: [
+      {
+        model: CciReference,
+        attributes: ["index"],
+        through: { attributes: [] },
+        where: { PolicyDocumentId: policyDocumentId },
+      },
+    ],
+  });
+  return new Map(
+    items.map((item) => [
+      item.cciId,
+      (item.CciReferences ?? []).map((reference) => reference.index).filter(Boolean),
+    ]),
+  );
+}
+
+async function stigProfiles(
+  boundaryId: number,
+  policyDocumentId: number,
+  startTime: string,
+): Promise<HdfProfile[]> {
   let summary: EvalSummary[];
   try {
     summary = (await getEvaluationSummary(boundaryId)) as EvalSummary[];
@@ -368,7 +408,13 @@ async function stigProfiles(boundaryId: number, startTime: string): Promise<HdfP
     if ((error as { statusCode?: number }).statusCode === 404) return [];
     throw error;
   }
-  return summary.map((stig) => hdfStigProfile(stig, startTime));
+  const ccis = new Set(
+    summary.flatMap((stig) =>
+      stig.StigData.flatMap((stigData) => stigData.StigIdents.map((ident) => ident.text)),
+    ),
+  );
+  const nistByCci = await nistControlsByCci(policyDocumentId, [...ccis]);
+  return summary.map((stig) => hdfStigProfile(stig, startTime, nistByCci));
 }
 
 async function nessusProfile(boundaryId: number, startTime: string): Promise<HdfProfile | null> {
@@ -489,12 +535,14 @@ async function nessusProfile(boundaryId: number, startTime: string): Promise<Hdf
 }
 
 export async function convertToHDF(boundaryId: number): Promise<HdfDocument | null> {
-  const boundary = await Boundary.findByPk(boundaryId, { attributes: ["id", "name"] });
+  const boundary = await Boundary.findByPk(boundaryId, {
+    attributes: ["id", "name", "PolicyDocumentId"],
+  });
   if (!boundary) return null;
 
   const started = Date.now();
   const startTime = new Date(started).toISOString();
-  const profiles = await stigProfiles(boundaryId, startTime);
+  const profiles = await stigProfiles(boundaryId, boundary.PolicyDocumentId, startTime);
   const nessus = await nessusProfile(boundaryId, startTime);
   if (nessus) profiles.push(nessus);
 

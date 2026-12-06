@@ -18,7 +18,12 @@ import type {
   EvalSummaryStigData,
 } from "../../../server/utils/evaluations";
 
-vi.mock("../../../db/models", () => ({ Boundary: {}, System: {} }));
+vi.mock("../../../db/models", () => ({
+  Boundary: {},
+  CciItem: {},
+  CciReference: {},
+  System: {},
+}));
 vi.mock("../../../server/utils/evaluations", () => ({ getEvaluationSummary: vi.fn() }));
 vi.mock("~/db/models/cve", () => ({ Cve: {} }));
 vi.mock("~/db/models/nessusOverride", () => ({ NessusOverride: {} }));
@@ -266,6 +271,23 @@ describe("STIG control", () => {
       cci: ["CCI-000366"],
     });
     expect(control.tags.overrides).toHaveLength(2);
+  });
+
+  test("maps the rule's CCIs to NIST controls without duplicates", () => {
+    const control = hdfStigControl(
+      stigData({ StigIdents: [{ text: "CCI-000366" }, { text: "CCI-000213" }, { text: "CCI-9" }] }),
+      START,
+      new Map([
+        ["CCI-000366", ["CM-6 b"]],
+        ["CCI-000213", ["AC-3", "CM-6 b"]],
+      ]),
+    );
+    expect(control.tags.nist).toEqual(["CM-6 b", "AC-3"]);
+  });
+
+  test("leaves out the NIST tag when no CCI maps to a control", () => {
+    const control = hdfStigControl(stigData({}), START);
+    expect(control.tags).not.toHaveProperty("nist");
   });
 
   test("leaves out the override tags when nothing is overridden", () => {
