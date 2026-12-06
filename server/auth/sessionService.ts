@@ -1,28 +1,32 @@
 import { randomBytes } from "crypto";
 import { H3Event, setCookie, getCookie } from "h3";
 import { DateTime } from "luxon";
+import type { Transaction } from "sequelize";
 import { Session, User, UserRole } from "../../db/models";
+import { auditSessionStart } from "../audit/audit";
 
 const SESSION_COOKIE_NAME = "tirsession";
 const SESSION_EXPIRY_HOURS = 2;
 const SESSION_EXTEND_THRESHOLD_HOURS = SESSION_EXPIRY_HOURS / 2;
 
 export class SessionService {
-  async createSession(UserId: number, event: H3Event, data: Record<string, any> = {}) {
-    await this.deleteSessionsForUser(UserId);
-
-    const id = randomBytes(32).toString("hex");
-    const expiresAt = DateTime.now().plus({ hours: SESSION_EXPIRY_HOURS }).toISO();
-
-    await Session.create({
-      id,
-      UserId,
-      expiresAt,
-      authMethod: data.authMethod || "local",
-      ipAddress: data.ipAddress,
-      userAgent: data.userAgent,
-      loginTime: DateTime.now().toISO(),
-    });
+  async createSession(
+    user: { id: number; email: string },
+    event: H3Event,
+    data: Record<string, any> = {},
+  ) {
+    const authMethod = data.authMethod || "local";
+    const id = await auditSessionStart(
+      event,
+      {
+        action: "auth.login",
+        outcome: "success",
+        actor: user,
+        authMethod,
+        target: { type: "User", id: user.id, label: user.email, userId: user.id },
+      },
+      (transaction) => this.insertSession(user.id, { ...data, authMethod }, transaction),
+    );
 
     // A session cookie with no maxAge: the Session row is the only clock, so an
     // extension written during server-side rendering needs no cookie to reach the browser.
@@ -33,6 +37,29 @@ export class SessionService {
       secure: process.env.NODE_ENV === "production",
     });
 
+    return id;
+  }
+
+  private async insertSession(
+    UserId: number,
+    data: Record<string, any>,
+    transaction?: Transaction,
+  ) {
+    await Session.destroy({ where: { UserId }, transaction });
+
+    const id = randomBytes(32).toString("hex");
+    await Session.create(
+      {
+        id,
+        UserId,
+        expiresAt: DateTime.now().plus({ hours: SESSION_EXPIRY_HOURS }).toISO(),
+        authMethod: data.authMethod,
+        ipAddress: data.ipAddress,
+        userAgent: data.userAgent,
+        loginTime: DateTime.now().toISO(),
+      },
+      { transaction },
+    );
     return id;
   }
 

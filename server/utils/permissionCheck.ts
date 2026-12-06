@@ -8,6 +8,7 @@ import {
   Tier_User,
 } from "../../db/models";
 import { SessionService } from "../auth/sessionService";
+import { setAuditActor } from "../audit/audit";
 
 export async function userCheck(
   event: any,
@@ -16,6 +17,7 @@ export async function userCheck(
   tierId?: string,
 ) {
   let userId: number;
+  let sessionAuthMethod: string;
   let BoundaryRoleId = null;
   let TierRoleId = null;
   let boundary = null;
@@ -26,6 +28,7 @@ export async function userCheck(
 
     if (session && session.UserId) {
       userId = session.UserId;
+      sessionAuthMethod = session.authMethod;
     } else {
       throw createError({
         statusCode: 401,
@@ -47,6 +50,7 @@ export async function userCheck(
       statusMessage: "Unknown User.",
     });
   }
+  setAuditActor(event, user, { id: rawSessionId, authMethod: sessionAuthMethod });
 
   if (boundaryId) {
     boundary = await Boundary.findByPk(boundaryId, {
