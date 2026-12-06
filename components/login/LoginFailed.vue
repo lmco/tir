@@ -37,11 +37,11 @@ defineEmits(["change"]);
             leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
           >
             <DialogPanel
-              class="relative transform overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:my-8 sm:w-full sm:max-w-sm sm:p-6"
+              class="relative overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:my-8 sm:w-full sm:max-w-sm sm:p-6"
             >
               <div>
-                <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-300">
-                  <XMarkIcon class="h-6 w-6 text-red-600" aria-hidden="true" />
+                <div class="mx-auto flex size-12 items-center justify-center rounded-full bg-red-300">
+                  <XMarkIcon class="size-6 text-red-600" aria-hidden="true" />
                 </div>
                 <div class="mt-3 text-center sm:mt-5">
                   <DialogTitle as="h3" class="text-base font-semibold leading-6 text-black dark:text-white">

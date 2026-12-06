@@ -7,7 +7,7 @@
       <span>Filters</span>
       <ChevronDownIcon
         :class="open ? 'text-black dark:text-gray-300' : 'text-gray-800 dark:text-gray-300/70'"
-        class="ml-2 h-5 w-5 transition duration-150 ease-in-out dark:group-hover:text-gray-300/80"
+        class="ml-2 size-5 transition duration-150 ease-in-out dark:group-hover:text-gray-300/80"
         aria-hidden="true"
       />
     </PopoverButton>
@@ -20,7 +20,7 @@
       leave-from-class="translate-y-0 opacity-100"
       leave-to-class="translate-y-1 opacity-0"
     >
-      <PopoverPanel class="absolute z-10 mt-1 w-44 transform px-4 sm:px-0">
+      <PopoverPanel class="absolute z-10 mt-1 w-44 px-4 sm:px-0">
         <div class="overflow-hidden rounded-lg shadow-lg ring-1 ring-black/5">
           <div class="relative bg-white p-4 dark:bg-gray-700">
             <!-- Select All -->
@@ -29,7 +29,7 @@
                 id="select-all-checkbox"
                 type="checkbox"
                 :checked="selectAllFilter"
-                class="ring-offet-gray-600 h-4 w-4 rounded border-gray-400 bg-white text-indigo-600 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
+                class="ring-offet-gray-600 size-4 rounded border-gray-400 bg-white text-indigo-600 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
                 @click.stop="toggleSelectAll"
               />
               <label for="select-all-checkbox" class="ml-2 text-sm font-medium text-gray-800 dark:text-gray-300"
@@ -42,7 +42,7 @@
                 :id="`checkbox-${key}`"
                 type="checkbox"
                 :checked="value"
-                class="h-4 w-4 rounded border-gray-400 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
+                class="size-4 rounded border-gray-400 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
                 @click="toggleFilter(key)"
               />
               <label :for="`checkbox-${key}`" class="ml-2 text-sm font-medium text-gray-800 dark:text-gray-300">{{

@@ -31,7 +31,7 @@
               </span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -69,7 +69,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>
@@ -92,7 +92,7 @@
               >
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -130,7 +130,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>

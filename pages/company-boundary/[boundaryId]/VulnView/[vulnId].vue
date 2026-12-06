@@ -5,7 +5,7 @@
         <div class="mx-0 mx-auto max-w-2xl max-w-none space-y-16 sm:space-y-20">
           <div class="flex-auto">
             <a class="mb-2 flex cursor-pointer text-indigo-500 hover:text-indigo-400" @click="backButton()">
-              <ArrowUturnLeftIcon class="mr-2 h-5 w-5" />
+              <ArrowUturnLeftIcon class="mr-2 size-5" />
               <p>Back</p>
             </a>
             <div class="flex items-center">
@@ -98,7 +98,7 @@
                   ]"
                 >
                   POAM Fields
-                  <ChevronRightIcon :class="[open && 'rotate-90 transform', 'h-6 w-6']" />
+                  <ChevronRightIcon :class="[open && 'rotate-90', 'size-6']" />
                 </DisclosureButton>
                 <transition
                   enter-active-class="transition duration-100 ease-out"
@@ -109,7 +109,7 @@
                   leave-to-class="transform scale-95 opacity-0"
                 >
                   <DisclosurePanel
-                    class="h-84 text-md w-full rounded-b-lg bg-gray-300/5 px-4 py-4 text-left font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75"
+                    class="h-84 text-md w-full rounded-b-lg bg-gray-300/5 p-4 text-left font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75"
                   >
                     <PoamFields :evaluation-item="vulnData.NessusPlugin_Boundaries[0].EvaluationItem" />
                   </DisclosurePanel>

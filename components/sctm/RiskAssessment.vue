@@ -21,7 +21,7 @@
                           : item.SeverityId === 5
                             ? 'bg-red-700'
                             : 'bg-white ring-1 ring-black',
-                  'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                  'inline-block size-2 shrink-0 rounded-full',
                 ]"
               />
               <span class="ml-3 block truncate text-gray-800 dark:text-white">
@@ -29,7 +29,7 @@
               </span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -66,7 +66,7 @@
                               : level.name === 'High'
                                 ? 'bg-orange-500'
                                 : 'bg-red-700',
-                        'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                        'inline-block size-2 shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
@@ -82,7 +82,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>
@@ -115,7 +115,7 @@
                           : item.RelevanceOfThreatId === 5
                             ? 'bg-red-700'
                             : 'bg-white ring-1 ring-black',
-                  'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                  'inline-block size-2 shrink-0 rounded-full',
                 ]"
               />
               <span class="ml-3 block truncate text-gray-800 dark:text-white">
@@ -123,7 +123,7 @@
               </span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -160,7 +160,7 @@
                               : level.name === 'High'
                                 ? 'bg-orange-500'
                                 : 'bg-red-700',
-                        'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                        'inline-block size-2 shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
@@ -176,7 +176,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>
@@ -209,7 +209,7 @@
                           : item.LikelihoodId === 5
                             ? 'bg-red-700'
                             : 'bg-white ring-1 ring-black',
-                  'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                  'inline-block size-2 shrink-0 rounded-full',
                 ]"
               />
               <span class="ml-3 block truncate text-gray-800 dark:text-white">
@@ -217,7 +217,7 @@
               </span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -254,7 +254,7 @@
                               : level.name === 'High'
                                 ? 'bg-orange-500'
                                 : 'bg-red-700',
-                        'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                        'inline-block size-2 shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
@@ -270,7 +270,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>
@@ -303,7 +303,7 @@
                           : item.ImpactId === 5
                             ? 'bg-red-700'
                             : 'bg-white ring-1 ring-black',
-                  'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                  'inline-block size-2 shrink-0 rounded-full',
                 ]"
               />
               <span class="ml-3 block truncate text-gray-800 dark:text-white">
@@ -311,7 +311,7 @@
               </span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -348,7 +348,7 @@
                               : level.name === 'High'
                                 ? 'bg-orange-500'
                                 : 'bg-red-700',
-                        'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                        'inline-block size-2 shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
@@ -364,7 +364,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>
@@ -414,7 +414,7 @@
                           : item.ResidualRiskLevelId === 5
                             ? 'bg-red-700'
                             : 'bg-white ring-1 ring-black',
-                  'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                  'inline-block size-2 shrink-0 rounded-full',
                 ]"
               />
               <span class="ml-3 block truncate text-gray-800 dark:text-white">
@@ -422,7 +422,7 @@
               </span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -459,7 +459,7 @@
                               : level.name === 'High'
                                 ? 'bg-orange-500'
                                 : 'bg-red-700',
-                        'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                        'inline-block size-2 shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
@@ -475,7 +475,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>

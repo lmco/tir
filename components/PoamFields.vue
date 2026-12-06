@@ -109,7 +109,7 @@
                 class="break-word z-10 block w-full cursor-pointer rounded-md border-0 bg-white py-1.5 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:bg-white/5 dark:text-white sm:text-sm sm:leading-6"
               />
               <XMarkIcon
-                class="ml-2 h-5 w-5 cursor-pointer self-center text-red-500 hover:text-red-200"
+                class="ml-2 size-5 cursor-pointer self-center text-red-500 hover:text-red-200"
                 @click="item.Milestones.splice(index, 1)"
               />
             </div>
@@ -122,7 +122,7 @@
             class="inline-flex items-center text-sm font-semibold text-indigo-400 hover:text-indigo-500"
             @click.stop="[item.Milestones.push({ item: null, completion_date: null })]"
           >
-            <PlusIcon class="h-5 w-5 rounded-md" aria-hidden="true" />
+            <PlusIcon class="size-5 rounded-md" aria-hidden="true" />
             Milestone
           </button>
         </div>
@@ -180,7 +180,7 @@
                           : item.Severity === 'Very High'
                             ? 'bg-red-700'
                             : 'bg-white ring-1 ring-black',
-                  'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                  'inline-block size-2 shrink-0 rounded-full',
                 ]"
               />
               <span v-if="item.Severity != null" class="ml-3 block truncate text-gray-800 dark:text-white">{{
@@ -189,7 +189,7 @@
               <span v-else class="ml-3 block truncate text-gray-800 dark:text-white">Not Set</span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -226,7 +226,7 @@
                               : level.name === 'High'
                                 ? 'bg-orange-500'
                                 : 'bg-red-700',
-                        'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                        'inline-block size-2 shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
@@ -242,7 +242,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>
@@ -275,7 +275,7 @@
                           : item.Relevance_of_Threat === 'Very High'
                             ? 'bg-red-700'
                             : 'bg-white ring-1 ring-black',
-                  'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                  'inline-block size-2 shrink-0 rounded-full',
                 ]"
               />
               <span v-if="item.Relevance_of_Threat != null" class="ml-3 block truncate text-gray-800 dark:text-white">{{
@@ -284,7 +284,7 @@
               <span v-else class="ml-3 block truncate text-gray-800 dark:text-white">Not Set</span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -321,7 +321,7 @@
                               : level.name === 'High'
                                 ? 'bg-orange-500'
                                 : 'bg-red-700',
-                        'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                        'inline-block size-2 shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
@@ -337,7 +337,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>
@@ -370,7 +370,7 @@
                           : item.Likelihood === 'Very High'
                             ? 'bg-red-700'
                             : 'bg-white ring-1 ring-black',
-                  'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                  'inline-block size-2 shrink-0 rounded-full',
                 ]"
               />
               <span v-if="item.Likelihood != null" class="ml-3 block truncate text-gray-800 dark:text-white">{{
@@ -379,7 +379,7 @@
               <span v-else class="ml-3 block truncate text-gray-800 dark:text-white">Not Set</span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -416,7 +416,7 @@
                               : level.name === 'High'
                                 ? 'bg-orange-500'
                                 : 'bg-red-700',
-                        'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                        'inline-block size-2 shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
@@ -432,7 +432,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>
@@ -465,7 +465,7 @@
                           : item.Impact === 'Very High'
                             ? 'bg-red-700'
                             : 'bg-white ring-1 ring-black',
-                  'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                  'inline-block size-2 shrink-0 rounded-full',
                 ]"
               />
               <span v-if="item.Impact != null" class="ml-3 block truncate text-gray-800 dark:text-white">{{
@@ -474,7 +474,7 @@
               <span v-else class="ml-3 block truncate text-gray-800 dark:text-white">Not Set</span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -511,7 +511,7 @@
                               : level.name === 'High'
                                 ? 'bg-orange-500'
                                 : 'bg-red-700',
-                        'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                        'inline-block size-2 shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
@@ -527,7 +527,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>
@@ -577,7 +577,7 @@
                           : item.Residual_Risk_Level === 'Very High'
                             ? 'bg-red-700'
                             : 'bg-white ring-1 ring-black',
-                  'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                  'inline-block size-2 shrink-0 rounded-full',
                 ]"
               />
               <span v-if="item.Residual_Risk_Level != null" class="ml-3 block truncate text-gray-800 dark:text-white">{{
@@ -586,7 +586,7 @@
               <span v-else class="ml-3 block truncate text-gray-800 dark:text-white">Not Set</span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -623,7 +623,7 @@
                               : level.name === 'High'
                                 ? 'bg-orange-500'
                                 : 'bg-red-700',
-                        'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                        'inline-block size-2 shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
@@ -639,7 +639,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>

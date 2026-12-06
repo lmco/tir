@@ -9,7 +9,7 @@
               <div class="sm:flex sm:items-center">
                 <div class="sm:flex-auto">
                   <a class="flex cursor-pointer text-indigo-500 hover:text-indigo-400" @click="backButton()">
-                    <ArrowUturnLeftIcon class="mr-2 h-5 w-5" />
+                    <ArrowUturnLeftIcon class="mr-2 size-5" />
                     <p>Back</p>
                   </a>
 
@@ -36,7 +36,7 @@
                         <MenuButton
                           class="ml-3 inline-flex items-center gap-x-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                         >
-                          <PlusIcon class="-ml-0.5 h-5 w-5 rounded-md bg-indigo-500" aria-hidden="true" />
+                          <PlusIcon class="-ml-0.5 size-5 rounded-md bg-indigo-500" aria-hidden="true" />
                           Results
                         </MenuButton>
                       </div>
@@ -54,7 +54,7 @@
                             static
                             class="absolute right-0 mt-2 w-48 origin-top-right divide-y divide-gray-500 rounded-md bg-white shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700"
                           >
-                            <div class="px-1 py-1">
+                            <div class="p-1">
                               <MenuItem v-slot="{ active }">
                                 <button
                                   :class="[
@@ -64,7 +64,7 @@
                                 >
                                   <label class="w-full cursor-pointer pb-1 pt-2">
                                     <span class="inline-flex items-center">
-                                      <FolderPlusIcon :active="active" class="mr-2 h-5 w-5" aria-hidden="true" />
+                                      <FolderPlusIcon :active="active" class="mr-2 size-5" aria-hidden="true" />
                                       Import Folder
                                     </span>
                                     <input
@@ -81,7 +81,7 @@
                                 </button>
                               </MenuItem>
                             </div>
-                            <div class="px-1 py-1">
+                            <div class="p-1">
                               <MenuItem v-slot="{ active }">
                                 <button
                                   :class="[
@@ -93,7 +93,7 @@
                                     <span class="inline-flex items-center">
                                       <ArchiveBoxArrowDownIcon
                                         :active="active"
-                                        class="mr-2 h-5 w-5"
+                                        class="mr-2 size-5"
                                         aria-hidden="true"
                                       />
                                       Import ZIP Folder
@@ -110,7 +110,7 @@
                                 </button>
                               </MenuItem>
                             </div>
-                            <div class="px-1 py-1">
+                            <div class="p-1">
                               <MenuItem v-slot="{ active }">
                                 <button
                                   :class="[
@@ -120,7 +120,7 @@
                                 >
                                   <label class="w-full cursor-pointer pb-1 pt-2">
                                     <span class="inline-flex items-center">
-                                      <CursorArrowRippleIcon :active="active" class="mr-2 h-5 w-5" aria-hidden="true" />
+                                      <CursorArrowRippleIcon :active="active" class="mr-2 size-5" aria-hidden="true" />
                                       File Selector
                                     </span>
                                     <input
@@ -145,7 +145,7 @@
                     class="ml-3 inline-flex items-center gap-x-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                     @click="open = true"
                   >
-                    <PlusIcon class="-ml-0.5 h-5 w-5 rounded-md bg-indigo-500" aria-hidden="true" />
+                    <PlusIcon class="-ml-0.5 size-5 rounded-md bg-indigo-500" aria-hidden="true" />
                     STIG
                   </button>
                 </div>
@@ -326,7 +326,7 @@
                                   >
                                     <span class="absolute -inset-2.5" />
                                     <span class="sr-only">Close panel</span>
-                                    <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                                    <XMarkIcon class="size-6" aria-hidden="true" />
                                   </button>
                                 </div>
                               </div>
@@ -350,7 +350,7 @@
                                       <Combobox>
                                         <div class="relative">
                                           <MagnifyingGlassIcon
-                                            class="pointer-events-none absolute left-4 top-3.5 h-5 w-5 text-gray-400"
+                                            class="pointer-events-none absolute left-4 top-3.5 size-5 text-gray-400"
                                             aria-hidden="true"
                                           />
                                           <ComboboxInput
@@ -364,7 +364,7 @@
                                           v-if="query === ''"
                                           class="border-t border-gray-100 px-6 py-14 text-center text-sm sm:px-14"
                                         >
-                                          <GlobeAmericasIcon class="mx-auto h-6 w-6 text-gray-400" aria-hidden="true" />
+                                          <GlobeAmericasIcon class="mx-auto size-6 text-gray-400" aria-hidden="true" />
                                           <p class="mt-4 font-semibold text-gray-800 dark:text-gray-200">
                                             Search for STIGS
                                           </p>
@@ -409,7 +409,7 @@
                                           v-if="query !== '' && filteredItems.length === 0"
                                           class="border-t border-gray-100 px-6 py-14 text-center text-sm sm:px-14"
                                         >
-                                          <FaceFrownIcon class="mx-auto h-6 w-6 text-gray-400" aria-hidden="true" />
+                                          <FaceFrownIcon class="mx-auto size-6 text-gray-400" aria-hidden="true" />
                                           <p class="mt-4 font-semibold text-gray-900">No results found</p>
                                           <p class="mt-2 text-gray-500">
                                             We couldn’t find anything with that term. Please try again.
@@ -437,7 +437,7 @@
                                     >
                                       <div class="flex items-center gap-x-5">
                                         <button @click="[deleteTempStig(stig.StigId)]">
-                                          <XMarkIcon class="h-6 w-6 text-gray-400 hover:text-white" />
+                                          <XMarkIcon class="size-6 text-gray-400 hover:text-white" />
                                         </button>
                                         <h2
                                           class="flex min-w-0 text-sm font-normal leading-6 text-gray-800 dark:text-gray-200"
@@ -453,7 +453,7 @@
                               </div>
                             </div>
                           </div>
-                          <div class="flex flex-shrink-0 justify-end px-4 py-4">
+                          <div class="flex shrink-0 justify-end p-4">
                             <button
                               type="button"
                               class="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
@@ -503,7 +503,7 @@
                   leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                 >
                   <DialogPanel
-                    class="relative transform overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:my-8 sm:w-full sm:max-w-xl sm:p-6"
+                    class="relative overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:my-8 sm:w-full sm:max-w-xl sm:p-6"
                   >
                     <div>
                       <div class="flex h-7 items-center">
@@ -512,7 +512,7 @@
                           class="rounded-md bg-gray-100 text-black hover:text-white focus:outline-none focus:ring-2 focus:ring-white dark:bg-gray-900 dark:text-indigo-200"
                           @click="loading = false"
                         >
-                          <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                          <XMarkIcon class="size-6" aria-hidden="true" />
                         </button>
                       </div>
                       <div class="text-center">
@@ -524,7 +524,7 @@
                         </div>
                         <div class="absolute left-1/2 top-3/4 -translate-x-1/2 -translate-y-1/2">
                           <svg
-                            class="h-7 w-7 animate-spin rounded-full border-4 border-gray-300 border-t-blue-600"
+                            class="size-7 animate-spin rounded-full border-4 border-gray-300 border-t-blue-600"
                             viewBox="0 0 24 24"
                           ></svg>
                         </div>
@@ -561,7 +561,7 @@
                   leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                 >
                   <DialogPanel
-                    class="relative transform overflow-hidden rounded-lg bg-gray-900 px-4 pb-4 pt-5 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-xl sm:p-6"
+                    class="relative overflow-hidden rounded-lg bg-gray-900 px-4 pb-4 pt-5 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-xl sm:p-6"
                   >
                     <div>
                       <div class="flex h-7 items-center">
@@ -570,7 +570,7 @@
                           class="rounded-md bg-gray-900 text-indigo-200 hover:text-white focus:outline-none focus:ring-2 focus:ring-white"
                           @click="loadingCKL = false"
                         >
-                          <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                          <XMarkIcon class="size-6" aria-hidden="true" />
                         </button>
                       </div>
                       <div class="text-center">
@@ -582,7 +582,7 @@
                         </div>
                         <div class="absolute left-1/2 top-3/4 -translate-x-1/2 -translate-y-1/2">
                           <svg
-                            class="h-7 w-7 animate-spin rounded-full border-4 border-gray-300 border-t-blue-600"
+                            class="size-7 animate-spin rounded-full border-4 border-gray-300 border-t-blue-600"
                             viewBox="0 0 24 24"
                           ></svg>
                         </div>

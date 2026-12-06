@@ -4,7 +4,7 @@
       for="importSctm"
       class="mt-4 inline-flex cursor-pointer items-center gap-x-1.5 rounded-md border border-indigo-500 px-3 py-1.5 text-sm font-semibold text-indigo-600 shadow-sm hover:bg-indigo-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-white"
     >
-      <PlusIcon class="-ml-0.5 h-5 w-5 rounded-md" aria-hidden="true" />
+      <PlusIcon class="-ml-0.5 size-5 rounded-md" aria-hidden="true" />
       Import
     </label>
 
@@ -105,7 +105,7 @@
                         leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                       >
                         <DialogPanel
-                          class="relative transform overflow-hidden rounded-lg bg-white px-6 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:w-full sm:max-w-4xl"
+                          class="relative overflow-hidden rounded-lg bg-white px-6 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:w-full sm:max-w-4xl"
                         >
                           <div class="mb-4 flex items-center justify-between">
                             <DialogTitle class="text-lg font-semibold text-gray-900 dark:text-white"
@@ -115,7 +115,7 @@
                               @click="showWarnings = false"
                               class="text-gray-500 hover:text-gray-700 dark:hover:text-white"
                             >
-                              <XMarkIcon class="h-6 w-6" />
+                              <XMarkIcon class="size-6" />
                             </button>
                           </div>
                           <div class="mb-3 flex gap-2">

@@ -24,7 +24,7 @@
           leave-to="opacity-0 scale-95"
         >
           <DialogPanel
-            class="w-full max-w-xl transform overflow-hidden rounded-xl bg-white p-6 text-left align-middle shadow-xl transition-all dark:bg-gray-800"
+            class="w-full max-w-xl overflow-hidden rounded-xl bg-white p-6 text-left align-middle shadow-xl transition-all dark:bg-gray-800"
           >
             <DialogTitle class="text-lg font-semibold text-gray-900 dark:text-white"> {{ title }}</DialogTitle>
             <div class="mt-4 text-sm text-gray-700 dark:text-gray-300">

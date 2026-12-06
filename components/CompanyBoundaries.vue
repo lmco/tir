@@ -30,7 +30,7 @@
                 class="cursor-pointer text-gray-400 hover:text-gray-300 dark:text-gray-200 dark:hover:text-gray-500"
                 @click="[(pages.length = 0), (tierId = null), updateList(tierId)]"
               >
-                <HomeIcon class="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                <HomeIcon class="size-5 shrink-0" aria-hidden="true" />
                 <span class="sr-only">Home</span>
               </a>
             </div>
@@ -38,7 +38,7 @@
           <!-- pages.slice(0, -1) -->
           <li v-for="page in pages" :key="page.name">
             <div class="flex items-center">
-              <ChevronRightIcon class="h-5 w-5 flex-shrink-0 text-gray-400 dark:text-gray-200" aria-hidden="true" />
+              <ChevronRightIcon class="size-5 shrink-0 text-gray-400 dark:text-gray-200" aria-hidden="true" />
               <a
                 :href="'#'"
                 class="ml-4 cursor-pointer text-sm font-medium text-gray-400 hover:text-gray-300 dark:text-gray-200 dark:hover:text-gray-500"
@@ -58,11 +58,11 @@
       <div class="flex justify-between">
         <div class="flex items-center py-2 text-sm font-semibold text-gray-700 dark:text-white">
           <div class="flex items-center pl-0">
-            <Square3Stack3DIcon class="mr-1 h-6 w-6 text-indigo-500" />
+            <Square3Stack3DIcon class="mr-1 size-6 text-indigo-500" />
             {{ companyTerm }}
           </div>
           <div class="flex items-center pl-4">
-            <ServerStackIcon class="mr-1 h-6 w-6 text-green-500" />
+            <ServerStackIcon class="mr-1 size-6 text-green-500" />
             {{ boundaryTerm }}
           </div>
         </div>
@@ -72,7 +72,7 @@
             class="inline-flex items-center gap-x-1.5 rounded-md border border-indigo-500 px-3 py-1.5 text-sm font-semibold text-indigo-600 shadow-sm hover:bg-indigo-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-white"
             @click="[(addCompany = true), (edit = false), (companyName = null)]"
           >
-            <PlusIcon class="-ml-0.5 h-5 w-5 rounded-md" aria-hidden="true" />
+            <PlusIcon class="-ml-0.5 size-5 rounded-md" aria-hidden="true" />
             {{ companyTerm }}
           </button>
           <button
@@ -80,7 +80,7 @@
             class="ml-3 inline-flex items-center gap-x-1.5 rounded-md border border-green-500 px-3 py-1.5 text-sm font-semibold text-green-600 shadow-sm hover:bg-green-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-white"
             @click="[(addBoundary = true), (edit = false)]"
           >
-            <PlusIcon class="-ml-0.5 h-5 w-5 rounded-md" aria-hidden="true" />
+            <PlusIcon class="-ml-0.5 size-5 rounded-md" aria-hidden="true" />
             {{ boundaryTerm }}
           </button>
         </div>
@@ -102,7 +102,7 @@
                         <span
                           class="invisible flex-none rounded text-gray-400 group-hover:visible group-focus:visible dark:text-white"
                         >
-                          <ChevronUpDownIcon class="h-5 w-5" aria-hidden="true" />
+                          <ChevronUpDownIcon class="size-5" aria-hidden="true" />
                         </span>
                       </a>
                     </th>
@@ -112,7 +112,7 @@
                         <span
                           class="invisible ml-2 flex-none rounded text-gray-400 group-hover:visible group-focus:visible dark:text-white"
                         >
-                          <ChevronUpDownIcon class="h-5 w-5" aria-hidden="true" />
+                          <ChevronUpDownIcon class="size-5" aria-hidden="true" />
                         </span>
                       </a>
                     </th>
@@ -122,7 +122,7 @@
                         <span
                           class="invisible ml-2 flex-none rounded text-gray-400 group-hover:visible group-focus:visible dark:text-white"
                         >
-                          <ChevronUpDownIcon class="h-5 w-5" aria-hidden="true" />
+                          <ChevronUpDownIcon class="size-5" aria-hidden="true" />
                         </span>
                       </a>
                     </th>
@@ -133,7 +133,7 @@
                           class="invisible ml-2 flex-none rounded text-gray-400 group-hover:visible group-focus:visible"
                         >
                           <ChevronUpDownIcon
-                            class="invisible ml-2 h-5 w-5 flex-none rounded text-gray-400 group-hover:visible group-focus:visible dark:text-white"
+                            class="invisible ml-2 size-5 flex-none rounded text-gray-400 group-hover:visible group-focus:visible dark:text-white"
                             aria-hidden="true"
                           />
                         </span>
@@ -146,7 +146,7 @@
                           class="invisible ml-2 flex-none rounded text-gray-400 group-hover:visible group-focus:visible"
                         >
                           <ChevronUpDownIcon
-                            class="invisible ml-2 h-5 w-5 flex-none rounded text-gray-400 group-hover:visible group-focus:visible dark:text-white"
+                            class="invisible ml-2 size-5 flex-none rounded text-gray-400 group-hover:visible group-focus:visible dark:text-white"
                             aria-hidden="true"
                           />
                         </span>
@@ -168,15 +168,15 @@
                   >
                     <td
                       v-if="item.type === 'Company'"
-                      class="whitespace-nowrap px-4 py-4 text-sm font-medium text-gray-900 dark:text-white"
+                      class="whitespace-nowrap p-4 text-sm font-medium text-gray-900 dark:text-white"
                     >
-                      <Square3Stack3DIcon class="h-6 w-6 text-indigo-500" />
+                      <Square3Stack3DIcon class="size-6 text-indigo-500" />
                     </td>
                     <td
                       v-if="item.type === 'Boundary'"
-                      class="whitespace-nowrap px-4 py-4 text-sm font-medium text-gray-900 dark:text-white"
+                      class="whitespace-nowrap p-4 text-sm font-medium text-gray-900 dark:text-white"
                     >
-                      <ServerStackIcon class="h-6 w-6 text-green-500" />
+                      <ServerStackIcon class="size-6 text-green-500" />
                     </td>
                     <td class="whitespace-nowrap px-3 py-4 text-sm font-medium text-gray-900 dark:text-white">
                       {{ item.name }}
@@ -206,7 +206,7 @@
                           @click.stop=""
                         >
                           <span class="sr-only">Open options</span>
-                          <EllipsisVerticalIcon class="h-6 w-6" aria-hidden="true" />
+                          <EllipsisVerticalIcon class="size-6" aria-hidden="true" />
                         </MenuButton>
                         <transition
                           enter-active-class="transition ease-out duration-100"
@@ -305,13 +305,13 @@
                                 leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                               >
                                 <DialogPanel
-                                  class="relative transform overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-lg sm:p-6"
+                                  class="relative overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-lg sm:p-6"
                                 >
                                   <div class="sm:flex sm:items-start">
                                     <div
-                                      class="mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border-2 border-red-600 bg-gray-100 dark:bg-gray-800 sm:mx-0 sm:h-10 sm:w-10"
+                                      class="mx-auto flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-red-600 bg-gray-100 dark:bg-gray-800 sm:mx-0 sm:size-10"
                                     >
-                                      <ExclamationTriangleIcon class="h-6 w-6 text-red-600" aria-hidden="true" />
+                                      <ExclamationTriangleIcon class="size-6 text-red-600" aria-hidden="true" />
                                     </div>
                                     <div class="mt-3 text-center sm:ml-4 sm:mt-0 sm:text-left">
                                       <DialogTitle
@@ -406,7 +406,7 @@
                               >
                                 <span class="absolute -inset-2.5" />
                                 <span class="sr-only">Close panel</span>
-                                <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                                <XMarkIcon class="size-6" aria-hidden="true" />
                               </button>
                             </div>
                           </div>
@@ -453,7 +453,7 @@
                           </div>
                         </div>
                       </div>
-                      <div class="flex flex-shrink-0 justify-end px-4 py-4">
+                      <div class="flex shrink-0 justify-end p-4">
                         <button
                           type="button"
                           class="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
@@ -524,7 +524,7 @@
                               >
                                 <span class="absolute -inset-2.5" />
                                 <span class="sr-only">Close panel</span>
-                                <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                                <XMarkIcon class="size-6" aria-hidden="true" />
                               </button>
                             </div>
                           </div>
@@ -583,7 +583,7 @@
                                       <!-- <span class="ml-2 truncate text-gray-500">{{ base.date }}</span> -->
                                     </span>
                                     <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                                      <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                      <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                                     </span>
                                   </ListboxButton>
 
@@ -623,7 +623,7 @@
                                               'absolute inset-y-0 right-0 flex items-center pr-4',
                                             ]"
                                           >
-                                            <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                            <CheckIcon class="size-5" aria-hidden="true" />
                                           </span>
                                         </li>
                                       </ListboxOption>
@@ -645,7 +645,7 @@
                                       <!-- <span class="ml-2 truncate text-gray-500">{{ base.date }}</span> -->
                                     </span>
                                     <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                                      <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                      <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                                     </span>
                                   </ListboxButton>
 
@@ -685,7 +685,7 @@
                                               'absolute inset-y-0 right-0 flex items-center pr-4',
                                             ]"
                                           >
-                                            <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                            <CheckIcon class="size-5" aria-hidden="true" />
                                           </span>
                                         </li>
                                       </ListboxOption>
@@ -710,7 +710,7 @@
                                       <!-- <span class="ml-2 truncate text-gray-500">{{ base.date }}</span> -->
                                     </span>
                                     <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                                      <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                      <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                                     </span>
                                   </ListboxButton>
 
@@ -749,7 +749,7 @@
                                               'absolute inset-y-0 right-0 flex items-center pr-4',
                                             ]"
                                           >
-                                            <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                            <CheckIcon class="size-5" aria-hidden="true" />
                                           </span>
                                         </li>
                                       </ListboxOption>
@@ -772,7 +772,7 @@
                                       <!-- <span class="ml-2 truncate text-gray-500">{{ base.date }}</span> -->
                                     </span>
                                     <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                                      <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                      <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                                     </span>
                                   </ListboxButton>
 
@@ -811,7 +811,7 @@
                                               'absolute inset-y-0 right-0 flex items-center pr-4',
                                             ]"
                                           >
-                                            <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                            <CheckIcon class="size-5" aria-hidden="true" />
                                           </span>
                                         </li>
                                       </ListboxOption>
@@ -836,7 +836,7 @@
                                       <span class="truncate text-xs">{{ classification.name }}</span>
                                     </span>
                                     <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                                      <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                      <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                                     </span>
                                   </ListboxButton>
 
@@ -874,7 +874,7 @@
                                               'absolute inset-y-0 right-0 flex items-center pr-4',
                                             ]"
                                           >
-                                            <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                            <CheckIcon class="size-5" aria-hidden="true" />
                                           </span>
                                         </li>
                                       </ListboxOption>
@@ -895,7 +895,7 @@
                                       <span class="truncate text-xs">{{ editClassification.name }}</span>
                                     </span>
                                     <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                                      <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                      <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                                     </span>
                                   </ListboxButton>
 
@@ -934,7 +934,7 @@
                                               'absolute inset-y-0 right-0 flex items-center pr-4',
                                             ]"
                                           >
-                                            <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                            <CheckIcon class="size-5" aria-hidden="true" />
                                           </span>
                                         </li>
                                       </ListboxOption>
@@ -973,7 +973,7 @@
                           </div>
                         </div>
                       </div>
-                      <div class="flex flex-shrink-0 justify-end px-4 py-4">
+                      <div class="flex shrink-0 justify-end p-4">
                         <button
                           type="button"
                           class="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
@@ -1029,7 +1029,7 @@
                     leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                   >
                     <DialogPanel
-                      class="relative transform overflow-hidden rounded-lg bg-gray-100 text-left shadow-xl transition-all dark:bg-gray-900"
+                      class="relative overflow-hidden rounded-lg bg-gray-100 text-left shadow-xl transition-all dark:bg-gray-900"
                     >
                       <div>
                         <div class="px-8 py-6 text-center">
@@ -1039,7 +1039,7 @@
                           <div class="mt-4 rounded-lg bg-gray-100/5 p-4">
                             <p class="text-md flex justify-center font-semibold text-gray-600 dark:text-white">
                               {{ libraryLabel(originalStigLibrary) }}
-                              <ArrowLongRightIcon class="mx-4 h-7 w-7 text-gray-600 dark:text-white" />
+                              <ArrowLongRightIcon class="mx-4 size-7 text-gray-600 dark:text-white" />
                               {{ libraryLabel(editBase) }}
                             </p>
                           </div>
@@ -1094,7 +1094,7 @@
                     leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                   >
                     <DialogPanel
-                      class="relative transform overflow-hidden rounded-lg bg-white px-6 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:w-full sm:max-w-4xl"
+                      class="relative overflow-hidden rounded-lg bg-white px-6 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:w-full sm:max-w-4xl"
                     >
                       <div class="mb-4 flex items-center justify-between">
                         <DialogTitle class="text-lg font-semibold text-gray-900 dark:text-white"
@@ -1105,7 +1105,7 @@
                           class="text-gray-500 hover:text-gray-700 dark:hover:text-white"
                           @click="showWarnings = false"
                         >
-                          <XMarkIcon class="h-6 w-6" />
+                          <XMarkIcon class="size-6" />
                         </button>
                       </div>
                       <div class="my-2">

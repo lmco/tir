@@ -8,7 +8,7 @@
         <UIcon
           :name="result.denied ? 'i-heroicons-x-circle' : 'i-heroicons-check-circle'"
           :class="result.denied ? 'text-red-500' : 'text-green-500'"
-          class="h-4 w-4 shrink-0"
+          class="size-4 shrink-0"
         />
         <span class="font-medium">{{ result.denied ? "Access denied — not in any mapped group" : "Access granted" }}</span>
       </div>

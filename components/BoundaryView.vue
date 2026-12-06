@@ -38,7 +38,7 @@
                     class="cursor-pointer hover:bg-gray-300 dark:hover:bg-gray-300/5"
                     @click="[(loading = true), viewEval(evaluation)]"
                   >
-                    <td class="w-2/5 break-word py-4 pl-4 pr-3 text-sm font-medium text-gray-600 dark:text-white sm:pl-0">
+                    <td class="break-word w-2/5 py-4 pl-4 pr-3 text-sm font-medium text-gray-600 dark:text-white sm:pl-0">
                       {{ evaluation.title }}
                     </td>
                     <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-600 dark:text-gray-300">
@@ -99,7 +99,7 @@
                         leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                       >
                         <DialogPanel
-                          class="relative transform overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:my-8 sm:w-full sm:max-w-xl sm:p-6"
+                          class="relative overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:my-8 sm:w-full sm:max-w-xl sm:p-6"
                         >
                           <div>
                             <div class="flex h-7 items-center">
@@ -108,7 +108,7 @@
                                 class="rounded-md bg-gray-100 text-black hover:text-white focus:outline-none focus:ring-2 focus:ring-white dark:bg-gray-900 dark:text-indigo-200"
                                 @click="loading = false"
                               >
-                                <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                                <XMarkIcon class="size-6" aria-hidden="true" />
                               </button>
                             </div>
                             <div class="text-center">
@@ -120,7 +120,7 @@
                               </div>
                               <div class="absolute left-1/2 top-3/4 -translate-x-1/2 -translate-y-1/2">
                                 <svg
-                                  class="h-7 w-7 animate-spin rounded-full border-4 border-gray-300 border-t-blue-600"
+                                  class="size-7 animate-spin rounded-full border-4 border-gray-300 border-t-blue-600"
                                   viewBox="0 0 24 24"
                                 ></svg>
                               </div>

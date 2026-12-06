@@ -25,20 +25,20 @@
             leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
           >
             <DialogPanel
-              class="relative max-w-4xl transform rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:my-8 sm:w-full sm:p-6"
+              class="relative max-w-4xl rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:my-8 sm:w-full sm:p-6"
             >
               <div>
                 <h1 class="block text-lg font-light leading-6 text-gray-800 dark:text-white">
                   {{ nameProp }} Members:
                 </h1>
                 <h1 class="mt-1 flex text-sm font-light text-gray-800 dark:text-white">
-                  <UsersIcon class="mr-2 h-5 w-5 text-gray-800 dark:text-gray-100" aria-hidden="true" />Total Members:
+                  <UsersIcon class="mr-2 size-5 text-gray-800 dark:text-gray-100" aria-hidden="true" />Total Members:
                   {{ entityList.length }}
                 </h1>
                 <div v-show="editMemberList">
                   <div class="max-w-contents mt-8 flex rounded-md">
                     <div class="text-md self-center font-light text-gray-800 dark:text-white">Search Users:</div>
-                    <div class="relative flex flex-grow items-stretch pl-8 focus-within:z-10">
+                    <div class="relative flex grow items-stretch pl-8 focus-within:z-10">
                       <Combobox v-model="selectedPerson" as="div" class="w-full">
                         <div class="relative flex">
                           <ComboboxInput
@@ -49,7 +49,7 @@
                           <ComboboxButton
                             class="absolute inset-y-0 right-0 flex items-center rounded-r-md px-2 focus:outline-none"
                           >
-                            <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                            <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                           </ComboboxButton>
 
                           <ComboboxOptions
@@ -90,7 +90,7 @@
                                     active ? 'text-white' : 'text-indigo-600',
                                   ]"
                                 >
-                                  <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                  <CheckIcon class="size-5" aria-hidden="true" />
                                 </span>
                               </li>
                             </ComboboxOption>
@@ -103,13 +103,13 @@
                       <div class="relative pr-24">
                         <div class="inline-flex divide-x divide-indigo-700 rounded-md shadow-sm">
                           <div class="inline-flex items-center gap-x-1.5 bg-indigo-600 px-3 py-2 text-white shadow-sm">
-                            <CheckIcon class="-ml-0.5 h-5 w-5" aria-hidden="true" />
+                            <CheckIcon class="-ml-0.5 size-5" aria-hidden="true" />
                             <p class="text-sm font-semibold">{{ memberType.name }}</p>
                           </div>
                           <ListboxButton
                             class="inline-flex items-center rounded-l-none rounded-r-md bg-indigo-600 p-2 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 focus:ring-offset-gray-50"
                           >
-                            <ChevronDownIcon class="h-5 w-5 text-white" aria-hidden="true" />
+                            <ChevronDownIcon class="size-5 text-white" aria-hidden="true" />
                           </ListboxButton>
                         </div>
 
@@ -139,7 +139,7 @@
                                   <div class="flex justify-between">
                                     <p :class="selected ? 'font-semibold' : 'font-normal'">{{ option.name }}</p>
                                     <span v-if="selected" :class="active ? 'text-white' : 'text-indigo-600'">
-                                      <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                      <CheckIcon class="size-5" aria-hidden="true" />
                                     </span>
                                   </div>
                                 </div>
@@ -157,7 +157,7 @@
                       class="ml-3 inline-flex items-center gap-x-1.5 rounded-md bg-indigo-600 px-3 py-1 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                       @click="[addMembers()]"
                     >
-                      <UserPlusIcon class="h-4 w-4 rounded-md" aria-hidden="true" />
+                      <UserPlusIcon class="size-4 rounded-md" aria-hidden="true" />
                       Add Member
                     </button>
                     <transition
@@ -169,11 +169,11 @@
                       leave-to-class="opacity-0"
                     >
                       <div v-if="userError" class="animate-fade pt-2 text-sm text-red-500">
-                        <ExclamationTriangleIcon class="inline-block h-4 w-4" aria-hidden="true" /> Member already
+                        <ExclamationTriangleIcon class="inline-block size-4" aria-hidden="true" /> Member already
                         added.
                       </div>
                       <div v-else-if="roleError" class="animate-fade pt-2 text-sm text-red-500">
-                        <ExclamationTriangleIcon class="inline-block h-4 w-4" aria-hidden="true" /> Set another User to
+                        <ExclamationTriangleIcon class="inline-block size-4" aria-hidden="true" /> Set another User to
                         Owner First.
                       </div>
                     </transition>
@@ -231,7 +231,7 @@
                                   >
                                     <span class="block truncate">{{ selected.name }}</span>
                                     <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                                      <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                      <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                                     </span>
                                   </ListboxButton>
 
@@ -268,7 +268,7 @@
                                               'absolute inset-y-0 right-0 flex items-center pr-4',
                                             ]"
                                           >
-                                            <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                            <CheckIcon class="size-5" aria-hidden="true" />
                                           </span>
                                         </li>
                                       </ListboxOption>

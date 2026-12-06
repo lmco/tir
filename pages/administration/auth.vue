@@ -1,6 +1,6 @@
 <template>
   <div>
-    <dl class="mb-6 space-y-6 divide-y divide-gray-100 border-t border-gray-200 pb-6 pt-6 text-sm leading-6">
+    <dl class="mb-6 space-y-6 divide-y divide-gray-100 border-t border-gray-200 py-6 text-sm leading-6">
       <dd
         v-if="authConfig"
         class="mt-1 flex justify-between gap-x-6 sm:mt-0 sm:flex-auto"

@@ -11,7 +11,7 @@
     <div class="flex h-screen flex-1 flex-col justify-between px-6 py-8 lg:px-8">
       <div class="sm:mx-auto sm:w-full sm:max-w-sm">
         <img
-          class="mx-auto h-40 w-40"
+          class="mx-auto size-40"
           src="../assets/TIR_Icon.svg"
           alt="Your Company"
         />

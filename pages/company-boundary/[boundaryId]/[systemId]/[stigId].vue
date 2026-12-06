@@ -5,7 +5,7 @@
         <div class="mx-0 mx-auto max-w-2xl max-w-none space-y-16 sm:space-y-20">
           <div class="flex-auto">
             <a class="mb-2 flex cursor-pointer text-indigo-500 hover:text-indigo-400" @click="backButton()">
-              <ArrowUturnLeftIcon class="mr-2 h-5 w-5" />
+              <ArrowUturnLeftIcon class="mr-2 size-5" />
               <p>Back</p>
             </a>
             <div class="flex items-center">
@@ -18,7 +18,7 @@
               <h5 class="text-md ml-6 tracking-tight text-gray-800 dark:text-white">
                 v{{ systemStigList[stigListValue].version }}r{{ systemStigList[stigListValue].stigRelease }}
               </h5>
-              <h5 class="text-md ml-6 mr-6 tracking-tight text-gray-800 dark:text-white">
+              <h5 class="text-md mx-6 tracking-tight text-gray-800 dark:text-white">
                 {{ systemStigList[stigListValue].stigDate }}
               </h5>
               <!-- <h5 class=" inline-flex ml-6 text-md tracking-tight text-white ">{{ getStatus(systemStigList[stigListValue].finding_status)  }}</h5> -->
@@ -95,7 +95,7 @@
                                 : index === 2
                                   ? 'bg-sky-500'
                                   : 'bg-amber-500',
-                            'relative inline-flex h-2 w-2 self-center rounded-full ',
+                            'relative inline-flex size-2 self-center rounded-full ',
                           ]"
                         ></span>
                         {{ item.name }}
@@ -146,7 +146,7 @@
                               : item.name === 'CAT II'
                                 ? 'bg-orange-500'
                                 : 'bg-yellow-500',
-                            'relative inline-flex h-2 w-2 self-center rounded-full',
+                            'relative inline-flex size-2 self-center rounded-full',
                           ]"
                         ></span>
 
@@ -207,7 +207,7 @@
                             'flex items-center',
                           ]"
                           >{{ check.StigDatum.vuln_num }}
-                          <DocumentArrowDownIcon v-show="check.severityOverride" class="ml-2 h-5 w-5"
+                          <DocumentArrowDownIcon v-show="check.severityOverride" class="ml-2 size-5"
                         /></span>
                         <span
                           v-if="showSeverity"
@@ -231,20 +231,20 @@
                 </h2>
                 <div class="mt-1 flex flex-col justify-start gap-x-4 sm:mt-0 sm:flex-row sm:flex-wrap">
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
-                    <DocumentCheckIcon class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500" aria-hidden="true" />
+                    <DocumentCheckIcon class="mr-1.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
                     {{ listOfChecks[checkData].StigDatum.rule_id }}
                   </div>
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
-                    <RectangleGroupIcon class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500" aria-hidden="true" />
+                    <RectangleGroupIcon class="mr-1.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
                     {{ listOfChecks[checkData].StigDatum.group_title }}
                   </div>
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
-                    <ShieldExclamationIcon class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500" aria-hidden="true" />
+                    <ShieldExclamationIcon class="mr-1.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
                     Severity: {{ getCheckSeverity(listOfChecks[checkData]) }}
                   </div>
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
                     <DocumentMagnifyingGlassIcon
-                      class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500"
+                      class="mr-1.5 size-5 shrink-0 text-gray-500"
                       aria-hidden="true"
                     />
                     {{ listOfChecks[checkData].StigDatum.class }}
@@ -260,13 +260,13 @@
                         <div
                           class="inline-flex items-center gap-x-1.5 rounded-l-md bg-indigo-600 px-3 py-2 text-white shadow-sm"
                         >
-                          <CheckIcon class="-ml-0.5 h-5 w-5" aria-hidden="true" />
+                          <CheckIcon class="-ml-0.5 size-5" aria-hidden="true" />
                           <p class="text-sm font-semibold">{{ severity.title }}</p>
                         </div>
                         <ListboxButton
                           class="inline-flex items-center rounded-l-none rounded-r-md bg-indigo-600 p-2 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 focus:ring-offset-gray-50"
                         >
-                          <ChevronDownIcon class="h-5 w-5 text-white" aria-hidden="true" />
+                          <ChevronDownIcon class="size-5 text-white" aria-hidden="true" />
                         </ListboxButton>
                       </div>
 
@@ -295,7 +295,7 @@
                                 <div class="flex justify-between">
                                   <p :class="optionSelected ? 'font-semibold' : 'font-normal'">{{ option.title }}</p>
                                   <span v-if="optionSelected" :class="active ? 'text-white' : 'text-indigo-600'">
-                                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                    <CheckIcon class="size-5" aria-hidden="true" />
                                   </span>
                                 </div>
                               </div>
@@ -314,13 +314,13 @@
                         <div
                           class="inline-flex items-center gap-x-1.5 rounded-l-md bg-indigo-600 px-3 py-2 text-white shadow-sm"
                         >
-                          <CheckIcon class="-ml-0.5 h-5 w-5" aria-hidden="true" />
+                          <CheckIcon class="-ml-0.5 size-5" aria-hidden="true" />
                           <p class="text-sm font-semibold">{{ selected.title }}</p>
                         </div>
                         <ListboxButton
                           class="inline-flex items-center rounded-l-none rounded-r-md bg-indigo-600 p-2 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 focus:ring-offset-gray-50"
                         >
-                          <ChevronDownIcon class="h-5 w-5 text-white" aria-hidden="true" />
+                          <ChevronDownIcon class="size-5 text-white" aria-hidden="true" />
                         </ListboxButton>
                       </div>
 
@@ -349,7 +349,7 @@
                                 <div class="flex justify-between">
                                   <p :class="optionSelected ? 'font-semibold' : 'font-normal'">{{ option.title }}</p>
                                   <span v-if="optionSelected" :class="active ? 'text-white' : 'text-indigo-600'">
-                                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                    <CheckIcon class="size-5" aria-hidden="true" />
                                   </span>
                                 </div>
                               </div>
@@ -388,7 +388,7 @@
                       leave-to="opacity-0 scale-95"
                     >
                       <DialogPanel
-                        class="w-full max-w-md transform overflow-hidden rounded-2xl bg-white p-6 text-left align-middle shadow-xl transition-all dark:bg-gray-800"
+                        class="w-full max-w-md overflow-hidden rounded-2xl bg-white p-6 text-left align-middle shadow-xl transition-all dark:bg-gray-800"
                       >
                         <DialogTitle
                           as="h3"

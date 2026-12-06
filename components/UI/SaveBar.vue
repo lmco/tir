@@ -17,21 +17,21 @@
             v-if="saving"
             class="flex items-center gap-2 text-gray-500 dark:text-gray-400"
           >
-            <ArrowPathIcon class="h-4 w-4 animate-spin" />
+            <ArrowPathIcon class="size-4 animate-spin" />
             Saving&hellip;
           </span>
           <span
             v-else-if="!dirty"
             class="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400"
           >
-            <CheckCircleIcon class="h-4 w-4" />
+            <CheckCircleIcon class="size-4" />
             All changes saved
           </span>
           <span
             v-else
             class="flex items-center gap-1.5 font-medium text-amber-600 dark:text-amber-400"
           >
-            <ExclamationTriangleIcon class="h-4 w-4" />
+            <ExclamationTriangleIcon class="size-4" />
             You have unsaved changes
           </span>
         </span>

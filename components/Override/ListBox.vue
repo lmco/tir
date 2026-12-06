@@ -15,7 +15,7 @@
         </span>
         <span v-else class="block truncate"> Select {{ label }} </span>
         <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-          <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+          <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
         </span>
       </ListboxButton>
 
@@ -43,7 +43,7 @@
                   'absolute inset-y-0 right-0 flex items-center pr-4',
                 ]"
               >
-                <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                <CheckIcon class="size-5" aria-hidden="true" />
               </span>
             </li>
           </ListboxOption>

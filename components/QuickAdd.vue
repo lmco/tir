@@ -25,7 +25,7 @@
             leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
           >
             <DialogPanel
-              class="relative max-h-fit max-w-6xl transform overflow-hidden rounded-lg bg-gray-200 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:p-6"
+              class="relative max-h-fit max-w-6xl overflow-hidden rounded-lg bg-gray-200 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:p-6"
             >
               <div class="">
                 <div class="sm:flex sm:items-center">
@@ -37,7 +37,7 @@
                       @click="store.addSystem()"
                       class="ml-3 inline-flex items-center gap-x-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                     >
-                      <PlusIcon class="-ml-0.5 h-5 w-5 rounded-md bg-indigo-500" aria-hidden="true" />
+                      <PlusIcon class="-ml-0.5 size-5 rounded-md bg-indigo-500" aria-hidden="true" />
                       {{ systemAlias }}
                     </button>
                   </div>
@@ -97,7 +97,7 @@
                               <ComboboxButton
                                 class="absolute inset-y-0 right-0 flex items-center rounded-r-md px-2 focus:outline-none"
                               >
-                                <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                               </ComboboxButton>
 
                               <ComboboxOptions
@@ -129,7 +129,7 @@
                                         active ? 'text-white' : 'text-indigo-600',
                                       ]"
                                     >
-                                      <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                      <CheckIcon class="size-5" aria-hidden="true" />
                                     </span>
                                   </li>
                                 </ComboboxOption>
@@ -144,7 +144,7 @@
 
                           <ul
                             role="list"
-                            class="max-h-72 scroll-pb-2 scroll-pt-11 divide-y divide-white/5 overflow-y-auto overflow-y-auto"
+                            class="max-h-72 scroll-pb-2 scroll-pt-11 divide-y divide-white/5 overflow-y-auto"
                           >
                             <li
                               v-for="stig in system.stigsApplied"
@@ -227,7 +227,7 @@
                               <ComboboxButton
                                 class="absolute inset-y-0 right-0 flex items-center rounded-r-md px-2 focus:outline-none"
                               >
-                                <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                               </ComboboxButton>
 
                               <ComboboxOptions
@@ -259,7 +259,7 @@
                                         active ? 'text-white' : 'text-indigo-600',
                                       ]"
                                     >
-                                      <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                      <CheckIcon class="size-5" aria-hidden="true" />
                                     </span>
                                   </li>
                                 </ComboboxOption>
@@ -274,7 +274,7 @@
                           <!-- Table -->
                           <ul
                             role="list"
-                            class="max-h-72 scroll-pb-2 scroll-pt-11 divide-y divide-white/5 overflow-y-auto overflow-y-auto"
+                            class="max-h-72 scroll-pb-2 scroll-pt-11 divide-y divide-white/5 overflow-y-auto"
                           >
                             <li
                               v-for="stig in store.SystemStigData[index].TempStigList"
@@ -283,7 +283,7 @@
                             >
                               <div class="flex items-center gap-x-5">
                                 <button @click="[deleteTempStig(stig.StigId, index)]">
-                                  <XMarkIcon class="h-6 w-6 text-gray-400 hover:text-white" />
+                                  <XMarkIcon class="size-6 text-gray-400 hover:text-white" />
                                 </button>
                                 <h2 class="flex min-w-0 text-sm font-normal leading-6 text-gray-800 dark:text-gray-200">
                                   <a class="flex gap-x-2">
@@ -341,7 +341,7 @@
                         leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                       >
                         <DialogPanel
-                          class="relative transform overflow-hidden rounded-lg bg-gray-900 px-4 pb-4 pt-5 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-xl sm:p-6"
+                          class="relative overflow-hidden rounded-lg bg-gray-900 px-4 pb-4 pt-5 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-xl sm:p-6"
                         >
                           <div>
                             <div class="flex h-7 items-center">
@@ -350,7 +350,7 @@
                                 class="rounded-md bg-gray-900 text-indigo-200 hover:text-white focus:outline-none focus:ring-2 focus:ring-white"
                                 @click="loading = false"
                               >
-                                <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                                <XMarkIcon class="size-6" aria-hidden="true" />
                               </button>
                             </div>
                             <div class="text-center">

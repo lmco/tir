@@ -22,8 +22,8 @@
           <div v-if="passwordEdit != true" class="grid grid-cols-3 gap-4 px-4 py-6 sm:px-6">
             <dt class="text-sm font-medium text-black dark:text-white">Password</dt>
             <dd class="mt-1 flex text-sm leading-6 text-black dark:text-gray-200 sm:col-span-2 sm:mt-0">
-              <span class="flex-grow">**********</span>
-              <span class="mx-4 flex-shrink-0">
+              <span class="grow">**********</span>
+              <span class="mx-4 shrink-0">
                 <button
                   type="button"
                   class="text-md font-semibold text-indigo-600 hover:text-indigo-500"
@@ -36,7 +36,7 @@
           </div>
 
           <!-- Change Password -->
-          <div v-else class="grid max-w-7xl grid-cols-1 gap-x-8 gap-y-10 px-6 py-6 md:grid-cols-3">
+          <div v-else class="grid max-w-7xl grid-cols-1 gap-x-8 gap-y-10 p-6 md:grid-cols-3">
             <div>
               <h2 class="text-sm font-semibold text-black dark:text-white">Change password</h2>
               <p class="mt-1 text-sm leading-6 text-gray-400">Update your password associated with your account.</p>
@@ -110,7 +110,7 @@
                   leave-to-class="opacity-0"
                 >
                   <div v-if="matchError" class="animate-fade ml-4 pt-2 text-sm text-red-500">
-                    <ExclamationTriangleIcon class="inline-block h-5 w-5" aria-hidden="true" /> Passwords do not match!
+                    <ExclamationTriangleIcon class="inline-block size-5" aria-hidden="true" /> Passwords do not match!
                   </div>
                 </transition>
                 <transition
@@ -122,7 +122,7 @@
                   leave-to-class="opacity-0"
                 >
                   <div v-if="changeSuccessful" class="animate-fade ml-4 pt-2 text-sm text-green-500">
-                    <ShieldCheckIcon class="inline-block h-5 w-5" aria-hidden="true" /> Password changed successfully!
+                    <ShieldCheckIcon class="inline-block size-5" aria-hidden="true" /> Password changed successfully!
                   </div>
                 </transition>
               </div>
@@ -166,8 +166,8 @@
           <div v-if="tokenEdit != true" class="grid grid-cols-3 gap-4 px-4 py-6 sm:px-6">
             <dt class="text-sm font-medium text-black dark:text-white">Token</dt>
             <dd class="mt-1 flex text-sm leading-6 text-black dark:text-gray-200 sm:col-span-2 sm:mt-0">
-              <span class="flex-grow">**********</span>
-              <span class="mx-4 flex-shrink-0">
+              <span class="grow">**********</span>
+              <span class="mx-4 shrink-0">
                 <button
                   type="button"
                   class="text-md font-semibold text-indigo-600 hover:text-indigo-500"
@@ -179,7 +179,7 @@
             </dd>
           </div>
           <!-- Create Token -->
-          <div v-else class="grid max-w-7xl grid-cols-1 gap-x-8 gap-y-10 px-6 py-6 md:grid-cols-3">
+          <div v-else class="grid max-w-7xl grid-cols-1 gap-x-8 gap-y-10 p-6 md:grid-cols-3">
             <div>
               <h2 class="text-sm font-semibold text-black dark:text-white">Create Token</h2>
               <p class="mt-1 text-sm leading-6 text-gray-400">Update your Token associated with your account.</p>
@@ -252,7 +252,7 @@
                                           @click="copyToClipboard(myTokenName.token)"
                                           class="text-green-600 hover:text-green-900"
                                         >
-                                          <ClipboardDocumentCheckIcon class="h-5 w-5" aria-hidden="true" />
+                                          <ClipboardDocumentCheckIcon class="size-5" aria-hidden="true" />
                                         </button>
                                       </td>
                                     </tr>
@@ -329,7 +329,7 @@
                                   </td>
                                   <td class="whitespace-nowrap px-6 py-4 text-right text-sm font-medium">
                                     <button @click="deleteTheToken(token.id)" class="text-red-600 hover:text-red-900">
-                                      <TrashIcon class="h-5 w-5" aria-hidden="true" />
+                                      <TrashIcon class="size-5" aria-hidden="true" />
                                     </button>
                                   </td>
                                 </tr>
@@ -345,10 +345,10 @@
             </form>
           </div>
           <div class="col-span-full sm:grid sm:grid-cols-3">
-            <label class="px-6 py-6 text-sm font-medium text-black dark:text-white">Theme</label>
+            <label class="p-6 text-sm font-medium text-black dark:text-white">Theme</label>
             <fieldset class="mt-2">
               <legend class="sr-only">Notification method</legend>
-              <div class="space-y-4 px-2 py-2 sm:flex sm:items-center sm:space-x-10 sm:space-y-0">
+              <div class="space-y-4 p-2 sm:flex sm:items-center sm:space-x-10 sm:space-y-0">
                 <!-- <div v-for="notificationMethod in notificationMethods" :key="notificationMethod.id"
                   class="flex items-center">
                   <input :id="notificationMethod.id" name="notification-method" type="radio"
@@ -368,7 +368,7 @@
                       ]"
                       @click="[(colorMode.preference = 'system'), setTheme(1)]"
                     >
-                      <ComputerDesktopIcon class="mr-2 h-5 w-5" />System
+                      <ComputerDesktopIcon class="mr-2 size-5" />System
                     </button>
 
                     <button
@@ -379,7 +379,7 @@
                       ]"
                       @click="[(colorMode.preference = 'light'), setTheme(2)]"
                     >
-                      <SunIcon class="mr-2 h-5 w-5" />Light
+                      <SunIcon class="mr-2 size-5" />Light
                     </button>
                     <button
                       type="button"
@@ -389,7 +389,7 @@
                       ]"
                       @click="[(colorMode.preference = 'dark'), setTheme(3)]"
                     >
-                      <MoonIcon class="mr-2 h-5 w-5" />Dark
+                      <MoonIcon class="mr-2 size-5" />Dark
                     </button>
                   </ColorScheme>
                 </span>

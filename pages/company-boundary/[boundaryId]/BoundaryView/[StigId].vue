@@ -5,7 +5,7 @@
         <div class="mx-auto max-w-none space-y-16 sm:space-y-20">
           <div class="flex-auto">
             <a class="mb-2 flex cursor-pointer text-indigo-500 hover:text-indigo-400" @click="backButton()">
-              <ArrowUturnLeftIcon class="mr-2 h-5 w-5" />
+              <ArrowUturnLeftIcon class="mr-2 size-5" />
               <p>Back</p>
             </a>
             <div class="flex items-center">
@@ -72,7 +72,7 @@
                                 : index === 2
                                   ? 'bg-sky-500'
                                   : 'bg-amber-500',
-                            'relative inline-flex h-2 w-2 self-center rounded-full ',
+                            'relative inline-flex size-2 self-center rounded-full ',
                           ]"
                         ></span>
                         {{ item.name }}
@@ -128,7 +128,7 @@
                               : index === 1
                                 ? 'bg-orange-500'
                                 : 'bg-yellow-500',
-                            'relative inline-flex h-2 w-2 self-center rounded-full',
+                            'relative inline-flex size-2 self-center rounded-full',
                           ]"
                         ></span>
 
@@ -208,7 +208,7 @@
                             'max-h-6 text-2xl',
                           ]"
                         >
-                          <ClipboardDocumentCheckIcon v-if="checkHasStatusOverride(check)" class="ml-2 h-5 w-5" />
+                          <ClipboardDocumentCheckIcon v-if="checkHasStatusOverride(check)" class="ml-2 size-5" />
                         </span>
 
                         <span
@@ -226,7 +226,7 @@
                             'max-h-6 text-2xl',
                           ]"
                         >
-                          <LockClosedIcon class="h-5 w-5" />
+                          <LockClosedIcon class="size-5" />
                         </span>
                         <span
                           v-if="showSeverity"
@@ -250,20 +250,20 @@
                 </h2>
                 <div class="mt-1 flex flex-col sm:mt-0 sm:flex-row sm:flex-wrap sm:space-x-6">
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
-                    <DocumentCheckIcon class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500" aria-hidden="true" />
+                    <DocumentCheckIcon class="mr-1.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
                     {{ listOfChecks[assessmentId].rule_id }}
                   </div>
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
-                    <RectangleGroupIcon class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500" aria-hidden="true" />
+                    <RectangleGroupIcon class="mr-1.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
                     {{ listOfChecks[assessmentId].group_title }}
                   </div>
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
-                    <ShieldExclamationIcon class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500" aria-hidden="true" />
+                    <ShieldExclamationIcon class="mr-1.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
                     Severity: {{ stigSeverityToCat(listOfChecks[assessmentId].effectiveSeverity) }}
                   </div>
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
                     <DocumentMagnifyingGlassIcon
-                      class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500"
+                      class="mr-1.5 size-5 shrink-0 text-gray-500"
                       aria-hidden="true"
                     />
                     {{ listOfChecks[assessmentId].class }}
@@ -276,11 +276,11 @@
                     <div
                       class="inline-flex items-center gap-x-1.5 rounded-l-md bg-indigo-600 px-3 py-2 text-white shadow-sm"
                     >
-                      <CheckIcon class="-ml-0.5 h-5 w-5" aria-hidden="true" />
+                      <CheckIcon class="-ml-0.5 size-5" aria-hidden="true" />
                       <p class="text-sm font-semibold">{{ selected.title }}</p>
                     </div>
                     <ListboxButton class="inline-flex items-center rounded-l-none rounded-r-md bg-indigo-600 p-2">
-                      <ChevronDownIcon class="h-5 w-5 text-white" aria-hidden="true" />
+                      <ChevronDownIcon class="size-5 text-white" aria-hidden="true" />
                     </ListboxButton>
                   </div>
                 </div>
@@ -350,7 +350,7 @@
                   ]"
                 >
                   POAM Fields
-                  <ChevronRightIcon :class="[open && 'rotate-90 transform', 'h-6 w-6']" />
+                  <ChevronRightIcon :class="[open && 'rotate-90', 'size-6']" />
                 </DisclosureButton>
                 <transition
                   enter-active-class="transition duration-100 ease-out"
@@ -361,7 +361,7 @@
                   leave-to-class="transform scale-95 opacity-0"
                 >
                   <DisclosurePanel
-                    class="h-84 text-md w-full rounded-b-lg bg-gray-300/5 px-4 py-4 text-left font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75"
+                    class="h-84 text-md w-full rounded-b-lg bg-gray-300/5 p-4 text-left font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75"
                   >
                     <PoamFields v-if="evaluationItem" :evaluation-item="evaluationItem" />
                   </DisclosurePanel>

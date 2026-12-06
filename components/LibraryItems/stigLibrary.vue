@@ -45,7 +45,7 @@
                 <th
                   v-if="isAdmin"
                   scope="col"
-                  class="w-[10%] py-3.5 pl-4 pr-4 text-right text-sm font-semibold text-gray-800 dark:text-white sm:pr-6"
+                  class="w-[10%] px-4 py-3.5 text-right text-sm font-semibold text-gray-800 dark:text-white sm:pr-6"
                 >
                   <span class="sr-only">Actions</span>
                 </th>
@@ -87,13 +87,13 @@
                     </span>
                   </div>
                 </td>
-                <td v-if="isAdmin" class="w-[10%] py-4 pl-4 pr-4 text-right text-sm sm:pr-6">
+                <td v-if="isAdmin" class="w-[10%] p-4 text-right text-sm sm:pr-6">
                   <button
                     class="mr-3 align-middle text-indigo-600 hover:text-indigo-500 dark:text-indigo-400"
                     title="Edit revision label (empty resets to automatic)"
                     @click="labelTarget = library"
                   >
-                    <PencilSquareIcon class="h-5 w-5" aria-hidden="true" />
+                    <PencilSquareIcon class="size-5" aria-hidden="true" />
                     <span class="sr-only">Edit revision label</span>
                   </button>
                   <button
@@ -101,7 +101,7 @@
                     title="Delete library"
                     @click="deleteTarget = library"
                   >
-                    <TrashIcon class="h-5 w-5" aria-hidden="true" />
+                    <TrashIcon class="size-5" aria-hidden="true" />
                     <span class="sr-only">Delete library</span>
                   </button>
                 </td>

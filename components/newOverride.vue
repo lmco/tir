@@ -25,7 +25,7 @@
             leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
           >
             <DialogPanel
-              class="relative transform overflow-y-auto rounded-lg bg-gray-100 p-6 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-5xl"
+              class="relative overflow-y-auto rounded-lg bg-gray-100 p-6 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-5xl"
             >
               <div class="hidden sm:block">
                 <div class="border-b border-gray-200">
@@ -54,7 +54,7 @@
                   @click="emitClose"
                 >
                   <span class="sr-only">Close</span>
-                  <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                  <XMarkIcon class="size-6" aria-hidden="true" />
                 </button>
               </div>
               <div class="mt-3 text-center sm:mt-5">
@@ -66,7 +66,7 @@
                 </div>
               </div>
 
-              <div class="grid grid-cols-12 items-center border-b border-gray-300 p-4 px-4 pb-3">
+              <div class="grid grid-cols-12 items-center border-b border-gray-300 p-4 pb-3">
                 <div class="col-start-1 flex w-full max-w-sm">
                   <OverrideFilterDropdown v-model:select-all-filter="selectAllFilter" v-model:filters="filters" />
                 </div>
@@ -83,7 +83,7 @@
                     Set
                   </button>
                   <button class="ml-2 mt-4" @click="triggerAllLocks">
-                    <LockClosedIcon class="mt-1 h-8 w-8 self-end text-gray-400" aria-hidden="true" />
+                    <LockClosedIcon class="mt-1 size-8 self-end text-gray-400" aria-hidden="true" />
                   </button>
                 </div>
                 <div
@@ -105,7 +105,7 @@
                   >
                     Set</button
                   ><button class="ml-2 mt-4">
-                    <LockClosedIcon class="mt-1 h-8 w-8 self-end text-gray-400" aria-hidden="true" />
+                    <LockClosedIcon class="mt-1 size-8 self-end text-gray-400" aria-hidden="true" />
                   </button>
                 </div>
               </div>

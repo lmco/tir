@@ -9,7 +9,7 @@
             :id="system.id"
             type="checkbox"
             :checked="checkBoxes[index]"
-            class="z-10 mr-4 h-4 w-4 rounded border-gray-600 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
+            class="z-10 mr-4 size-4 rounded border-gray-600 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
             @click.stop="[(checkBoxes[index] = !checkBoxes[index])]"
           />{{ system.name }}
         </div>
@@ -27,13 +27,13 @@
               ref="unlockButtons"
               @click="handleLockClick(index, overrideType, null)"
             >
-              <LockClosedIcon class="h-8 w-8 self-end text-gray-400" aria-hidden="true" /></button
+              <LockClosedIcon class="size-8 self-end text-gray-400" aria-hidden="true" /></button
             ><button
               v-else
               ref="lockButtons"
               @click="handleLockClick(index, overrideType, system.overrides[computedOverrideType])"
             >
-              <LockOpenIcon class="h-8 w-8 self-end text-gray-400" aria-hidden="true" />
+              <LockOpenIcon class="size-8 self-end text-gray-400" aria-hidden="true" />
             </button>
           </div>
         </div>
