@@ -84,6 +84,7 @@ export type HdfNessusItem = {
   systemName: string;
   port: number;
   protocol: string;
+  pluginSeverity: number;
   pluginOutput: string | null;
   severityOverride: number | null;
   severityOverrideJustification: string | null;
@@ -271,7 +272,7 @@ export function hdfNessusControl(
     // A lock wins over the override saved on the report item, as it does for STIG locks.
     const status = item.statusLock || item.statusOverride || "Open";
     // A severity override of None is stored as 0, so only null means no override.
-    const severity = item.severityLock ?? item.severityOverride ?? plugin.severity;
+    const severity = item.severityLock ?? item.severityOverride ?? item.pluginSeverity;
 
     if (item.statusLock || item.statusOverride) {
       overrides.push({
@@ -291,7 +292,7 @@ export function hdfNessusControl(
         system: item.systemName,
         type: "severity",
         value: NESSUS_SEVERITY[severity] ?? String(severity),
-        original: NESSUS_SEVERITY[plugin.severity] ?? String(plugin.severity),
+        original: NESSUS_SEVERITY[item.pluginSeverity] ?? String(item.pluginSeverity),
         ...(item.severityLock != null
           ? { locked: true }
           : item.severityOverrideJustification && {
@@ -476,6 +477,7 @@ async function nessusProfile(boundaryId: number, startTime: string): Promise<Hdf
   );
   const protocolNames = new Map(protocols.map((protocol) => [protocol.id, protocol.name]));
 
+  const pluginSeverities = new Map(plugins.map((plugin) => [plugin.id, plugin.severity]));
   const itemsByPlugin = new Map<number, HdfNessusItem[]>();
   for (const item of items) {
     const pluginItems = itemsByPlugin.get(item.NessusPluginId) ?? [];
@@ -485,6 +487,7 @@ async function nessusProfile(boundaryId: number, startTime: string): Promise<Hdf
       systemName: (systemId !== undefined && systemNames.get(systemId)) || "",
       port: item.port,
       protocol: protocolNames.get(item.ProtocolId) ?? "",
+      pluginSeverity: pluginSeverities.get(item.NessusPluginId) ?? 0,
       pluginOutput: item.pluginOutput,
       severityOverride: item.severityOverride == null ? null : Number(item.severityOverride),
       severityOverrideJustification: item.severityOverrideJustification,
@@ -496,7 +499,8 @@ async function nessusProfile(boundaryId: number, startTime: string): Promise<Hdf
     itemsByPlugin.set(item.NessusPluginId, pluginItems);
   }
 
-  // A plugin has one row per plugin version. The newest row describes the control.
+  // A plugin has one row per plugin version. The newest row describes the control, and each
+  // finding keeps the severity of the version it was scanned with.
   const newestPlugin = new Map<number, NessusPlugin>();
   const itemsByPluginId = new Map<number, HdfNessusItem[]>();
   for (const plugin of plugins.slice().sort((a, b) => a.id - b.id)) {

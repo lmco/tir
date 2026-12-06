@@ -94,6 +94,7 @@ const nessusItem = (systemName: string, overrides: Partial<HdfNessusItem> = {}):
   systemName,
   port: 443,
   protocol: "tcp",
+  pluginSeverity: 3,
   pluginOutput: "output",
   severityOverride: null,
   severityOverrideJustification: null,
@@ -406,6 +407,23 @@ describe("Nessus control", () => {
       original: "Open",
       justification: "Patched",
     });
+  });
+
+  test("a finding keeps the severity of the plugin version it was scanned with", () => {
+    const control = hdfNessusControl(
+      plugin({ severity: 2 }),
+      [
+        nessusItem("sys1", { pluginSeverity: 4 }),
+        nessusItem("sys2", { pluginSeverity: 4, severityOverride: 1 }),
+        nessusItem("sys3", { pluginSeverity: 2 }),
+      ],
+      START,
+    );
+    expect(control.impact).toBe(0.9);
+    expect(control.tags.severity).toBe("Critical");
+    expect(control.tags.overrides).toEqual([
+      { system: "sys2", type: "severity", value: "Low", original: "Critical" },
+    ]);
   });
 
   test("a lock wins over the override saved on the report item", () => {
