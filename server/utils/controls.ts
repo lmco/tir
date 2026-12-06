@@ -323,22 +323,6 @@ function getEnhancementSummary(
   };
 }
 
-function evaluateStatuses(statusMap: Map<string, Set<string>>): string {
-  if (!statusMap || statusMap.size === 0) {
-    return "Not-Applicable";
-  }
-
-  const statuses = Array.from(statusMap.keys());
-  if (statuses.some((status) => status.trim() === "Open")) {
-    return "Non-Compliant";
-  } else if (statuses.some((status) => status.trim() === "Not_Reviewed")) {
-    return "Not Reviewed";
-  } else if (statuses.some((status) => status.trim() === "NotAFinding")) {
-    return "Compliant";
-  }
-  return "Not-Applicable";
-}
-
 function buildDisplayLines(statusMap: Map<string, Set<string>>): string[] {
   const lines: string[] = [];
   for (const [status, vKeys] of statusMap) {
@@ -347,7 +331,7 @@ function buildDisplayLines(statusMap: Map<string, Set<string>>): string[] {
   return lines;
 }
 
-function determineCciStatus(statuses: Set<string>): string {
+function rollUpStigStatuses(statuses: Set<string>): string {
   if (statuses.has("Open")) return "Non-Compliant";
   if (statuses.has("Not_Reviewed")) return "Not Reviewed";
   if (statuses.has("NotAFinding")) return "Compliant";
@@ -382,14 +366,14 @@ function getTechnicalAssessment(
   const cciLines: string[] = [];
 
   for (const cciId of cciIds) {
-    const cciStatus = determineCciStatus(statusesByCci.get(cciId) ?? new Set<string>());
+    const cciStatus = rollUpStigStatuses(statusesByCci.get(cciId) ?? new Set<string>());
 
     cciLines.push(`  ${cciId}: ${cciStatus}`);
   }
 
   return {
     cci: cciLines.join("\n"),
-    technicalAssessmentStatus: evaluateStatuses(statusMap),
+    technicalAssessmentStatus: rollUpStigStatuses(new Set(statusMap.keys())),
     technicalAssessmentComments: buildDisplayLines(statusMap),
   };
 }
