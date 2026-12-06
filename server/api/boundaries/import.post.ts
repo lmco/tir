@@ -1,9 +1,9 @@
 import * as fs from "fs";
 import * as path from "path";
 import { IncomingMessage } from "http";
+import { pipeline } from "node:stream/promises";
 import formidable from "formidable";
-import AdmZip from "adm-zip";
-import { parseStringPromise } from "xml2js";
+import {open, ZipFile} from "yauzl";
 import { DateTime } from "luxon";
 import {
   Assessment,
@@ -58,10 +58,8 @@ interface ISystemLookup {
 }
 
 export default defineEventHandler(async (event) => {
-  const body = await proccessNodeRequest(event.node.req);
   const query = await getQuery(event);
   const config = useRuntimeConfig();
-  const uploadedFiles = body.files;
 
   if (query === undefined || query.id === undefined) {
     return "Must specify boundary ID parameter";
@@ -92,22 +90,21 @@ export default defineEventHandler(async (event) => {
     checkResult.BoundaryRoleId === 2 ||
     checkResult.BoundaryRoleId === 3
   ) {
+    const requestDir = fs.mkdtempSync(path.join(config.temp_folder, "boundary-import-"));
     try {
+      const body = await processNodeRequest(event.node.req, requestDir);
+      const uploadedFiles = body.files;
       let importBoundary = <BoundaryExportObject>{};
       // 1. Iterate Files
       for (let i = 0; i < uploadedFiles.length; i++) {
         let fileList: string[];
 
-        const newFileName = path.join(config.temp_folder, uploadedFiles[i].originalFilename);
-        const newDir = path.dirname(newFileName);
-        if (!fs.existsSync(newDir)) {
-          fs.mkdirSync(newDir, { recursive: true });
-        }
-
-        fs.renameSync(uploadedFiles[i].filepath, newFileName);
-        if (path.extname(newFileName) === ".zip") {
-          fileList = await processZip(newFileName, config.temp_folder);
+        const uploadedFile = uploadedFiles[i];
+        if (path.extname(uploadedFile.originalFilename) === ".zip") {
+          fileList = await processZip(uploadedFile.filepath, path.join(requestDir, `zip-${i}`));
         } else {
+          const newFileName = path.join(requestDir, `upload-${i}${path.extname(uploadedFile.originalFilename)}`);
+          fs.renameSync(uploadedFile.filepath, newFileName);
           fileList = [newFileName];
         }
         for (let j = 0; j < fileList.length; j++) {
@@ -513,6 +510,12 @@ export default defineEventHandler(async (event) => {
         statusCode: 400,
         statusMessage: `Boundary import failure:` + err,
       });
+    } finally {
+      try {
+        fs.rmSync(requestDir, { recursive: true, force: true });
+      } catch (error) {
+        logger.error(`Failed to clean up boundary import: ${error}`);
+      }
     }
   } else {
     throw createError({
@@ -532,32 +535,78 @@ const processZip = async (zipFile: string, outputPath: string): Promise<string[]
   return filelist;
 };
 const extractLibrary = async (sourceZip: string, outputDirectory: string): Promise<string[]> => {
-  const temporaryExtraction = path.join(outputDirectory, "tempExtraction");
-  const mainZip = new AdmZip(sourceZip);
+  const temp = path.join(outputDirectory, "tempExtraction");
   const fileList: string[] = [];
-  await mainZip.extractAllTo(temporaryExtraction, true);
 
-  fs.readdirSync(temporaryExtraction, {
-    encoding: "utf8",
-    recursive: true,
-  }).forEach((nestedFile) => {
-    const filePath = path.join(temporaryExtraction, nestedFile);
-    if (path.extname(nestedFile) === ".json") {
-      fileList.push(filePath);
-    }
+  fs.mkdirSync(temp, { recursive: true });
+
+  const zip = await new Promise<ZipFile>((resolve, reject) => {
+    open(sourceZip, { lazyEntries: true }, (err, zipfile) => {
+      if (err || !zipfile) return reject(err);
+      resolve(zipfile);
+    });
   });
+  let fileIndex = 0;
+  let extractionFailed = false;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      zip.on("entry", (entry) => {
+        try {
+          if (entry.fileName.endsWith("/")) {
+            zip.readEntry();
+            return;
+          }
+          if (path.extname(entry.fileName).toLowerCase() === ".json") {
+            const outPath = path.join(temp, `${fileIndex++}-${path.basename(entry.fileName)}`);
+            zip.openReadStream(entry, (err, readStream) => {
+              if (err || !readStream) {
+                reject(err ?? new Error("Unable to read ZIP entry"));
+                return;
+              }
 
-  fs.rmSync(sourceZip);
+              const writeStream = fs.createWriteStream(outPath);
+
+              pipeline(readStream, writeStream)
+                .then(() => {
+                  fileList.push(outPath);
+                  zip.readEntry();
+                })
+                .catch(reject);
+            });
+          } else {
+            zip.readEntry();
+          }
+        } catch (err) {
+          reject(err);
+        }
+      });
+      zip.on("end", resolve);
+      zip.on("error", reject);
+
+      zip.readEntry();
+    });
+  } catch (error) {
+    extractionFailed = true;
+    throw error;
+  } finally {
+    try {
+      zip.close();
+    } catch (error) {
+      if (!extractionFailed) throw error;
+    }
+  }
+  fs.rmSync(sourceZip, { force: true });
   return fileList;
 };
 /**
  * @param {import('http').IncomingMessage} req
  */
-function proccessNodeRequest(req: IncomingMessage): Promise<Record<string, any>> {
+function processNodeRequest(req: IncomingMessage, uploadDir: string): Promise<Record<string, any>> {
   return new Promise((resolve, reject) => {
     /** @see https://github.com/node-formidable/formidable/ */
     const form = formidable({
       multiples: true,
+      uploadDir,
       maxFileSize: 500 * 1024 * 1024,
     });
 

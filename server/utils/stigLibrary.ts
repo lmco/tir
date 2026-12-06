@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
-import AdmZip from "adm-zip";
+import { pipeline } from "node:stream/promises";
+import { open, type ZipFile, type Entry } from "yauzl";
 import { DateTime } from "luxon";
 import { Op, UniqueConstraintError } from "sequelize";
 import {
@@ -35,63 +36,113 @@ export type ProcessLibraryResults = {
   revision: RevisionSummary | null;
 };
 
+type AssessmentMigration = {
+  system: System;
+  assessment: Assessment;
+  oldStig: Stig | null;
+  newStig: Stig | null;
+};
+
+async function* currentAssessments(
+  boundaryId: number,
+  newStigLibraryId: number,
+): AsyncGenerator<AssessmentMigration> {
+  const boundarySystems = await System.findAll({ where: { BoundaryId: boundaryId } });
+  for (const system of boundarySystems) {
+    const assessments = await Assessment.findAll({
+      where: { SystemId: system.id, succeededByAssessmentId: { [Op.is]: null } },
+      include: [
+        {
+          model: System,
+          attributes: [],
+          required: true,
+          include: [
+            {
+              model: Stig,
+              attributes: [],
+              through: { attributes: [] },
+              where: { id: { [Op.col]: "Assessment.StigId" } },
+              required: true,
+            },
+          ],
+        },
+      ],
+    });
+    for (const assessment of assessments) {
+      const oldStig = await Stig.findOne({ where: { id: assessment.StigId } });
+      const newStig = oldStig ? await findStigByStigId(oldStig.stigid, newStigLibraryId) : null;
+      yield { system, assessment, oldStig, newStig };
+    }
+  }
+}
+
+const isUntouched = (check: AssessmentItem) =>
+  check.status === "Not_Reviewed" &&
+  !check.comments &&
+  !check.finding_details &&
+  !check.statusOverride &&
+  !check.severityOverride;
+
+async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number): Promise<void> {
+  const include = [{ model: StigData, attributes: ["vuln_num", "rule_id"] }];
+  const oldChecks = await AssessmentItem.findAll({
+    where: { AssessmentId: oldAssessmentId },
+    include,
+  });
+  const newChecks = await AssessmentItem.findAll({
+    where: { AssessmentId: newAssessmentId },
+    include,
+  });
+
+  for (const check of newChecks) {
+    const matchingCheck = findMatch(check, oldChecks);
+    if (!matchingCheck || !isUntouched(check)) continue;
+    check.status = matchingCheck.status;
+    check.comments = matchingCheck.comments;
+    check.finding_details = matchingCheck.finding_details;
+    check.severityOverride = matchingCheck.severityOverride;
+    check.severityOverrideJustification = matchingCheck.severityOverrideJustification;
+    check.AssessmentId = newAssessmentId;
+    await check.save();
+  }
+}
+
+async function migrateAssessment(
+  boundaryId: number,
+  { system, assessment, oldStig, newStig }: AssessmentMigration,
+): Promise<void> {
+  if (oldStig && newStig && oldStig.id === newStig.id) return;
+  if (!newStig) {
+    if (oldStig) {
+      await Assessment.destroy({ where: { SystemId: system.id, StigId: oldStig.id } });
+      await system.removeStig(oldStig);
+    }
+    return;
+  }
+
+  const newAssessment =
+    (await Assessment.findOne({
+      where: {
+        SystemId: system.id,
+        StigId: newStig.id,
+        succeededByAssessmentId: { [Op.is]: null },
+      },
+    })) ?? (await createBlankAssessment(assessment.SystemId, newStig.id));
+  await createEvaluation(boundaryId, newStig.id);
+  await copyCheckResults(assessment.id, newAssessment.id);
+  assessment.succeededByAssessmentId = newAssessment.id;
+  await assessment.save();
+  await system.addStig(newStig);
+  if (oldStig) await system.removeStig(oldStig);
+}
+
 export const migrateBoundary = async (
   boundaryId: number,
   newStigLibraryId: number,
 ): Promise<{ results: string }> => {
   try {
-    const boundarySystems = await System.findAll({ where: { BoundaryId: boundaryId } });
-    for (const system of boundarySystems) {
-      const currentAssessments = await Assessment.findAll({
-        where: {
-          SystemId: system.id,
-          succeededByAssessmentId: { [Op.is]: null },
-        },
-      });
-      for (const assessment of currentAssessments) {
-        const oldStig = await Stig.findOne({ where: { id: assessment.StigId } });
-        const newStig = await Stig.findOne({
-          where: { stigid: oldStig.stigid },
-          include: [
-            {
-              model: StigLibrary,
-              where: { id: newStigLibraryId },
-              required: true,
-            },
-          ],
-        });
-
-        await system.removeStig(oldStig);
-        await system.addStig(newStig);
-
-        const newAssessment = await createBlankAssessment(assessment.SystemId, newStig.id);
-
-        assessment.succeededByAssessmentId = newAssessment.id;
-        await assessment.save();
-
-        const oldChecks = await AssessmentItem.findAll({
-          where: { AssessmentId: assessment.id },
-          include: [{ model: StigData, attributes: ["vuln_num", "rule_id"] }],
-        });
-        const newChecks = await AssessmentItem.findAll({
-          where: { AssessmentId: newAssessment.id },
-          include: [{ model: StigData, attributes: ["vuln_num", "rule_id"] }],
-        });
-
-        for (const check of newChecks) {
-          const matchingCheck = findMatch(check, oldChecks);
-
-          if (matchingCheck) {
-            check.status = matchingCheck?.status;
-            check.comments = matchingCheck?.comments;
-            check.finding_details = matchingCheck?.finding_details;
-            check.severityOverride = matchingCheck?.severityOverride;
-            check.severityOverrideJustification = matchingCheck?.severityOverrideJustification;
-            check.AssessmentId = newAssessment.id;
-            await check.save();
-          }
-        }
-      }
+    for await (const migration of currentAssessments(boundaryId, newStigLibraryId)) {
+      await migrateAssessment(boundaryId, migration);
     }
     return { results: "Success" };
   } catch (error) {
@@ -99,6 +150,29 @@ export const migrateBoundary = async (
     throw createError({
       statusCode: 400,
       statusMessage: "Error with Migration",
+    });
+  }
+};
+
+export const checkBoundary = async (
+  boundaryId: number,
+  newStigLibraryId: number,
+): Promise<{ results: { stigid: string; version: string }[] }> => {
+  try {
+    const reviewStigs = new Map<number, { stigid: string; version: string }>();
+    for await (const { oldStig, newStig } of currentAssessments(boundaryId, newStigLibraryId)) {
+      if (!oldStig || newStig) continue;
+      reviewStigs.set(oldStig.id, {
+        stigid: oldStig.stigid,
+        version: `v${oldStig.version}r${oldStig.stigRelease}`,
+      });
+    }
+    return { results: [...reviewStigs.values()] };
+  } catch (error) {
+    logger.error(error);
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Error with Migration Check",
     });
   }
 };
@@ -267,7 +341,10 @@ export const processLibrary = async (
   }
 
   const hash = await hashFile(sourceZip);
-  const { xmlFiles, importedPackages, skippedPackages } = extractLibrary(sourceZip, outputDirPath);
+  const { xmlFiles, importedPackages, skippedPackages } = await extractLibrary(
+    sourceZip,
+    outputDirPath,
+  );
 
   if (importedPackages.length === 0) {
     throw new Error("No marked STIG packages ({U,CUI,FOUO}_) found; nothing imported.");
@@ -332,36 +409,128 @@ type ExtractedLibrary = {
   skippedPackages: string[];
 };
 
-const extractLibrary = (sourceZip: string, outputDirectory: string): ExtractedLibrary => {
-  const temporaryExtraction = path.join(outputDirectory, "tempExtraction");
-  const mainZip = new AdmZip(sourceZip);
-  const xmlFiles: string[] = [];
-  const importedPackages: { name: string; classification: Classification }[] = [];
-  const skippedPackages: string[] = [];
-  fs.mkdirSync(temporaryExtraction);
-  mainZip.extractAllTo(temporaryExtraction, true);
 
-  fs.readdirSync(temporaryExtraction).forEach((nestedFile) => {
-    if (path.extname(nestedFile) !== ".zip") return;
-
-    const classification = classificationFromPackageName(nestedFile);
-    if (!classification) {
-      skippedPackages.push(nestedFile);
-      return;
-    }
-
-    const nestedZip = new AdmZip(path.join(temporaryExtraction, nestedFile));
-    nestedZip.getEntries().forEach((entry) => {
-      if (path.extname(entry.name) !== ".xml") return;
-      nestedZip.extractEntryTo(entry, outputDirectory, false, true);
-      xmlFiles.push(path.join(outputDirectory, path.basename(entry.entryName)));
+const openZip = (zipPath: string): Promise<ZipFile> =>
+  new Promise((resolve, reject) => {
+    open(zipPath, { lazyEntries: true }, (err, zipfile) => {
+      if (err || !zipfile) {
+        reject(err ?? new Error("Unable to open ZIP"));
+        return;
+      }
+      resolve(zipfile);
     });
-    importedPackages.push({ name: nestedFile, classification });
   });
 
-  fs.rmSync(temporaryExtraction, { recursive: true });
+const safeJoin = (baseDir: string, entryName: string): string => {
+  const base = path.resolve(baseDir);
+  const target = path.resolve(base, entryName);
+  if (target !== base && !target.startsWith(base + path.sep)) {
+    throw new Error(`Unsafe ZIP entry path: ${entryName}`);
+  }
+  return target;
+};
 
-  return { xmlFiles, importedPackages, skippedPackages };
+const extractEntryToFile = async (
+  zipfile: ZipFile,
+  entry: Entry,
+  destination: string,
+): Promise<void> => {
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
+  return new Promise((resolve, reject) => {
+    zipfile.openReadStream(entry, (err, stream) => {
+      if (err || !stream) {
+        reject(err ?? new Error("Unable to read ZIP entry"));
+        return;
+      }
+      pipeline(stream, fs.createWriteStream(destination))
+        .then(resolve)
+        .catch(reject);
+    });
+  });
+
+};
+
+const forEachZipEntry = (
+  zipfile: ZipFile,
+  handler: (entry: Entry) => Promise<void>,
+): Promise<void> =>
+  new Promise((resolve, reject) => {
+    zipfile.on("entry", (entry) => {
+      (async () => {
+        try {
+          await handler(entry);
+          zipfile.readEntry();
+        } catch (error) {
+          reject(error);
+        }
+      })();
+    });
+    zipfile.once("end", resolve);
+    zipfile.once("error", reject);
+    zipfile.readEntry();
+  });
+
+const extractLibrary = async (
+  sourceZip: string,
+  outputDirectory: string,
+): Promise<ExtractedLibrary> => {
+  const temporaryExtraction = path.join(outputDirectory, "tempExtraction");
+  const xmlFiles: string[] = [];
+  const importedPackages: ExtractedLibrary["importedPackages"] = [];
+  const skippedPackages: string[] = [];
+
+  fs.mkdirSync(temporaryExtraction, { recursive: true });
+
+  try {
+    const mainZip = await openZip(sourceZip);
+    try {
+      let packageIndex = 0;
+
+      await forEachZipEntry(mainZip, async (entry) => {
+        if (entry.fileName.endsWith("/")) return;
+        if (path.extname(entry.fileName).toLowerCase() !== ".zip") return;
+
+        const name = path.basename(entry.fileName);
+        const classification = classificationFromPackageName(name);
+
+        if (!classification) {
+          skippedPackages.push(name);
+          return;
+        }
+
+        const packageFolder = `package-${packageIndex++}`;
+        const packageDir = safeJoin(temporaryExtraction, packageFolder);
+        const xmlDirectory = safeJoin(outputDirectory, packageFolder);
+        const nestedZipPath = safeJoin(packageDir, name);
+        await extractEntryToFile(mainZip, entry, nestedZipPath);
+
+        const nestedZip = await openZip(nestedZipPath);
+        try {
+          await forEachZipEntry(nestedZip, async (nestedEntry) => {
+            if (nestedEntry.fileName.endsWith("/")) return;
+            if (path.extname(nestedEntry.fileName).toLowerCase() !== ".xml") return;
+
+            const destination = safeJoin(
+              xmlDirectory,
+              nestedEntry.fileName,
+            );
+            await extractEntryToFile(nestedZip, nestedEntry, destination);
+            xmlFiles.push(destination);
+          });
+        } finally {
+          nestedZip.close();
+        }
+
+        importedPackages.push({ name, classification });
+      });
+    } finally {
+      mainZip.close();
+    }
+
+    return { xmlFiles, importedPackages, skippedPackages };
+  } finally {
+    fs.rmSync(temporaryExtraction, { recursive: true, force: true });
+  }
 };
 
 export const findStigByStigId = async (
@@ -373,13 +542,10 @@ export const findStigByStigId = async (
       alias: stigid,
     },
   });
-
   const aliasTocheck: string[] = [stigid];
-
   for (const stigAlias of stigAliases) {
     aliasTocheck.push(stigAlias.identifier);
   }
-
   for (const alias of aliasTocheck) {
     const stigMatch = await Stig.findOne({
       where: {
@@ -399,6 +565,5 @@ export const findStigByStigId = async (
       return stigMatch;
     }
   }
-
   return null;
 };
