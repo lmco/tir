@@ -29,7 +29,7 @@
                 id="select-all-checkbox"
                 type="checkbox"
                 :checked="selectAllFilter"
-                class="ring-offet-gray-600 size-4 rounded border-gray-400 bg-white text-indigo-600 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
+                class="size-4 rounded border-gray-400 bg-white text-indigo-600 ring-offset-gray-600 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
                 @click.stop="toggleSelectAll"
               />
               <label for="select-all-checkbox" class="ml-2 text-sm font-medium text-gray-800 dark:text-gray-300"

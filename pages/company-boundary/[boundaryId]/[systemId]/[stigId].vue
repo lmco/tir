@@ -2,7 +2,7 @@
   <div class="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
     <div class="rounded-lg bg-white py-4 dark:bg-gray-800">
       <div class="mx-auto max-w-7xl px-6 lg:px-8">
-        <div class="mx-0 mx-auto max-w-2xl max-w-none space-y-16 sm:space-y-20">
+        <div class="mx-auto max-w-none space-y-16 sm:space-y-20">
           <div class="flex-auto">
             <a class="mb-2 flex cursor-pointer text-indigo-500 hover:text-indigo-400" @click="backButton()">
               <ArrowUturnLeftIcon class="mr-2 size-5" />
@@ -15,10 +15,10 @@
               <h4 class="pl-4 text-base tracking-tight text-gray-800 dark:text-white">
                 {{ systemStigList[stigListValue].title }}
               </h4>
-              <h5 class="text-md ml-6 tracking-tight text-gray-800 dark:text-white">
+              <h5 class="ml-6 text-base tracking-tight text-gray-800 dark:text-white">
                 v{{ systemStigList[stigListValue].version }}r{{ systemStigList[stigListValue].stigRelease }}
               </h5>
-              <h5 class="text-md mx-6 tracking-tight text-gray-800 dark:text-white">
+              <h5 class="mx-6 text-base tracking-tight text-gray-800 dark:text-white">
                 {{ systemStigList[stigListValue].stigDate }}
               </h5>
               <!-- <h5 class=" inline-flex ml-6 text-md tracking-tight text-white ">{{ getStatus(systemStigList[stigListValue].finding_status)  }}</h5> -->
@@ -222,7 +222,7 @@
               </ul>
             </nav>
           </aside>
-          <main class="flex-auto px-4 px-6 lg:px-0">
+          <main class="flex-auto px-6 lg:px-0">
             <!-- CHECK INFO BOX -->
             <div class="flex items-center justify-between gap-2">
               <div class="min-w-0 flex-1">
@@ -253,7 +253,7 @@
               </div>
               <div>
                 <div class="flex items-center justify-between pb-2">
-                  <p class="text-md dark:text-white">Severity:</p>
+                  <p class="text-base dark:text-white">Severity:</p>
                   <Listbox v-model="severity" as="div" @update:model-value="checkSeverity($event.title)">
                     <div class="relative">
                       <div class="inline-flex divide-x divide-indigo-700 rounded-md shadow-sm">
@@ -276,7 +276,7 @@
                         leave-to-class="opacity-0"
                       >
                         <ListboxOptions
-                          class="absolute right-0 z-10 mt-2 w-60 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-900"
+                          class="absolute right-0 z-10 mt-2 w-60 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-900"
                         >
                           <ListboxOption
                             v-for="option in catOptions"
@@ -330,7 +330,7 @@
                         leave-to-class="opacity-0"
                       >
                         <ListboxOptions
-                          class="absolute right-0 z-10 mt-2 w-60 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-900"
+                          class="absolute right-0 z-10 mt-2 w-60 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-900"
                         >
                           <ListboxOption
                             v-for="option in statusOptions"
@@ -395,7 +395,7 @@
                           class="flex items-center text-lg font-medium leading-6 text-gray-900 dark:text-white"
                         >
                           <p>Severity Override Justification:</p>
-                          <p class="text-md ml-2 rounded-lg bg-blue-500/20 px-2 py-1 dark:bg-blue-500/50">
+                          <p class="ml-2 rounded-lg bg-blue-500/20 px-2 py-1 text-base dark:bg-blue-500/50">
                             {{ severity.title }}
                           </p>
                         </DialogTitle>
@@ -442,27 +442,27 @@
             <div class="mt-4 max-w-5xl rounded-md bg-gray-900/5 p-4 underline-offset-2 dark:bg-gray-300/5">
               <div class="max-h-80 overflow-y-auto pr-6">
                 <h1 class="text-black underline dark:text-white">Rule Title:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ listOfChecks[checkData].StigDatum.rule_title }}
                 </p>
 
-                <h1 class="text-md text-black underline dark:text-white">Discussion:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <h1 class="text-base text-black underline dark:text-white">Discussion:</h1>
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ listOfChecks[checkData].StigDatum.vuln_discuss }}
                 </p>
 
-                <h1 class="text-md text-black underline dark:text-white">Check Text:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <h1 class="text-base text-black underline dark:text-white">Check Text:</h1>
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ listOfChecks[checkData].StigDatum.check_check_content }}
                 </p>
 
-                <h1 class="text-md text-black underline dark:text-white">Fix Text:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <h1 class="text-base text-black underline dark:text-white">Fix Text:</h1>
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ listOfChecks[checkData].StigDatum.fixtext }}
                 </p>
               </div>
 
-              <label for="finding" class="text-md mt-5 block leading-6 text-black underline dark:text-white"
+              <label for="finding" class="mt-5 block text-base leading-6 text-black underline dark:text-white"
                 >Finding Details:
               </label>
               <div class="mt-2">
@@ -474,7 +474,7 @@
                   class="block w-full rounded-md border-0 bg-white py-1.5 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-gray-700 dark:text-gray-300 sm:text-sm sm:leading-6"
                 />
               </div>
-              <label for="comments" class="text-md mt-5 block leading-6 text-black underline dark:text-white"
+              <label for="comments" class="mt-5 block text-base leading-6 text-black underline dark:text-white"
                 >Comments:
               </label>
               <div class="mt-2">
@@ -489,7 +489,7 @@
               <label
                 v-show="editJustification"
                 for="severity_justification"
-                class="text-md mt-5 block leading-6 text-black underline dark:text-white"
+                class="mt-5 block text-base leading-6 text-black underline dark:text-white"
                 >Severity Justification:
               </label>
               <div v-show="editJustification" class="mt-2">

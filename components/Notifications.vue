@@ -9,7 +9,7 @@
         <div
           v-for="note in notificationStore.queue"
           :key="note.id"
-          class="pointer-events-auto w-full max-w-sm rounded-lg bg-white shadow-lg ring-1 ring-black ring-opacity-5 dark:bg-gray-700"
+          class="pointer-events-auto w-full max-w-sm rounded-lg bg-white shadow-lg ring-1 ring-black/5 dark:bg-gray-700"
         >
           <div class="flex items-start p-4">
             <div class="shrink-0">

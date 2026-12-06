@@ -38,7 +38,7 @@
                     class="cursor-pointer hover:bg-gray-300 dark:hover:bg-gray-300/5"
                     @click="[(loading = true), viewEval(evaluation)]"
                   >
-                    <td class="break-word w-2/5 py-4 pl-4 pr-3 text-sm font-medium text-gray-600 dark:text-white sm:pl-0">
+                    <td class="w-2/5 break-words py-4 pl-4 pr-3 text-sm font-medium text-gray-600 dark:text-white sm:pl-0">
                       {{ evaluation.title }}
                     </td>
                     <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-600 dark:text-gray-300">
@@ -85,7 +85,7 @@
                     leave-from="opacity-100"
                     leave-to="opacity-0"
                   >
-                    <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+                    <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
                   </TransitionChild>
                   <div class="fixed inset-0 z-10 overflow-y-auto">
                     <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">

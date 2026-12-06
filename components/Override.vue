@@ -10,7 +10,7 @@
         leave-from="opacity-100"
         leave-to="opacity-0"
       >
-        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+        <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
       </TransitionChild>
 
       <div class="fixed inset-0 z-10 max-h-screen">
@@ -40,7 +40,7 @@
                             tab.current
                               ? 'border-indigo-500 text-indigo-600'
                               : 'border-transparent text-gray-800 hover:border-gray-300 hover:text-gray-400 dark:text-white',
-                            'text-md relative inline-flex whitespace-nowrap border-b-2 px-1 pb-4 pt-2 font-bold',
+                            'relative inline-flex whitespace-nowrap border-b-2 px-1 pb-4 pt-2 text-base font-bold',
                           ]"
                           :aria-current="tab.current ? 'page' : undefined"
                           >{{ tab.name }}
@@ -121,7 +121,7 @@
                                 type="checkbox"
                                 value=""
                                 :checked="notAFindingFilter"
-                                class="size-4 rounded border-gray-400 bg-gray-100 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
+                                class="size-4 rounded border-gray-400 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
                                 @click="[(notAFindingFilter = !notAFindingFilter), updateCheckboxes()]"
                               />
                               <label
@@ -136,7 +136,7 @@
                                 type="checkbox"
                                 value=""
                                 :checked="notApplicableFilter"
-                                class="size-4 rounded border-gray-400 bg-gray-100 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
+                                class="size-4 rounded border-gray-400 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
                                 @click="[(notApplicableFilter = !notApplicableFilter), updateCheckboxes()]"
                               />
                               <label
@@ -151,7 +151,7 @@
                                 type="checkbox"
                                 value=""
                                 :checked="notReviewedFilter"
-                                class="size-4 rounded border-gray-400 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-500 focus:ring-indigo-600 dark:bg-gray-700"
+                                class="size-4 rounded border-gray-400 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
                                 @click="[(notReviewedFilter = !notReviewedFilter), updateCheckboxes()]"
                               />
                               <label
@@ -189,7 +189,7 @@
                         leave-to-class="opacity-0"
                       >
                         <ListboxOptions
-                          class="absolute z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-base text-sm shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-700"
+                          class="absolute z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-sm shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700"
                         >
                           <ListboxOption
                             v-for="stat in status"
@@ -253,7 +253,7 @@
                         leave-to-class="opacity-0"
                       >
                         <ListboxOptions
-                          class="absolute z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-base text-sm shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-700"
+                          class="absolute z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-sm shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700"
                         >
                           <ListboxOption
                             v-for="stat in overrideStatus"
@@ -299,7 +299,7 @@
               <div class="max-h-96 overflow-y-auto">
                 <Disclosure v-for="(system, index) in systemListChecks" as="div" class="mt-2">
                   <div
-                    class="text-md grid h-16 grid-cols-12 items-center gap-4 rounded-lg bg-gray-200 px-4 py-2 text-left font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75 dark:bg-gray-300/5 dark:text-white dark:hover:bg-gray-900"
+                    class="grid h-16 grid-cols-12 items-center gap-4 rounded-lg bg-gray-200 px-4 py-2 text-left text-base font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75 dark:bg-gray-300/5 dark:text-white dark:hover:bg-gray-900"
                   >
                     <div class="col-span-3">
                       <input
@@ -312,7 +312,7 @@
                       {{ system.Assessment.System.name }}
                     </div>
 
-                    <div class="col-span-4 flex grid grid-cols-4 items-center gap-4">
+                    <div class="col-span-4 grid grid-cols-4 items-center gap-4">
                       <Listbox v-model="selected[index]">
                         <ListboxLabel class="col-span-1 text-sm font-medium text-gray-800 dark:text-gray-300"
                           >Current:
@@ -333,7 +333,7 @@
                             leave-to-class="opacity-0"
                           >
                             <ListboxOptions
-                              class="fixed z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-base text-sm shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-700"
+                              class="fixed z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-sm shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700"
                             >
                               <ListboxOption
                                 v-for="stat in status"
@@ -370,7 +370,7 @@
                       </Listbox>
                     </div>
 
-                    <div class="col-span-4 flex grid grid-cols-4 items-center gap-4">
+                    <div class="col-span-4 grid grid-cols-4 items-center gap-4">
                       <Listbox v-model="selectedOverride[index]">
                         <ListboxLabel class="col-span-1 text-sm font-medium text-gray-800 dark:text-gray-300"
                           >Override:
@@ -391,7 +391,7 @@
                             leave-to-class="opacity-0"
                           >
                             <ListboxOptions
-                              class="fixed z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-base text-sm shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-700"
+                              class="fixed z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-sm shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700"
                             >
                               <ListboxOption
                                 v-for="stat in overrideStatus"

@@ -133,7 +133,7 @@
                               leave-from="opacity-100"
                               leave-to="opacity-0"
                             >
-                              <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+                              <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
                             </TransitionChild>
 
                             <div class="fixed inset-0 z-10 overflow-y-auto">
@@ -446,7 +446,7 @@
                                                     leave-to-class="opacity-0"
                                                   >
                                                     <ListboxOptions
-                                                      class="absolute right-0 z-10 mt-2 w-64 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none"
+                                                      class="absolute right-0 z-10 mt-2 w-64 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-black/5 focus:outline-none"
                                                     >
                                                       <ListboxOption
                                                         v-for="option in roles"
@@ -514,7 +514,7 @@
                                                     leave-to-class="opacity-0"
                                                   >
                                                     <ListboxOptions
-                                                      class="absolute right-0 z-10 mt-2 w-64 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none"
+                                                      class="absolute right-0 z-10 mt-2 w-64 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-black/5 focus:outline-none"
                                                     >
                                                       <ListboxOption
                                                         v-for="option in roles"

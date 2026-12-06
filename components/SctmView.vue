@@ -48,11 +48,11 @@
                     "
                   >
                     <td
-                      class="break-word relative flex py-4 pl-4 pr-3 text-sm font-medium text-gray-600 dark:text-white sm:pl-0"
+                      class="relative flex break-words py-4 pl-4 pr-3 text-sm font-medium text-gray-600 dark:text-white sm:pl-0"
                     >
                       {{ controlRecord.abbreviation }}
                     </td>
-                    <td class="break-word whitespace-nowrap px-3 py-4 text-sm text-gray-600 dark:text-gray-300">
+                    <td class="whitespace-nowrap break-words px-3 py-4 text-sm text-gray-600 dark:text-gray-300">
                       {{ controlRecord.controlFamilyName }}
                     </td>
                     <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-600 dark:text-gray-300">
@@ -90,7 +90,7 @@
                     leave-from="opacity-100"
                     leave-to="opacity-0"
                   >
-                    <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+                    <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
                   </TransitionChild>
 
                   <div class="fixed inset-0 z-10 overflow-y-auto">

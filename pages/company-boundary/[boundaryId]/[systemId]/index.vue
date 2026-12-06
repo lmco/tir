@@ -156,7 +156,7 @@
               <div class="mt-8 flow-root">
                 <div class="-mx-4 -my-2 overflow-x-auto sm:-mx-6 lg:-mx-8">
                   <div class="inline-block min-w-full py-2 align-middle sm:px-6 lg:px-8">
-                    <div class="overflow-auto shadow ring-1 ring-black ring-opacity-5 sm:rounded-lg">
+                    <div class="overflow-auto shadow ring-1 ring-black/5 sm:rounded-lg">
                       <table class="min-w-full divide-y divide-gray-800">
                         <thead class="bg-gray-200 dark:bg-gray-900">
                           <tr>
@@ -215,7 +215,7 @@
                             "
                           >
                             <td
-                              class="break-word py-4 pl-4 pr-3 text-sm font-medium text-gray-800 dark:text-white sm:pl-6"
+                              class="break-words py-4 pl-4 pr-3 text-sm font-medium text-gray-800 dark:text-white sm:pl-6"
                             >
                               {{ stig.title }}
                             </td>
@@ -489,7 +489,7 @@
               leave-from="opacity-100"
               leave-to="opacity-0"
             >
-              <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+              <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
             </TransitionChild>
             <div class="fixed inset-0 z-10 overflow-y-auto">
               <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
@@ -547,7 +547,7 @@
               leave-from="opacity-100"
               leave-to="opacity-0"
             >
-              <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+              <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
             </TransitionChild>
             <div class="fixed inset-0 z-10 overflow-y-auto">
               <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">

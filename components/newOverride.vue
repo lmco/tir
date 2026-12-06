@@ -10,7 +10,7 @@
         leave-from="opacity-100"
         leave-to="opacity-0"
       >
-        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+        <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
       </TransitionChild>
 
       <div class="fixed inset-0 z-10 w-screen overflow-y-auto">
@@ -70,7 +70,7 @@
                 <div class="col-start-1 flex w-full max-w-sm">
                   <OverrideFilterDropdown v-model:select-all-filter="selectAllFilter" v-model:filters="filters" />
                 </div>
-                <div class="justify-left col-start-3 ml-16 flex w-full max-w-sm items-center">
+                <div class="col-start-3 ml-16 flex w-full max-w-sm items-center">
                   <div class="flex flex-col pl-6">
                     <div class="relative w-36">
                       <OverrideListBox v-model="selectedItem" :options="options" :label="selectedTab" />
@@ -95,7 +95,7 @@
                     v-model="overrideJustification"
                     rows="2"
                     name="overrideJustification"
-                    class="break-word block w-[340px] rounded-md border-0 bg-white py-1 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:bg-white/5 dark:text-white sm:text-sm sm:leading-6"
+                    class="block w-[340px] break-words rounded-md border-0 bg-white py-1 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:bg-white/5 dark:text-white sm:text-sm sm:leading-6"
                   />
                 </div>
                 <div class="flex">

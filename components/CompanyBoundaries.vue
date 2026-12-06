@@ -288,7 +288,7 @@
                             leave-from="opacity-100"
                             leave-to="opacity-0"
                           >
-                            <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+                            <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
                           </TransitionChild>
 
                           <div class="fixed inset-0 z-10 overflow-y-auto">
@@ -593,7 +593,7 @@
                                     leave-to-class="opacity-0"
                                   >
                                     <ListboxOptions
-                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                                     >
                                       <ListboxOption
                                         v-for="file in sortedStigLibrary"
@@ -655,7 +655,7 @@
                                     leave-to-class="opacity-0"
                                   >
                                     <ListboxOptions
-                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                                     >
                                       <ListboxOption
                                         v-for="file in sortedStigLibrary"
@@ -720,7 +720,7 @@
                                     leave-to-class="opacity-0"
                                   >
                                     <ListboxOptions
-                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                                     >
                                       <ListboxOption
                                         v-for="item in rmfLibrary"
@@ -782,7 +782,7 @@
                                     leave-to-class="opacity-0"
                                   >
                                     <ListboxOptions
-                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                                     >
                                       <ListboxOption
                                         v-for="item in rmfLibrary"
@@ -846,7 +846,7 @@
                                     leave-to-class="opacity-0"
                                   >
                                     <ListboxOptions
-                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                                     >
                                       <ListboxOption
                                         v-for="item in classLibrary"
@@ -905,7 +905,7 @@
                                     leave-to-class="opacity-0"
                                   >
                                     <ListboxOptions
-                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                                     >
                                       <ListboxOption
                                         v-for="item in classLibrary"
@@ -1015,7 +1015,7 @@
                 leave-from="opacity-100"
                 leave-to="opacity-0"
               >
-                <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+                <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
               </TransitionChild>
               <div class="fixed inset-0 z-10 overflow-y-auto">
                 <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
@@ -1037,7 +1037,7 @@
                             >Confirm STIG Baseline Changes
                           </DialogTitle>
                           <div class="mt-4 rounded-lg bg-gray-100/5 p-4">
-                            <p class="text-md flex justify-center font-semibold text-gray-600 dark:text-white">
+                            <p class="flex justify-center text-base font-semibold text-gray-600 dark:text-white">
                               {{ libraryLabel(originalStigLibrary) }}
                               <ArrowLongRightIcon class="mx-4 size-7 text-gray-600 dark:text-white" />
                               {{ libraryLabel(editBase) }}
@@ -1079,7 +1079,7 @@
                 leave-from="opacity-100"
                 leave-to="opacity-0"
               >
-                <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+                <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
               </TransitionChild>
 
               <div class="fixed inset-0 z-10 overflow-y-auto">

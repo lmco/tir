@@ -13,7 +13,7 @@
       >
         <div
           v-if="show"
-          class="pointer-events-auto mt-12 w-full max-w-sm overflow-hidden rounded-lg bg-white shadow-lg ring-1 ring-black ring-opacity-5 dark:bg-gray-600"
+          class="pointer-events-auto mt-12 w-full max-w-sm overflow-hidden rounded-lg bg-white shadow-lg ring-1 ring-black/5 dark:bg-gray-600"
         >
           <div class="p-4">
             <div class="flex items-start">

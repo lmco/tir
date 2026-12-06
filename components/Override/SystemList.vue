@@ -2,7 +2,7 @@
   <div v-for="(system, index) in overrides" :key="system.id" class="mt-2">
     <div class="ml-2 mt-2" as="div">
       <div
-        class="text-md h-18 grid grid-cols-12 items-center gap-4 rounded-lg bg-gray-200 px-4 py-2 text-left font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75 dark:bg-gray-300/5 dark:text-white dark:hover:bg-gray-900"
+        class="grid grid-cols-12 items-center gap-4 rounded-lg bg-gray-200 px-4 py-2 text-left text-base font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75 dark:bg-gray-300/5 dark:text-white dark:hover:bg-gray-900"
       >
         <div class="col-span-3 col-start-1">
           <input
@@ -44,7 +44,7 @@
             v-model="system.overrides[computedOverrideJustification]"
             rows="2"
             name="computedOverrideJustification"
-            class="break-word block w-[340px] rounded-md border-0 bg-white py-1 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:bg-white/5 dark:text-white sm:text-sm sm:leading-6"
+            class="block w-[340px] break-words rounded-md border-0 bg-white py-1 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:bg-white/5 dark:text-white sm:text-sm sm:leading-6"
           />
         </div>
       </div>

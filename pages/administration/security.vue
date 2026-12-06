@@ -49,7 +49,7 @@
       </div>
 
       <!-- Site Banner: Save button -->
-      <div class="flex w-24 items-start items-center justify-center">
+      <div class="flex w-24 items-center justify-center">
         <button
           type="button"
           class="text-sm font-semibold text-indigo-600 hover:bg-indigo-500"
@@ -104,7 +104,7 @@
         </div>
       </div>
       <!-- Login Banner: Save -->
-      <div class="flex w-24 items-start items-center justify-center">
+      <div class="flex w-24 items-center justify-center">
         <button
           type="button"
           class="text-sm font-semibold text-indigo-600 hover:bg-indigo-500"

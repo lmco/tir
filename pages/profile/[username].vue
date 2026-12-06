@@ -26,7 +26,7 @@
               <span class="mx-4 shrink-0">
                 <button
                   type="button"
-                  class="text-md font-semibold text-indigo-600 hover:text-indigo-500"
+                  class="text-base font-semibold text-indigo-600 hover:text-indigo-500"
                   @click="passwordEdit = true"
                 >
                   Change
@@ -109,7 +109,7 @@
                   leave-from-class="opacity-100"
                   leave-to-class="opacity-0"
                 >
-                  <div v-if="matchError" class="animate-fade ml-4 pt-2 text-sm text-red-500">
+                  <div v-if="matchError" class="ml-4 pt-2 text-sm text-red-500">
                     <ExclamationTriangleIcon class="inline-block size-5" aria-hidden="true" /> Passwords do not match!
                   </div>
                 </transition>
@@ -121,7 +121,7 @@
                   leave-from-class="opacity-100"
                   leave-to-class="opacity-0"
                 >
-                  <div v-if="changeSuccessful" class="animate-fade ml-4 pt-2 text-sm text-green-500">
+                  <div v-if="changeSuccessful" class="ml-4 pt-2 text-sm text-green-500">
                     <ShieldCheckIcon class="inline-block size-5" aria-hidden="true" /> Password changed successfully!
                   </div>
                 </transition>
@@ -170,7 +170,7 @@
               <span class="mx-4 shrink-0">
                 <button
                   type="button"
-                  class="text-md font-semibold text-indigo-600 hover:text-indigo-500"
+                  class="text-base font-semibold text-indigo-600 hover:text-indigo-500"
                   @click="tokenEdit = true"
                 >
                   Create
@@ -209,7 +209,7 @@
                 </div>
                 <div
                   v-if="showPopup"
-                  class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50"
+                  class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
                 >
                   <div class="bg-gray-100 dark:bg-gray-900">
                     <div class="mx-auto max-w-7xl">
@@ -260,7 +260,7 @@
                                 </table>
                                 <button
                                   @click="showPopup = false"
-                                  class="front-bold mt-4 rounded bg-red-500 px-4 py-2 text-white hover:bg-red-700"
+                                  class="mt-4 rounded bg-red-500 px-4 py-2 font-bold text-white hover:bg-red-700"
                                 >
                                   Close
                                 </button>
@@ -324,7 +324,7 @@
                                   <td class="whitespace-nowrap px-3 py-4 text-sm text-black dark:text-white">
                                     {{ token.date }}
                                   </td>
-                                  <td class="text-smtext-black whitespace-nowrap px-3 py-4 dark:text-white">
+                                  <td class="whitespace-nowrap px-3 py-4 text-sm text-black dark:text-white">
                                     {{ token.name }}
                                   </td>
                                   <td class="whitespace-nowrap px-6 py-4 text-right text-sm font-medium">

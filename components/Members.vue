@@ -10,7 +10,7 @@
         leave-from="opacity-100"
         leave-to="opacity-0"
       >
-        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+        <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
       </TransitionChild>
 
       <div class="fixed inset-0 z-10 w-screen overflow-y-auto">
@@ -36,8 +36,8 @@
                   {{ entityList.length }}
                 </h1>
                 <div v-show="editMemberList">
-                  <div class="max-w-contents mt-8 flex rounded-md">
-                    <div class="text-md self-center font-light text-gray-800 dark:text-white">Search Users:</div>
+                  <div class="mt-8 flex rounded-md">
+                    <div class="self-center text-base font-light text-gray-800 dark:text-white">Search Users:</div>
                     <div class="relative flex grow items-stretch pl-8 focus-within:z-10">
                       <Combobox v-model="selectedPerson" as="div" class="w-full">
                         <div class="relative flex">
@@ -54,7 +54,7 @@
 
                           <ComboboxOptions
                             v-if="filteredPeople.length > 0"
-                            class="max-w-content fixed z-10 mt-10 max-h-60 overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                            class="fixed z-10 mt-10 max-h-60 overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                           >
                             <ComboboxOption
                               v-for="user in filteredPeople"
@@ -119,7 +119,7 @@
                           leave-to-class="opacity-0"
                         >
                           <ListboxOptions
-                            class="absolute z-10 mt-2 w-36 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-gray-100 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none"
+                            class="absolute z-10 mt-2 w-36 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-gray-100 shadow-lg ring-1 ring-black/5 focus:outline-none"
                           >
                             <ListboxOption
                               v-for="(option, index) in Roles"
@@ -168,11 +168,11 @@
                       leave-from-class="opacity-100"
                       leave-to-class="opacity-0"
                     >
-                      <div v-if="userError" class="animate-fade pt-2 text-sm text-red-500">
+                      <div v-if="userError" class="pt-2 text-sm text-red-500">
                         <ExclamationTriangleIcon class="inline-block size-4" aria-hidden="true" /> Member already
                         added.
                       </div>
-                      <div v-else-if="roleError" class="animate-fade pt-2 text-sm text-red-500">
+                      <div v-else-if="roleError" class="pt-2 text-sm text-red-500">
                         <ExclamationTriangleIcon class="inline-block size-4" aria-hidden="true" /> Set another User to
                         Owner First.
                       </div>
@@ -227,7 +227,7 @@
                               <Listbox v-model="selected" as="div">
                                 <div class="relative">
                                   <ListboxButton
-                                    class="w-small relative cursor-pointer rounded-md bg-white py-1.5 pl-3 pr-10 text-left text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-600 sm:text-sm"
+                                    class="relative cursor-pointer rounded-md bg-white py-1.5 pl-3 pr-10 text-left text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-600 sm:text-sm"
                                   >
                                     <span class="block truncate">{{ selected.name }}</span>
                                     <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
@@ -241,7 +241,7 @@
                                     leave-to-class="opacity-0"
                                   >
                                     <ListboxOptions
-                                      class="absolute z-10 mt-1 max-h-60 w-full rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                      class="absolute z-10 mt-1 max-h-60 w-full rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                                     >
                                       <ListboxOption
                                         v-for="person in Roles"
@@ -315,7 +315,7 @@
               <div class="mt-5 text-center">
                 <button
                   type="button"
-                  class="w-sm inline-flex justify-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  class="inline-flex justify-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                   @click="[$emit('openClose', false), reloadNuxtApp({ ttl: 100 })]"
                 >
                   Back to {{ pluralCommon }}

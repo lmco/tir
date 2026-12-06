@@ -25,7 +25,7 @@
         leave-to-class="opacity-0"
       >
         <ListboxOptions
-          class="absolute left-0 z-50 mt-1 max-h-60 w-36 overflow-auto rounded-md bg-white text-sm shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-700"
+          class="absolute left-0 z-50 mt-1 max-h-60 w-36 overflow-auto rounded-md bg-white text-sm shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700"
         >
           <ListboxOption v-for="option in options" :key="option" v-slot="{ active, selected }" :value="option">
             <li

@@ -42,7 +42,7 @@
                     @click="[(loading = true), viewVuln(vuln.id, summary.boundaryInfo.id)]"
                   >
                     <td
-                      class="break-word group relative flex py-4 pl-4 pr-3 text-sm font-medium text-gray-600 dark:text-white sm:pl-0"
+                      class="group relative flex break-words py-4 pl-4 pr-3 text-sm font-medium text-gray-600 dark:text-white sm:pl-0"
                     >
                       <div v-if="vuln.status !== 'Open'">
                         <LinkSlashIcon class="size-5" />
@@ -66,7 +66,7 @@
                       <div class="group relative flex">
                         {{ vuln.riskFactor }}
                         <div v-if="vuln.riskOverride">
-                          <ShieldExclamationIcon class="hover-text size-6 pl-1" />
+                          <ShieldExclamationIcon class="size-6 pl-1" />
                           <div
                             class="absolute bottom-full left-1/2 mb-2 hidden -translate-x-1/2 rounded bg-gray-400 px-2 py-1 text-xs text-white group-hover:block dark:bg-gray-800"
                           >
@@ -82,7 +82,7 @@
                         ""
                       }}
                     </td>
-                    <td class="align-right whitespace-nowrap px-3 py-4 text-sm text-gray-600 dark:text-gray-300">
+                    <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-600 dark:text-gray-300">
                       {{ vuln.NessusReportItems.length }}
                     </td>
                   </tr>
@@ -99,7 +99,7 @@
                     leave-from="opacity-100"
                     leave-to="opacity-0"
                   >
-                    <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+                    <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
                   </TransitionChild>
                   <div class="fixed inset-0 z-10 overflow-y-auto">
                     <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
