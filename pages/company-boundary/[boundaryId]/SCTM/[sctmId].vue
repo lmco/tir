@@ -57,7 +57,7 @@
                                           : 'text-gray-200',
                           '  group flex gap-x-3 rounded-md p-2 text-sm font-semibold leading-6',
                         ]"
-                        @click="[(item.current = !item.current), addFilter(item.name), getFilterItems()]"
+                        @click.prevent="[(item.current = !item.current), addFilter(item.name)]"
                       >
                         <span
                           :class="[
@@ -90,11 +90,11 @@
                     class="mx-auto mt-1 grid max-w-2xl grid-cols-1 gap-x-8 gap-y-16 border-t border-gray-500 lg:mx-0 lg:max-w-none lg:grid-cols-3"
                   ></div>
                   <ul role="list" class="-mx-2 mt-2 max-h-96 space-y-1 overflow-hidden hover:overflow-y-auto">
-                    <li v-for="check in getFilterItems()" :key="check.id">
+                    <li v-for="check in filteredItems" :key="check.ControlRecordItemId">
                       <a
                         :href="'#'"
                         class="group flex items-center rounded-md bg-white p-2 text-sm font-semibold leading-6 text-gray-800 dark:bg-gray-800 dark:text-white"
-                        @click="[findCheck(check.ControlRecordItemId), setFields(check)]"
+                        @click.prevent="[findCheck(check.ControlRecordItemId), setFields(check)]"
                       >
                         <span
                           :class="[
@@ -464,18 +464,10 @@ const statusMap = {
   3: "Not-Applicable",
   4: "Not Reviewed",
 };
-function getFilterItems() {
-  if (selectedFilter.value.length === 0) {
-    return listOfItems.value;
-  } else {
-    const filteredList = listOfItems.value.filter((item) => {
-      const statusName = statusMap[item.ComplianceStatusId];
-      return selectedFilter.value.includes(statusName);
-    });
-
-    return filteredList;
-  }
-}
+const filteredItems = computed(() => {
+  if (selectedFilter.value.length === 0) return listOfItems.value;
+  return listOfItems.value.filter((item) => selectedFilter.value.includes(statusMap[item.ComplianceStatusId]));
+});
 
 function addFilter(name) {
   if (selectedFilter.value.findIndex((o) => o === name) !== -1) {
