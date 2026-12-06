@@ -51,14 +51,8 @@
 </template>
 
 <script setup lang="ts">
-interface DropdownItem {
-  id: number;
-  name: string;
-}
-
 const props = defineProps({
   evaluationItem: { type: Object, required: true },
-  complianceStatus: { type: Array as PropType<DropdownItem[]>, required: true },
 });
 
 const item = toRef(props, "evaluationItem");
