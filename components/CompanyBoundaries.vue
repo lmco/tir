@@ -22,7 +22,7 @@
       ></div>
 
       <!-- Breadcrumb -->
-      <nav class="flex pb-5" aria-label="Breadcrumb">
+      <nav class="flex pb-5" aria-label="Breadcrumb" :inert="openingFavoriteTier">
         <ol role="list" class="flex items-center space-x-4">
           <li>
             <div>
@@ -90,7 +90,11 @@
         <div class="flow-root">
           <div class="-mx-4 -my-2 sm:-mx-6 lg:-mx-8">
             <div class="inline-block min-w-full py-2 align-middle sm:px-6 lg:px-8">
-              <table class="min-w-full divide-y divide-gray-400/20 dark:divide-gray-200/10">
+              <table
+                class="min-w-full divide-y divide-gray-400/20 dark:divide-gray-200/10"
+                :inert="openingFavoriteTier"
+                :aria-busy="openingFavoriteTier"
+              >
                 <thead>
                   <tr class="hover:bg-gray-300 dark:hover:bg-gray-900/50">
                     <th
@@ -1243,6 +1247,8 @@ import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
 import { useAliasStore } from "~/stores/AliasStorage";
 const aliasStore = useAliasStore();
 const route = useRoute();
+const favoriteTierId = route.query.favoriteTierId;
+const openingFavoriteTier = ref(Boolean(favoriteTierId));
 const showErrorNotification = ref(false);
 const errorObject = ref();
 const errorName = ref("");
@@ -1273,8 +1279,13 @@ const boundaryTerm = aliasStore.BoundaryAlias;
 const companyTerm = aliasStore.CompanyAlias;
 const favorites = ref();
 
+let latestFavoritesRequest = 0;
 const loadFavorites = async () => {
-  favorites.value = await $fetch("/api/favorites/list");
+  const request = ++latestFavoritesRequest;
+  const response = await $fetch("/api/favorites/list");
+  if (request === latestFavoritesRequest) {
+    favorites.value = response;
+  }
 };
 
 onMounted(async () => {
@@ -1286,9 +1297,12 @@ onMounted(async () => {
     setTimeout(() => (showErrorNotification.value = false), 6000);
   }
 
-  const favoriteTierId = route.query.favoriteTierId;
   if (favoriteTierId) {
-    await loadFavoriteTier(Number(favoriteTierId));
+    try {
+      await loadFavoriteTier(Number(favoriteTierId));
+    } finally {
+      openingFavoriteTier.value = false;
+    }
   }
 });
 

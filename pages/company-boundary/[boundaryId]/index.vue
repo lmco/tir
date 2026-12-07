@@ -1545,8 +1545,13 @@ const roles = Object.keys(SystemRoles).map((key) => ({
 
 const favorites = ref();
 
+let latestFavoritesRequest = 0;
 const loadFavorites = async () => {
-  favorites.value = await $fetch("/api/favorites/list");
+  const request = ++latestFavoritesRequest;
+  const response = await $fetch("/api/favorites/list");
+  if (request === latestFavoritesRequest) {
+    favorites.value = response;
+  }
 };
 
 const isFavorite = computed(() => {
