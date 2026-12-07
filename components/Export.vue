@@ -535,7 +535,16 @@ const { boundaryId, open, boundaryName } = props;
 const notificationStore = useNotificationStore();
 
 async function downloadBlob(url: string, filename: string, init?: RequestInit) {
-  const response = await fetch(url, init);
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch {
+    notificationStore.addNotification({
+      type: "error",
+      message: "Export failed. The server could not be reached.",
+    });
+    return;
+  }
   if (!response.ok) {
     notificationStore.addNotification({
       type: "error",
