@@ -790,7 +790,9 @@
                                     class="relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:text-sm sm:leading-6"
                                   >
                                     <span class="inline-flex w-full truncate">
-                                      <span class="truncate text-xs">{{ editPolicyDoc?.title ?? "Select an RMF version" }}</span>
+                                      <span class="truncate text-xs">{{
+                                        editPolicyDoc?.title ?? "Select an RMF version"
+                                      }}</span>
                                       <!-- <span class="text-xs truncate"> Classified </span> -->
                                       <!-- <span class="ml-2 truncate text-gray-500">{{ base.date }}</span> -->
                                     </span>
@@ -1249,6 +1251,7 @@ import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
 import { useAliasStore } from "~/stores/AliasStorage";
 const aliasStore = useAliasStore();
 const route = useRoute();
+const router = useRouter();
 const favoriteTierId = route.query.favoriteTierId;
 const openingFavoriteTier = ref(Boolean(favoriteTierId));
 const showErrorNotification = ref(false);
@@ -1281,6 +1284,12 @@ const boundaryTerm = aliasStore.BoundaryAlias;
 const companyTerm = aliasStore.CompanyAlias;
 const favorites = ref();
 
+let isUnmounted = false;
+
+onBeforeUnmount(() => {
+  isUnmounted = true;
+});
+
 let latestFavoritesRequest = 0;
 const loadFavorites = async () => {
   const request = ++latestFavoritesRequest;
@@ -1301,7 +1310,14 @@ onMounted(async () => {
 
   if (favoriteTierId) {
     try {
-      await loadFavoriteTier(Number(favoriteTierId));
+      const opened = await loadFavoriteTier(Number(favoriteTierId));
+
+      if (opened && !isUnmounted && route.query.favoriteTierId === favoriteTierId) {
+        const query = { ...route.query };
+        delete query.favoriteTierId;
+
+        await router.replace({ path: route.path, query, hash: route.hash });
+      }
     } finally {
       openingFavoriteTier.value = false;
     }
@@ -1456,19 +1472,25 @@ async function loadFavoriteTier(id) {
 
       currentTierId = company.parentId;
     }
-    await updateList(id);
-    pages.value.length = 0;
+    if (isUnmounted) return false;
 
+    await updateList(id);
+
+    if (isUnmounted) return false;
+
+    pages.value.length = 0;
     for (const page of breadcrumbPages) {
       addBreadcrumb(page);
     }
-
     tierId.value = id;
-
+    return true;
   } catch (error) {
+    if (isUnmounted) return false;
+
     errorObject.value = error;
     showErrorNotification.value = true;
     setTimeout(() => (showErrorNotification.value = false), 6000);
+    return false;
   }
 }
 
