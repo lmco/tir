@@ -2,10 +2,10 @@
   <div class="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
     <div class="rounded-lg bg-white py-4 dark:bg-gray-800">
       <div class="mx-auto max-w-7xl px-6 lg:px-8">
-        <div class="mx-0 mx-auto max-w-2xl max-w-none space-y-16 sm:space-y-20">
+        <div class="mx-auto max-w-none space-y-16 sm:space-y-20">
           <div class="flex-auto">
             <a class="mb-2 flex cursor-pointer text-indigo-500 hover:text-indigo-400" @click="backButton()">
-              <ArrowUturnLeftIcon class="mr-2 h-5 w-5" />
+              <ArrowUturnLeftIcon class="mr-2 size-5" />
               <p>Back</p>
             </a>
             <div class="flex items-center">
@@ -13,14 +13,13 @@
                 {{ BoundaryName }}
               </h4>
               <h4 class="pl-4 text-base tracking-tight text-gray-800 dark:text-white">{{ evaluation.title }}</h4>
-              <h5 class="flex-inlinee text-md ml-6 tracking-tight text-gray-800 dark:text-white">
+              <h5 class="ml-6 text-base tracking-tight text-gray-800 dark:text-white">
                 v{{ evaluation.version }}r{{ evaluation.stigRelease }}
               </h5>
-              <h5 class="text-md ml-6 inline-flex tracking-tight text-gray-800 dark:text-white">
+              <h5 class="ml-6 inline-flex text-base tracking-tight text-gray-800 dark:text-white">
                 {{ evaluation.stigDate }}
               </h5>
             </div>
-            <div>{{ assessmentId }}</div>
             <div
               class="mx-auto mt-5 grid max-w-2xl grid-cols-1 gap-x-8 gap-y-16 border-t border-gray-500 lg:mx-0 lg:max-w-none lg:grid-cols-3"
             ></div>
@@ -33,12 +32,12 @@
               <ul role="list" class="flex flex-1 flex-col gap-y-4">
                 <!-- Status Filters -->
                 <li>
-                  <div class="text-xs font-semibold leading-6 text-gray-800 dark:text-white">Filters</div>
+                  <div class="text-xs font-semibold leading-6 text-gray-800 dark:text-white">Status</div>
                   <div
                     class="mx-auto mt-1 grid max-w-2xl grid-cols-1 gap-x-8 gap-y-16 border-t border-gray-500 lg:mx-0 lg:max-w-none lg:grid-cols-3"
                   ></div>
                   <ul role="list" class="-mx-2 space-y-1">
-                    <li v-for="(item, index) in filter" :key="item.name">
+                    <li v-for="(item, index) in statusFilter" :key="item.name">
                       <a
                         :href="item.href"
                         :class="[
@@ -61,7 +60,7 @@
                                           : 'text-gray-200',
                           '  group flex gap-x-3 rounded-md p-2 text-sm font-semibold leading-6',
                         ]"
-                        @click="[(item.current = !item.current), addFilter(item.name), getFilterItems()]"
+                        @click.stop="[(item.current = !item.current), addFilter(item.name), getFilterItems()]"
                       >
                         <span
                           :class="[
@@ -72,7 +71,7 @@
                                 : index === 2
                                   ? 'bg-sky-500'
                                   : 'bg-amber-500',
-                            'relative inline-flex h-2 w-2 self-center rounded-full ',
+                            'relative inline-flex size-2 self-center rounded-full ',
                           ]"
                         ></span>
                         {{ item.name }}
@@ -87,9 +86,78 @@
                   </ul>
                 </li>
 
+                <li>
+                  <div class="text-xs font-semibold leading-6 text-gray-800 dark:text-white">
+                    Severity
+                  </div>
+
+                  <div
+                    class="mx-auto mt-1 grid max-w-2xl grid-cols-1 gap-x-8 gap-y-16 border-t border-gray-500 lg:mx-0 lg:max-w-none lg:grid-cols-3"
+                  ></div>
+
+                  <ul role="list" class="-mx-2 space-y-1">
+                    <li v-for="(item, index) in severityFilter" :key="item.name">
+                      <a
+                        href="#"
+                        :class="[
+                          item.current
+                            ? index === 0
+                              ? 'text-red-500 hover:text-red-400'
+                              : index === 1
+                                ? 'text-orange-500 hover:text-orange-400'
+                                : 'text-yellow-500 hover:text-yellow-400'
+                            : index === 0
+                              ? 'text-gray-400 hover:text-red-500'
+                              : index === 1
+                                ? 'text-gray-400 hover:text-orange-500'
+                                : 'text-gray-400 hover:text-yellow-500',
+                          'group flex gap-x-3 rounded-md p-2 text-sm font-semibold leading-6',
+                        ]"
+                        @click.prevent="
+                          [
+                            (item.current = !item.current),
+                            addFilter(item.name),
+                          ]
+                        "
+                      >
+                        <span
+                          :class="[
+                            index === 0
+                              ? 'bg-red-500'
+                              : index === 1
+                                ? 'bg-orange-500'
+                                : 'bg-yellow-500',
+                            'relative inline-flex size-2 self-center rounded-full',
+                          ]"
+                        ></span>
+
+                        {{ item.name }}
+
+                        <span
+                          v-if="item.count"
+                          class="ml-auto w-9 min-w-max whitespace-nowrap rounded-full bg-white px-2.5 py-0.5 text-center text-xs font-medium leading-5 text-gray-800 ring-1 ring-inset ring-gray-700 dark:bg-gray-900 dark:text-white"
+                        >
+                          {{ item.count }}
+                        </span>
+                      </a>
+                    </li>
+                  </ul>
+                </li>
+
                 <!-- Check Select -->
                 <li>
-                  <div class="text-xs font-semibold leading-6 text-gray-800 dark:text-white">Checks</div>
+                  <div class="flex items-center justify-between">
+                    <div class="text-xs font-semibold leading-6 text-gray-800 dark:text-white">
+                      Checks
+                    </div>
+                    <button
+                      type="button"
+                      class="text-xs text-gray-400 hover:text-indigo-500"
+                      @click="showSeverity = !showSeverity"
+                    >
+                      {{ showSeverity ? "Hide severity" : "Show severity" }}
+                    </button>
+                  </div>
                   <div
                     class="mx-auto mt-1 grid max-w-2xl grid-cols-1 gap-x-8 gap-y-16 border-t border-gray-500 lg:mx-0 lg:max-w-none lg:grid-cols-3"
                   ></div>
@@ -98,10 +166,10 @@
                       <a
                         :href="'#'"
                         class="group flex items-center rounded-md bg-white p-2 text-sm font-semibold leading-6 text-gray-800 dark:bg-gray-800 dark:text-white"
-                        @click="
+                        @click.stop="
                           [
                             findCheck(check.id),
-                            (editId = check.EvaluationItems[0].id),
+                            (editId = check.EvaluationItems?.[0]?.id ?? null),
                             (editFinding = updateFinding(check.AssessmentItems)),
                             (editComments = updateComment(check.AssessmentItems)),
                             setFields(check),
@@ -139,7 +207,7 @@
                             'max-h-6 text-2xl',
                           ]"
                         >
-                          <ClipboardDocumentCheckIcon v-if="checkHasStatusOverride(check)" class="ml-2 h-5 w-5" />
+                          <ClipboardDocumentCheckIcon v-if="checkHasStatusOverride(check)" class="ml-2 size-5" />
                         </span>
 
                         <span
@@ -157,7 +225,13 @@
                             'max-h-6 text-2xl',
                           ]"
                         >
-                          <LockClosedIcon class="h-5 w-5" />
+                          <LockClosedIcon class="size-5" />
+                        </span>
+                        <span
+                          v-if="showSeverity"
+                          class="ml-auto rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+                        >
+                          {{ stigSeverityToCat(check.effectiveSeverity) }}
                         </span>
                       </a>
                     </li>
@@ -166,7 +240,7 @@
               </ul>
             </nav>
           </aside>
-          <main class="flex-auto px-4 px-6 lg:px-0">
+          <main class="flex-auto px-6 lg:px-0">
             <!-- CHECK INFO BOX -->
             <div class="flex items-center justify-between">
               <div class="min-w-0 flex-1">
@@ -175,20 +249,20 @@
                 </h2>
                 <div class="mt-1 flex flex-col sm:mt-0 sm:flex-row sm:flex-wrap sm:space-x-6">
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
-                    <DocumentCheckIcon class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500" aria-hidden="true" />
+                    <DocumentCheckIcon class="mr-1.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
                     {{ listOfChecks[assessmentId].rule_id }}
                   </div>
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
-                    <RectangleGroupIcon class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500" aria-hidden="true" />
+                    <RectangleGroupIcon class="mr-1.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
                     {{ listOfChecks[assessmentId].group_title }}
                   </div>
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
-                    <ShieldExclamationIcon class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500" aria-hidden="true" />
-                    {{ listOfChecks[assessmentId].severity }}
+                    <ShieldExclamationIcon class="mr-1.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
+                    Severity: {{ stigSeverityToCat(listOfChecks[assessmentId].effectiveSeverity) }}
                   </div>
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
                     <DocumentMagnifyingGlassIcon
-                      class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500"
+                      class="mr-1.5 size-5 shrink-0 text-gray-500"
                       aria-hidden="true"
                     />
                     {{ listOfChecks[assessmentId].class }}
@@ -201,11 +275,11 @@
                     <div
                       class="inline-flex items-center gap-x-1.5 rounded-l-md bg-indigo-600 px-3 py-2 text-white shadow-sm"
                     >
-                      <CheckIcon class="-ml-0.5 h-5 w-5" aria-hidden="true" />
+                      <CheckIcon class="-ml-0.5 size-5" aria-hidden="true" />
                       <p class="text-sm font-semibold">{{ selected.title }}</p>
                     </div>
                     <ListboxButton class="inline-flex items-center rounded-l-none rounded-r-md bg-indigo-600 p-2">
-                      <ChevronDownIcon class="h-5 w-5 text-white" aria-hidden="true" />
+                      <ChevronDownIcon class="size-5 text-white" aria-hidden="true" />
                     </ListboxButton>
                   </div>
                 </div>
@@ -220,27 +294,27 @@
             <div class="mt-4 max-w-5xl rounded-md bg-gray-900/5 p-4 underline-offset-2 dark:bg-gray-300/5">
               <div class="max-h-80 overflow-y-auto pr-6">
                 <h1 class="text-black underline dark:text-white">Rule Title:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ listOfChecks[assessmentId].rule_title }}
                 </p>
 
-                <h1 class="text-md text-black underline dark:text-white">Discussion:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <h1 class="text-base text-black underline dark:text-white">Discussion:</h1>
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ listOfChecks[assessmentId].vuln_discuss }}
                 </p>
 
-                <h1 class="text-md text-black underline dark:text-white">Check Text:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <h1 class="text-base text-black underline dark:text-white">Check Text:</h1>
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ listOfChecks[assessmentId].check_check_content }}
                 </p>
 
-                <h1 class="text-md text-black underline dark:text-white">Fix Text:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <h1 class="text-base text-black underline dark:text-white">Fix Text:</h1>
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ listOfChecks[assessmentId].fixtext }}
                 </p>
               </div>
 
-              <label for="finding" class="text-md mt-5 block leading-6 text-black underline dark:text-white"
+              <label for="finding" class="mt-5 block text-base leading-6 text-black underline dark:text-white"
                 >Finding Details:
               </label>
               <div class="mt-2">
@@ -253,7 +327,7 @@
                   class="block w-full rounded-md border-0 bg-gray-500/5 py-1.5 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-gray-700 dark:text-gray-300 sm:text-sm sm:leading-6"
                 />
               </div>
-              <label for="comments" class="text-md mt-5 block leading-6 text-black underline dark:text-white"
+              <label for="comments" class="mt-5 block text-base leading-6 text-black underline dark:text-white"
                 >Comments:
               </label>
               <div class="mb-5 mt-2">
@@ -271,11 +345,11 @@
                 <DisclosureButton
                   :class="[
                     open ? 'bg-gray-300 dark:bg-gray-900' : 'rounded-b-lg bg-gray-900/10 dark:bg-gray-300/5',
-                    'flex h-16 w-full items-center justify-between rounded-t-lg  px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500  focus-visible:ring-opacity-75 dark:text-white dark:hover:bg-gray-900',
+                    'flex h-16 w-full items-center justify-between rounded-t-lg  px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75 dark:text-white dark:hover:bg-gray-900',
                   ]"
                 >
                   POAM Fields
-                  <ChevronRightIcon :class="[open && 'rotate-90 transform', 'h-6 w-6']" />
+                  <ChevronRightIcon :class="[open && 'rotate-90', 'size-6']" />
                 </DisclosureButton>
                 <transition
                   enter-active-class="transition duration-100 ease-out"
@@ -286,16 +360,17 @@
                   leave-to-class="transform scale-95 opacity-0"
                 >
                   <DisclosurePanel
-                    class="h-84 text-md w-full rounded-b-lg bg-gray-300/5 px-4 py-4 text-left font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75"
+                    class="w-full rounded-b-lg bg-gray-300/5 p-4 text-left text-base font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75"
                   >
-                    <PoamFields :evaluation-item="evaluationItem" />
+                    <PoamFields v-if="evaluationItem" :evaluation-item="evaluationItem" />
                   </DisclosurePanel>
                 </transition>
               </Disclosure>
 
               <div class="mt-4 flex justify-end">
                 <button
-                  class="inline-flex items-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  class="inline-flex items-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
+                  :disabled="!editId"
                   @click="editAssessmentApi()"
                 >
                   Save
@@ -347,10 +422,11 @@ import {
 import { Listbox, ListboxButton, Disclosure, DisclosureButton, DisclosurePanel } from "@headlessui/vue";
 import { storeToRefs } from "pinia";
 import { useIdStorageStore } from "~~/stores/IdStorage";
-import { catSeverityToStig, stigSeverityToCat } from "~/utils/stig";
+import { stigSeverityToCat } from "~/utils/stig";
 
 const route = useRoute();
 const showErrorNotification = ref(false);
+const showSeverity = ref(false);
 const errorObject = ref();
 const store = useIdStorageStore();
 const { assessmentId, selectedFilterStore, BoundaryName } = storeToRefs(store);
@@ -366,23 +442,13 @@ const { data: evaluation, error: queryError } = await useFetch("/api/evaluation/
   query: stigBoundary,
   key: "evaluationAPI",
 });
-if (queryError.value && queryError.value.statusCode === 404) {
+if (queryError.value?.statusCode === 404) {
   await useFetch("/api/evaluation/create", {
     method: "POST",
     body: stigBoundary,
   });
-
-  refreshNuxtData("evaluationAPI");
+  await refreshNuxtData("evaluationAPI");
 }
-
-// const rawOverrideData = await useFetch("/api/override/listAll", {
-//   method: "GET",
-//   query: {
-//     boundaryId: route.params.boundaryId,
-//     stigId: route.params.StigId,
-//     stigDatumId: listOfChecks[checkData].id,
-//   },
-// });
 
 // Filter Items
 const stigDatumItems = computed(() => {
@@ -400,7 +466,21 @@ const notReviewedCount = countByStatus("Not_Reviewed");
 const checkHasStatusOverride = (check) => {
   return check.AssessmentItems.some((item) => item.statusOverride);
 };
-const filter = [
+
+function countBySeverity(severity) {
+  return computed(
+    () =>
+      stigDatumItems.value.filter(
+        (item) => stigSeverityToCat(item.effectiveSeverity) === severity,
+      ).length,
+  );
+}
+
+const catICount = countBySeverity("CAT I");
+const catIICount = countBySeverity("CAT II");
+const catIIICount = countBySeverity("CAT III");
+
+const statusFilter = [
   {
     name: "Open",
     href: "#",
@@ -430,28 +510,72 @@ const filter = [
     current: selectedFilterStore.value.find((o) => o === "Not_Reviewed"),
   },
 ];
+
+const severityFilter = [
+  {
+    name: "CAT I",
+    count: catICount,
+    current: selectedFilterStore.value.includes("CAT I"),
+  },
+  {
+    name: "CAT II",
+    count: catIICount,
+    current: selectedFilterStore.value.includes("CAT II"),
+  },
+  {
+    name: "CAT III",
+    count: catIIICount,
+    current: selectedFilterStore.value.includes("CAT III"),
+  },
+];
 const selectedFilter = selectedFilterStore;
 
+const statusFilterNames = [
+  "Open",
+  "NotAFinding",
+  "Not_Applicable",
+  "Not_Reviewed",
+];
+
+const severityFilterNames = [
+  "CAT I",
+  "CAT II",
+  "CAT III",
+];
 function getFilterItems() {
-  if (selectedFilter.value.length === 0) {
-    return stigDatumItems.value;
-  } else {
-    const filteredList = stigDatumItems.value.filter((item) => {
-      return selectedFilter.value.includes(item.status);
-    });
-    return filteredList;
-  }
+  const selectedStatuses = selectedFilter.value.filter((filter) =>
+    statusFilterNames.includes(filter),
+  );
+
+  const selectedSeverities = selectedFilter.value.filter((filter) =>
+    severityFilterNames.includes(filter),
+  );
+
+  return stigDatumItems.value.filter((item) => {
+    const matchesStatus =
+      selectedStatuses.length === 0 ||
+      selectedStatuses.includes(item.status);
+
+    const effectiveSeverity =
+      stigSeverityToCat(item.effectiveSeverity);
+
+    const matchesSeverity =
+      selectedSeverities.length === 0 ||
+      selectedSeverities.includes(effectiveSeverity);
+
+    return matchesStatus && matchesSeverity;
+  });
 }
 
 function addFilter(name) {
-  if (selectedFilter.value.findIndex((o) => o === name) !== -1) {
-    const del = selectedFilter.value.findIndex((o) => o === name);
-    selectedFilter.value.splice(del, 1);
-    selectedFilterStore.value = selectedFilter.value;
+  const index = selectedFilter.value.findIndex((filter) => filter === name);
+
+  if (index !== -1) {
+    selectedFilter.value.splice(index, 1);
   } else {
     selectedFilter.value.push(name);
-    selectedFilterStore.value = selectedFilter.value;
   }
+  selectedFilterStore.value = selectedFilter.value;
 }
 
 const listOfChecks = computed(() => {
@@ -506,19 +630,19 @@ async function backButton() {
 // POAM Fields
 
 function setFields(check) {
-  evaluationItem.value = check.EvaluationItems[0];
+  evaluationItem.value = check.EvaluationItems?.[0] ?? null;
   checkStatus.value = listOfChecks.value[assessmentId.value].status;
   startingPosition.value = statusOptions.findIndex((o) => o.title === checkStatus.value);
   selected.value = statusOptions[startingPosition.value];
 }
 
 // Edit API
-const editId = ref(listOfChecks.value[assessmentId.value].EvaluationItems[0].id);
+const editId = ref(listOfChecks.value[assessmentId.value]?.EvaluationItems?.[0]?.id ?? null);
 const editFinding = ref();
 const editComments = ref();
 let findingList = "";
 let commentList = "";
-const assessmentList = listOfChecks.value[assessmentId.value].AssessmentItems;
+const assessmentList = listOfChecks.value[assessmentId.value]?.AssessmentItems ?? [];
 for (let i = 0; i < assessmentList.length; i++) {
   const systemName = assessmentList[i].Assessment.System?.name || assessmentList[i].Assessment.System?.nam || "unknown";
 
@@ -562,6 +686,7 @@ function updateComment(newAssessmentList) {
 }
 
 async function editAssessmentApi() {
+  if (!editId.value || !evaluationItem.value) return;
   try {
     const milestoneText = [];
     evaluationItem.value.Milestones.forEach((o) => {
@@ -615,13 +740,13 @@ const overrideData = computed(() => {
   return data.AssessmentItems.map((item) => {
     // Find overrides related to the current system
     const systemOverrides = data.Overrides.filter((override) => override.systemId === item.Assessment.System.id);
-
+    const severityLock = systemOverrides.find((override) => override.type === "severity",);
     // Build the system object with the necessary properties
     return {
       id: item.id,
       systemId: item.Assessment.System.id,
       name: item.Assessment.System.name,
-      severity: stigSeverityToCat(item.severityOverride || data.severity), // default to StigData severity if no override
+      severity: severityLock?.value || stigSeverityToCat(item.severityOverride || data.severity), // default to StigData severity if no override
       status: item.statusOverride || item.status, // use statusOverride if available, otherwise use item status
       overrides: {
         id: data.id,

@@ -1,53 +1,52 @@
-import { Boundary_User, BoundaryRole, System } from "~/db/models";
-import { Boundary } from "~/db/models/boundary";
 import { StigOverride } from "~/db/models/stigOverride";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
-  const systemId = body.systemId;
 
-  const rawToken = getCookie(event, "tirtoken");
-  let userId: number;
-
-  userId = 1;
-
-  if (!systemId) {
-    throw createError({
-      statusCode: 399,
-      statusMessage: `SystemId required.`,
-    });
-  }
-
-  const system = await System.findOne({
-    include: {
-      model: Boundary,
-      include: [
-        {
-          model: Boundary_User,
-          include: [{ model: BoundaryRole }],
-        },
-      ],
-    },
-    where: {
-      id: systemId,
-    },
-  });
-
-  if (!system) {
+  if (!body.systemId) {
     throw createError({
       statusCode: 400,
-      statusMessage: `Unable to find System`,
+      statusMessage: `systemId required.`,
     });
   }
-  const boundaryUser = system?.Boundary?.Boundary_User?.find(
-    (boundaryUser) => boundaryUser.id === userId,
-  );
 
-  if (boundaryUser) {
-    console.log("foundUser");
+  const systemId = body.systemId;
+  const checkResult = await userCheck(event, systemId, undefined, undefined);
+
+  if (!checkResult.BoundaryRoleId) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: "Not a member of the Boundary",
+    });
   }
+  if (checkResult.BoundaryRoleId === 4) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: "Reviewers are unable to remove override locks",
+    });
+  }
+  if (!body.overrideType || !body.stigDatumId) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: `overrideType and stigDatumId are both required.`,
+    });
+  }
+  const overrideType = body.overrideType;
+  const stigDatumId = body.stigDatumId;
 
-  await StigOverride.destroy({ where: { StigDatumId: body.id } });
+  const removed = await sequelize.transaction(async (transaction) => {
+    const count = await StigOverride.destroy({
+      where: {
+        type: overrideType,
+        SystemId: systemId,
+        StigDatumId: stigDatumId,
+      },
+      transaction,
+    });
 
-  return { success: true };
+    if (count > 0) await touchSystem(systemId, transaction);
+    return count;
+  });
+
+  return { success: true, removed };
 });
