@@ -8,8 +8,8 @@ decision-makers: Mark Rivera
 
 ## Context and Problem Statement
 
-ADR 0001 moves login onto an Identity table resolved by provider and external
-key. Like ADR 0001, this ADR takes as its starting point main after
+ADR 0001 moves external login onto an Identity table resolved by provider and
+external key. Like ADR 0001, this ADR takes as its starting point main after
 lmco/tir#14.
 
 The external keys are not stored today. OIDC checks the subject and discards
@@ -77,14 +77,14 @@ differs. Addresses are compared exactly, case included, as today's lookup and
 the unique `email` column do, here and for the reservation below. Where the
 provider's verified-email setting from lmco/tir#14 is on, an address the
 provider reports as unverified binds nothing. An address the provider says
-nothing about is accepted, as it is at sign-in today. This is the one place a
-login is tied to a User by email. When no provider of an account's method is
-enabled at migration, no placeholder is created. The migration logs and flags
-every account it leaves without an Identity, so the operator can see who will
-need help signing in. That is an account with no stored password whose method
-either has no enabled provider or is Local, which ADR 0004 allows after a
-switch to Local until a password is set. An Admin attaches an Identity to such
-an account as to any User (ADR 0001), an Admin's account included.
+nothing about is accepted, as it is at sign-in today. This is the one place an
+external login is tied to a User by email. When no provider of an account's
+method is enabled at migration, no placeholder is created. The migration logs
+and flags every account it leaves without an Identity, so the operator can see
+who will need help signing in. That is an account with no stored password
+whose method either has no enabled provider or is Local, which ADR 0004 allows
+after a switch to Local until a password is set. An Admin attaches an Identity
+to such an account as to any User (ADR 0001), an Admin's account included.
 
 The migration also logs and flags every provider it pins a placeholder to
 whose verified-email setting is off, and every LDAP provider it pins one to,
@@ -177,10 +177,11 @@ included. With the create switch off, this is how the person's first login
 through their provider reaches the account the Admin made.
 
 For the lockout guard and the last-working-Identity rule in ADR 0001, an
-unbound placeholder counts as a working Identity at every provider in its pin,
-and a retired merge source is not a live account. An unbound placeholder that
-a merge moved does not count, since it binds only after a sign-in with another
-of the target's credentials and so cannot be the account's only way in.
+unbound placeholder counts as a working Identity at every provider in its pin
+that exists and is enabled, and a retired merge source is not a live account.
+An unbound placeholder that a merge moved does not count, since it binds only
+after a sign-in with another of the target's credentials and so cannot be the
+account's only way in.
 
 ### Consequences
 
@@ -308,7 +309,7 @@ of the target's credentials and so cannot be the account's only way in.
   have one attached by an Admin.
 - For the lockout guard and the last-working-Identity rule in ADR 0001, an
   unbound placeholder counts as a working Identity at every provider in its
-  pin, unless a merge moved it.
+  pin that exists and is enabled, unless a merge moved it.
 
 ## Pros and Cons of the Options
 
