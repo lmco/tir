@@ -1,5 +1,5 @@
 <template>
-  <dl class="mb-6 space-y-6 divide-y divide-gray-100 border-b border-t border-gray-200 pb-6 pt-6 text-sm leading-6">
+  <dl class="mb-6 space-y-6 divide-y divide-gray-100 border-y border-gray-200 py-6 text-sm leading-6">
     <dd class="mt-1 flex justify-between gap-x-6 sm:mt-0 sm:flex-auto">
       <!-- Site Banner -->
       <div class="text-gray-800 dark:text-white sm:w-48 sm:flex-none sm:pr-6">
@@ -49,7 +49,7 @@
       </div>
 
       <!-- Site Banner: Save button -->
-      <div class="flex w-24 items-start items-center justify-center">
+      <div class="flex w-24 items-center justify-center">
         <button
           type="button"
           class="text-sm font-semibold text-indigo-600 hover:bg-indigo-500"
@@ -104,7 +104,7 @@
         </div>
       </div>
       <!-- Login Banner: Save -->
-      <div class="flex w-24 items-start items-center justify-center">
+      <div class="flex w-24 items-center justify-center">
         <button
           type="button"
           class="text-sm font-semibold text-indigo-600 hover:bg-indigo-500"
