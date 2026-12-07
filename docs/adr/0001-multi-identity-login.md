@@ -82,7 +82,8 @@ only when it would leave TIR with no Admin who can sign in, which is the
 lockout guard below. The Identities of a deleted provider stay on their
 accounts and no longer resolve. Disabling a provider, or switching Local
 sign-in off, is held to the same guard. Its Identities stay on their accounts
-and do not count as working until it is enabled again.
+and do not count as working until it is enabled again, apart from the Local
+sign-in fallback described with the working test below.
 
 The User keeps a single `primaryEmail` for display and notifications, which is
 today's `email` column under the name this ADR uses for it. The column keeps
@@ -150,18 +151,21 @@ configuration. Every attach and removal writes an audit entry that names who
 made it and on which account, and that entry is what makes a takeover visible.
 A User's last working Identity cannot be removed. A working Identity is a
 local one that has a password, while Local sign-in is on, or one at a provider
-that exists and is enabled. The lockout guard below uses the same test.
-Whether its owner can sign in through it today is otherwise the provider's to
-decide, by its group mappings for example, and is not part of this test. A
-local Identity whose password a reset cleared (ADR 0003) has none and so does
-not count. ADR 0003 names one more that does not count: an unbound placeholder
-that a merge moved. The one exception is a merge source, which ADR 0002
-retires with no Identities. Re-sync still applies to an attached Identity,
-under the role rules below. If its provider claims map to Admin, the User is
-promoted at the next login, exactly as that identity would receive Admin on a
-new account, because the provider is the authority for claim-mapped roles. The
-promotion waits when another of the User's Identities grants a different role,
-as it does for any User whose Identities disagree.
+that exists and is enabled. Local sign-in also counts as on while it is
+switched off and no external provider is enabled, because the server then
+falls back to local sign-in so that a misconfigured install stays reachable.
+The lockout guard below uses the same test. Whether its owner can sign in
+through it today is otherwise the provider's to decide, by its group mappings
+for example, and is not part of this test. A local Identity whose password a
+reset cleared (ADR 0003) has none and so does not count. ADR 0003 names one
+more that does not count: an unbound placeholder that a merge moved. The one
+exception is a merge source, which ADR 0002 retires with no Identities.
+Re-sync still applies to an attached Identity, under the role rules below. If
+its provider claims map to Admin, the User is promoted at the next login,
+exactly as that identity would receive Admin on a new account, because the
+provider is the authority for claim-mapped roles. The promotion waits when
+another of the User's Identities grants a different role, as it does for any
+User whose Identities disagree.
 
 An Admin attaches an external Identity by choosing a provider and entering the
 person's email there, which creates a placeholder that binds at the person's
@@ -176,10 +180,10 @@ ways.
 One guard applies to every action under this ADR, ADR 0002 and ADR 0003, and
 to the role a login would apply. An action is refused when it would leave TIR
 with no Admin who can sign in, meaning no User with the Admin role who holds a
-working Identity. Deleting or disabling the provider that holds every working
-Identity of the last such Admin is refused, and so is a merge that would
-retire that Admin (ADR 0002). Lowering that Admin's role and deleting that
-Admin's account are refused in the same way. Removing that Admin's last
+working Identity. Deleting or disabling a provider is refused when the change
+would leave no Admin with a working Identity, and so is a merge that would
+retire the last such Admin (ADR 0002). Lowering that Admin's role and deleting
+that Admin's account are refused in the same way. Removing that Admin's last
 working Identity is already refused by the rule above. This is a lockout guard
 and not a trust rule. It does not limit which Admin may change whose logins.
 The guard also holds at login. Provider claims stay the authority on roles,
@@ -224,9 +228,9 @@ Identities disagree changes no role.
   control and sign in as anyone who uses it, Admins included. That is true of
   provider configuration today, and the secret prompt and the audit entry are
   what make it visible.
-- Bad, because a provider cannot be deleted or disabled while it holds every
-  working Identity of the last Admin who can sign in, so retiring it waits
-  until that Admin or another holds a working Identity elsewhere.
+- Bad, because a provider cannot be deleted or disabled when the change would
+  leave no Admin with a working Identity, so retiring it waits until an Admin
+  would still hold one afterwards.
 - Bad, because all four providers must be rewired onto Identity; this
   is a prerequisite phase (Phase 1) before user-merge.
 - Bad, because a role granted inside TIR to a user of a provider with group
