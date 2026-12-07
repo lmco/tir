@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
     const boundary = (await Boundary.findByPk(body.BoundaryId)) as BoundaryInterface;
      let findingsWorkBook
     if (body.filterStatus[0] === "RMF" ) {
-      findingsWorkBook = await generateRmfFindings(body.BoundaryId);
+      findingsWorkBook = await generateRmfFindings(body.BoundaryId, body.stigMappedOnly !== false);
     }
     else{
       findingsWorkBook = await generateFindings(body.BoundaryId, body.filterStatus);

@@ -35,7 +35,10 @@ function reviewSection(
     .join("\n");
 }
 
-export async function generateRmfFindings(boundaryId: number): Promise<ExcelJS.Workbook> {
+export async function generateRmfFindings(
+  boundaryId: number,
+  stigMappedOnly: boolean,
+): Promise<ExcelJS.Workbook> {
   const { workbook, sheet } = createFindingsWorkbook({
     [Columns.cci]: 30,
     [Columns.findingDetails]: 70,
@@ -59,7 +62,7 @@ export async function generateRmfFindings(boundaryId: number): Promise<ExcelJS.W
   const rmfArray: string[][] = [];
 
   for (const summary of summaries) {
-    if (!summary.hasStigMapping) continue;
+    if (stigMappedOnly && !summary.hasStigMapping) continue;
 
     const auditStatus = complianceStatusMap.get(summary.AuditControlStatusId);
     const assessorStatus = complianceStatusMap.get(summary.AssessorControlStatusId);

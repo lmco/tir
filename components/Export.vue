@@ -185,6 +185,27 @@
                         </p>
                       </div>
                     </div>
+                    <div class="relative ml-7 flex items-start">
+                      <div class="flex h-6 items-center">
+                        <input
+                          id="rmfStigMappedOnly"
+                          v-model="rmfStigMappedOnly"
+                          aria-describedby="rmfStigMappedOnly-description"
+                          name="rmfStigMappedOnly"
+                          type="checkbox"
+                          :disabled="!checkedStatus.includes('RMF')"
+                          class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600 disabled:text-gray-600"
+                        />
+                      </div>
+                      <div class="ml-3 text-sm leading-6">
+                        <label for="rmfStigMappedOnly" class="font-medium text-gray-800 dark:text-white"
+                          >STIG-mapped controls only</label
+                        >
+                        <p id="rmfStigMappedOnly-description" class="text-gray-400">
+                          Leave out controls that have no STIG mapping.
+                        </p>
+                      </div>
+                    </div>
                   </div>
                 </fieldset>
                 <div class="mt-5 sm:mt-6">
@@ -588,11 +609,14 @@ const poamDownload = async () => {
     });
 };
 
+const rmfStigMappedOnly = ref(true);
+
 const findingsDownload = async () => {
   const selectedStatuses = [...checkedStatus.value];
   const bodyData = {
     BoundaryId: boundaryId,
     filterStatus: selectedStatuses,
+    stigMappedOnly: rmfStigMappedOnly.value,
   };
 
   const filename = selectedStatuses.includes("RMF")
