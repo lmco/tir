@@ -49,15 +49,25 @@
                         <div
                           class="absolute bottom-full left-1/2 mb-2 hidden -translate-x-1/2 rounded bg-gray-400 px-2 py-1 text-xs text-white group-hover:block dark:bg-gray-800"
                         >
-                          This finding's status has been overriden to {{ vuln.status }}
+                          This finding's status has been overridden to {{ vuln.status }}
                         </div>
                       </div>
                       {{ vuln.pluginName }}
                     </td>
                     <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-600 dark:text-gray-300">
-                      <span v-for="(cve, index) in vuln.Cves" :key="cve.id">
-                        {{ cve.cveId }}<br v-if="index < vuln.Cves.length - 1" />
-                      </span>
+                      <div :id="`vuln-cves-${vuln.id}`">
+                        <div v-for="cve in visibleCves(vuln)" :key="cve.id">{{ cve.cveId }}</div>
+                      </div>
+                      <button
+                        v-if="hiddenCveCount(vuln) > 0"
+                        type="button"
+                        class="mt-1 rounded text-xs font-medium text-indigo-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400"
+                        :aria-expanded="expandedCves.has(vuln.id)"
+                        :aria-controls="`vuln-cves-${vuln.id}`"
+                        @click.stop="toggleCves(vuln.id)"
+                      >
+                        {{ expandedCves.has(vuln.id) ? "Show less" : `+ ${hiddenCveCount(vuln)} more` }}
+                      </button>
                     </td>
                     <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-600 dark:text-gray-300">
                       {{ vuln.pluginId }}
@@ -70,7 +80,7 @@
                           <div
                             class="absolute bottom-full left-1/2 mb-2 hidden -translate-x-1/2 rounded bg-gray-400 px-2 py-1 text-xs text-white group-hover:block dark:bg-gray-800"
                           >
-                            This severity has been overriden.
+                            This severity has been overridden.
                           </div>
                         </div>
                       </div>
@@ -175,6 +185,24 @@ defineProps({
 // assessmentId.value = 0; ?? Is this needed?
 // const { selectedFilterStore } = storeToRefs(tempStore);
 // selectedFilterStore.value = [];
+
+const CVE_PREVIEW_COUNT = 2;
+const expandedCves = ref(new Set<number>());
+
+type VulnCves = { id: number; Cves?: { id: number; cveId: string }[] };
+
+function hiddenCveCount(vuln: VulnCves) {
+  return Math.max((vuln.Cves?.length ?? 0) - CVE_PREVIEW_COUNT, 0);
+}
+
+function visibleCves(vuln: VulnCves) {
+  const cves = vuln.Cves ?? [];
+  return expandedCves.value.has(vuln.id) ? cves : cves.slice(0, CVE_PREVIEW_COUNT);
+}
+
+function toggleCves(vulnId: number) {
+  if (!expandedCves.value.delete(vulnId)) expandedCves.value.add(vulnId);
+}
 
 async function viewVuln(vulnId: number, boundaryId: number) {
   await navigateTo({
