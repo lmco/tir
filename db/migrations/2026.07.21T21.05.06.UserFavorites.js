@@ -63,6 +63,16 @@ export const up = async ({ context: sequelize }) => {
       { transaction },
     );
 
+    await queryInterface.addIndex("User_FavoriteTiers", ["TierId"], {
+      name: "User_FavoriteTiers_TierId",
+      transaction,
+    });
+
+    await queryInterface.addIndex("User_FavoriteBoundaries", ["BoundaryId"], {
+      name: "User_FavoriteBoundaries_BoundaryId",
+      transaction,
+    });
+
     await transaction.commit();
   } catch (error) {
     await transaction.rollback();

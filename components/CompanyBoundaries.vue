@@ -71,6 +71,7 @@
             type="button"
             class="inline-flex items-center gap-x-1.5 rounded-md border border-indigo-500 px-3 py-1.5 text-sm font-semibold text-indigo-600 shadow-sm hover:bg-indigo-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-white"
             @click="[(addCompany = true), (edit = false), (companyName = null)]"
+            :disabled="openingFavoriteTier"
           >
             <PlusIcon class="-ml-0.5 size-5 rounded-md" aria-hidden="true" />
             {{ companyTerm }}
@@ -79,6 +80,7 @@
             type="button"
             class="ml-3 inline-flex items-center gap-x-1.5 rounded-md border border-green-500 px-3 py-1.5 text-sm font-semibold text-green-600 shadow-sm hover:bg-green-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-white"
             @click="[(addBoundary = true), (edit = false)]"
+            :disabled="openingFavoriteTier"
           >
             <PlusIcon class="-ml-0.5 size-5 rounded-md" aria-hidden="true" />
             {{ boundaryTerm }}
