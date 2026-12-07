@@ -246,7 +246,7 @@ export default defineEventHandler(async (event) => {
         "",
         sw[1].replace(/"+$/, "").replace(/^"+/, ""),
         "",
-        hosts.split(",").length,
+        Number(sw[5]),
         hosts,
         "",
         "Nessus Plugin ID: " + sw[3],
