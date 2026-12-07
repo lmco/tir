@@ -5,7 +5,7 @@
   <div class="grid grid-cols-8 gap-x-6 gap-y-8">
     <div class="col-span-8">
       <div class="">
-        <text class="font-light text-black dark:text-gray-200"> {{ item.technicalAssessmentStatus }} </text>
+        <span class="font-light text-black dark:text-gray-200"> {{ item.technicalAssessmentStatus }} </span>
       </div>
     </div>
   </div>
@@ -42,9 +42,9 @@
   <div class="grid grid-cols-8 gap-x-6 gap-y-8">
     <div class="col-span-8">
       <div class=" whitespace-pre-wrap">
-        <text class="font-light text-black dark:text-gray-200">
+        <span class="font-light text-black dark:text-gray-200">
           {{ item.cci }}
-        </text>
+        </span>
       </div>
     </div>
   </div>
