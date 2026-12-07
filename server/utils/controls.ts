@@ -12,9 +12,8 @@ import {
   ControlEnhancementStatement,
   Boundary,
   PolicyDocument,
-  CciReference,
-  CciItem,
 } from "../../db/models";
+import { getCciMappingData, normalizeCciControlIndex } from "./cciMapping";
 
 interface BaseFields {
   ControlRecordItemId: number;
@@ -324,7 +323,7 @@ function buildDisplayLines(statusMap: Map<string, Set<string>>): string[] {
   return lines;
 }
 
-function rollUpStigStatuses(statuses: Set<string>): string {
+export function rollUpStigStatuses(statuses: Set<string>): string {
   if (statuses.has("Open")) return "Non-Compliant";
   if (statuses.has("Not_Reviewed")) return "Not Reviewed";
   if (statuses.has("NotAFinding")) return "Compliant";
@@ -364,62 +363,6 @@ function getTechnicalAssessment(
     technicalAssessmentStatus: rollUpStigStatuses(new Set(statusMap.keys())),
     technicalAssessmentComments: buildDisplayLines(statusMap),
     hasStigMapping: true,
-  };
-}
-
-function parseTopLevelControl(raw: string): string {
-  if (!raw) return "";
-
-  const cleaned = raw.toUpperCase().replace(/\s+/g, "");
-  const match = cleaned.match(/^([A-Z]{2,3})-0*(\d+)(?:\(0*(\d+)\))?/);
-  if (!match) return cleaned;
-
-  const [, family, control, enhancement] = match;
-  return `${family}-${control}${enhancement === undefined ? "" : `(${enhancement})`}`;
-}
-
-async function loadCciItems(policyDocumentId: number | null | undefined) {
-  if (policyDocumentId == null) return [];
-  return CciItem.findAll({
-    attributes: ["cciId", "definition"],
-    include: [
-      {
-        model: CciReference,
-        attributes: ["index"],
-        through: { attributes: [] },
-        where: {
-          PolicyDocumentId: policyDocumentId,
-        },
-      },
-    ],
-  });
-}
-
-function buildCciMaps(cciItems: Awaited<ReturnType<typeof loadCciItems>>) {
-  const cciItemMap = new Map(
-    cciItems.map((item) => [item.cciId, item]),
-  );
-
-  const cciMap = new Map<string, string[]>();
-
-  for (const item of cciItems) {
-    for (const reference of item.CciReferences ?? []) {
-      if (!reference.index) continue;
-
-      const controlNumber = parseTopLevelControl(reference.index);
-      const mappedCcis = cciMap.get(controlNumber) ?? [];
-
-      if (!mappedCcis.includes(item.cciId)) {
-        mappedCcis.push(item.cciId);
-      }
-
-      cciMap.set(controlNumber, mappedCcis);
-    }
-  }
-
-  return {
-    cciItemMap,
-    cciMap,
   };
 }
 
@@ -533,11 +476,7 @@ export async function getControlSummary(
   });
 
 
-  const cciItems = await loadCciItems(
-    boundary?.PolicyDocumentId,
-  );
-
-  const { cciItemMap, cciMap } = buildCciMaps(cciItems);
+  const { cciItemMap, cciMap } = await getCciMappingData(boundary?.PolicyDocumentId);
 
   const stigResults = await getEvaluationSummary(BoundaryId, undefined, false, true);
 
@@ -563,9 +502,7 @@ export async function getControlSummary(
         for (const cciReference of cciReferences) {
           if (!cciReference.index) continue;
 
-          const normalizedControl = parseTopLevelControl(
-            cciReference.index,
-          );
+          const normalizedControl = normalizeCciControlIndex(cciReference.index);
 
           if (!normalizedControl) continue;
 
@@ -591,9 +528,8 @@ export async function getControlSummary(
   const controlSummaries: ControlSummaryRow[] =
     results.map((item) => {
       if (item.ControlEnhancementId && item.ControlEnhancement) {
-        const normalizedControlNumber = parseTopLevelControl(
-          item.ControlEnhancement.enhancementIdentifier,
-        );
+        const normalizedControlNumber =
+          normalizeCciControlIndex(item.ControlEnhancement.enhancementIdentifier) ?? "";
 
         const assessment = getTechnicalAssessment(
           normalizedControlNumber,
@@ -606,9 +542,8 @@ export async function getControlSummary(
       }
 
       if (item.Control?.ControlNumber) {
-        const normalizedControlNumber = parseTopLevelControl(
-          item.Control.ControlNumber.number,
-        );
+        const normalizedControlNumber =
+          normalizeCciControlIndex(item.Control.ControlNumber.number) ?? "";
 
         const assessment = getTechnicalAssessment(
           normalizedControlNumber,
