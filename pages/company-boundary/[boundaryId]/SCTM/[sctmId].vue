@@ -11,7 +11,7 @@
                 <p>Back</p>
               </a>
               <h4 class="text-xl font-bold tracking-tight text-gray-800 dark:text-white sm:text-2xl">
-                {{ BoundaryName }} | {{ controlRecord[0].family }}
+                {{ BoundaryName }}<template v-if="controlRecord?.[0]?.family"> | {{ controlRecord[0].family }}</template>
               </h4>
             </div>
 
@@ -294,6 +294,31 @@
                     'flex h-16 w-full items-center justify-between rounded-t-lg px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500  focus-visible:ring-opacity-75 dark:text-white dark:hover:bg-gray-900',
                   ]"
                 >
+                  Technical Assessment
+                  <ChevronRightIcon :class="[open && 'rotate-90 transform', 'h-6 w-6']" />
+                </DisclosureButton>
+                <transition
+                  enter-active-class="transition duration-100 ease-out"
+                  enter-from-class="transform scale-95 opacity-0"
+                  enter-to-class="transform scale-100 opacity-100"
+                  leave-active-class="transition duration-75 ease-out"
+                  leave-from-class="transform scale-100 opacity-100"
+                  leave-to-class="transform scale-95 opacity-0"
+                >
+                  <DisclosurePanel
+                    class="h-84 text-md w-full rounded-b-lg bg-gray-300/5 px-4 py-4 text-left font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75"
+                  >
+                    <sctmTechnicalAssessment :evaluation-item="controlRecordItem" />
+                  </DisclosurePanel>
+                </transition>
+              </Disclosure>
+              <Disclosure v-slot="{ open }" :default-open="true" as="div" class="mb-2 pr-4">
+                <DisclosureButton
+                  :class="[
+                    open ? 'bg-gray-300 dark:bg-gray-900' : 'rounded-b-lg bg-gray-900/10 dark:bg-gray-300/5',
+                    'flex h-16 w-full items-center justify-between rounded-t-lg px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500  focus-visible:ring-opacity-75 dark:text-white dark:hover:bg-gray-900',
+                  ]"
+                >
                   Security Assessment
                   <ChevronRightIcon :class="[open && 'rotate-90 transform', 'h-6 w-6']" />
                 </DisclosureButton>
@@ -379,7 +404,14 @@ const { data: controlRecord, error: queryError } = await useFetch("/api/control/
   query: controlBoundary,
   key: "controlRecordAPI",
 });
-
+if (queryError.value) {
+  const error = queryError.value;
+  throw createError({
+    statusCode: error.statusCode ?? 500,
+    statusMessage: error.data?.statusMessage ?? "Unable to load the SCTM control summary.",
+    fatal: true,
+  });
+}
 // Filter Items
 const controlRecordItems = computed(() => {
   return controlRecord.value || []; // Default to empty array if StigData is not available
