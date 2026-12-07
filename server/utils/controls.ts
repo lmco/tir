@@ -11,7 +11,6 @@ import {
   ControlEnhancement,
   ControlEnhancementStatement,
   Boundary,
-  Classification,
   PolicyDocument,
   CciReference,
   CciItem,
@@ -250,7 +249,7 @@ function getBaseFields(item: any): BaseFields {
     ControlId: item.ControlId,
     ControlEnhancementId: item.ControlEnhancementId ?? null,
     controlTitle: item.Control?.title ?? "",
-    family: item.ControlRecord?.ControlFamily?.name || "",
+    family: item.ControlRecord?.ControlFamily?.name ?? "",
     ComplianceStatusId: item.ComplianceStatusId,
     ImplementationStatusId: item.ImplementationStatusId,
     CommonControlProviderId: item.CommonControlProviderId,
@@ -309,28 +308,12 @@ function getEnhancementSummary(item: any, assessment: TechnicalAssessment): Enha
     id: item.ControlEnhancement.id,
     number: item.ControlEnhancement.enhancementIdentifier,
     title: item.ControlEnhancement.title,
-    revision: "",
+    revision: "", // enhancements may not have a revision
     guidance: item.ControlEnhancement.guidance,
     statements: item.ControlEnhancement.ControlEnhancementStatements || [],
     ...getBaseFields(item),
     ...assessment,
   };
-}
-
-function evaluateStatuses(statusMap: Map<string, Set<string>>): string {
-  if (!statusMap || statusMap.size === 0) {
-    return "Not-Applicable";
-  }
-
-  const statuses = Array.from(statusMap.keys());
-  if (statuses.some((status) => status.trim() === "Open")) {
-    return "Non-Compliant";
-  } else if (statuses.some((status) => status.trim() === "Not_Reviewed")) {
-    return "Not Reviewed";
-  } else if (statuses.some((status) => status.trim() === "NotAFinding")) {
-    return "Compliant";
-  }
-  return "Not-Applicable";
 }
 
 function buildDisplayLines(statusMap: Map<string, Set<string>>): string[] {
@@ -341,10 +324,10 @@ function buildDisplayLines(statusMap: Map<string, Set<string>>): string[] {
   return lines;
 }
 
-function determineCciStatus(statuses: Set<string> | undefined): string {
-  if (statuses?.has("Open")) return "Non-Compliant";
-  if (statuses?.has("Not_Reviewed")) return "Not Reviewed";
-  if (statuses?.has("NotAFinding")) return "Compliant";
+function rollUpStigStatuses(statuses: Set<string>): string {
+  if (statuses.has("Open")) return "Non-Compliant";
+  if (statuses.has("Not_Reviewed")) return "Not Reviewed";
+  if (statuses.has("NotAFinding")) return "Compliant";
   return "Not-Applicable";
 }
 
@@ -361,7 +344,9 @@ function getTechnicalAssessment(
     return {
       cci: cciIds.map((cciId) => `  ${cciId}: Not-Applicable`).join("\n"),
       technicalAssessmentStatus: "Not-Applicable",
-      technicalAssessmentComments: ["No applicable STIG mapping for this Control."],
+      technicalAssessmentComments: [
+        "No applicable STIG mapping for this Control.",
+      ],
       hasStigMapping: false,
     };
   }
@@ -369,13 +354,14 @@ function getTechnicalAssessment(
   const cciLines: string[] = [];
 
   for (const cciId of cciIds) {
-    const cciStatus = determineCciStatus(statusesByCci.get(cciId));
+    const cciStatus = rollUpStigStatuses(statusesByCci.get(cciId) ?? new Set<string>());
+
     cciLines.push(`  ${cciId}: ${cciStatus}`);
   }
 
   return {
     cci: cciLines.join("\n"),
-    technicalAssessmentStatus: evaluateStatuses(statusMap),
+    technicalAssessmentStatus: rollUpStigStatuses(new Set(statusMap.keys())),
     technicalAssessmentComments: buildDisplayLines(statusMap),
     hasStigMapping: true,
   };
@@ -385,12 +371,15 @@ function parseTopLevelControl(raw: string): string {
   if (!raw) return "";
 
   const cleaned = raw.toUpperCase().replace(/\s+/g, "");
-  const match = cleaned.match(/^([A-Z]{2,3}-\d+)(\(\d+\))?/);
+  const match = cleaned.match(/^([A-Z]{2,3})-0*(\d+)(?:\(0*(\d+)\))?/);
+  if (!match) return cleaned;
 
-  return match ? match[1] + (match[2] ?? "") : cleaned;
+  const [, family, control, enhancement] = match;
+  return `${family}-${control}${enhancement === undefined ? "" : `(${enhancement})`}`;
 }
 
-function loadCciItems(policyDocumentId: number | undefined) {
+async function loadCciItems(policyDocumentId: number | null | undefined) {
+  if (policyDocumentId == null) return [];
   return CciItem.findAll({
     attributes: ["cciId", "definition"],
     include: [
@@ -407,7 +396,9 @@ function loadCciItems(policyDocumentId: number | undefined) {
 }
 
 function buildCciMaps(cciItems: Awaited<ReturnType<typeof loadCciItems>>) {
-  const cciItemMap = new Map(cciItems.map((item) => [item.cciId, item]));
+  const cciItemMap = new Map(
+    cciItems.map((item) => [item.cciId, item]),
+  );
 
   const cciMap = new Map<string, string[]>();
 
@@ -450,16 +441,11 @@ export async function getControlSummary(
 ): Promise<ControlSummaryRow[]> {
   const perfTimer = new PerfTimer();
 
+  perfTimer.start("Query");
   const boundary = await Boundary.findOne({
     where: { id: BoundaryId },
-    include: [
-      {
-        model: Classification,
-      },
-      {
-        model: PolicyDocument,
-      },
-    ],
+    attributes: ["PolicyDocumentId"],
+    include: [{ model: PolicyDocument, attributes: ["version"] }],
   });
 
   let recordWhere: { BoundaryId: number; ControlRevisionId?: number } = { BoundaryId };
@@ -469,7 +455,37 @@ export async function getControlSummary(
     recordWhere = { BoundaryId, ControlRevisionId: revisionId };
   }
 
-  perfTimer.start("Query");
+  if (ControlRecordId !== undefined && boundary?.PolicyDocumentId != null) {
+    const record = await ControlRecord.findOne({
+      where: { id: ControlRecordId, BoundaryId },
+      attributes: ["ControlRevisionId"],
+    });
+
+    if (!record) return [];
+
+    const policyVersion = boundary.PolicyDocument?.version;
+    if (policyVersion == null) {
+      throw createError({
+        statusCode: 500,
+        statusMessage: "The boundary's selected policy document is missing its revision.",
+      });
+    }
+
+    const matchingRevision = await ControlRevision.findOne({
+      where: {
+        id: record.ControlRevisionId,
+        name: `rev${policyVersion}`,
+      },
+      attributes: ["id"],
+    });
+
+    if (!matchingRevision) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: "The boundary revision has changed. Reopen SCTM to view the current revision.",
+      });
+    }
+  }
   const results = await ControlRecordItem.findAll({
     where: ControlRecordId === undefined ? undefined : { ControlRecordId },
     include: [
@@ -516,7 +532,10 @@ export async function getControlSummary(
     ],
   });
 
-  const cciItems = await loadCciItems(boundary?.PolicyDocumentId);
+
+  const cciItems = await loadCciItems(
+    boundary?.PolicyDocumentId,
+  );
 
   const { cciItemMap, cciMap } = buildCciMaps(cciItems);
 
@@ -533,24 +552,28 @@ export async function getControlSummary(
       const title = stig.title || "";
       const displayValue = title ? `${vKey} - ${title}` : vKey;
 
-      const cciIds = stigData.StigIdents.map((c: any) => c.text);
-
-      for (const cciId of cciIds) {
+      for (const { text: cciId } of stigData.StigIdents) {
         const statuses = statusesByCci.get(cciId) ?? new Set<string>();
         statuses.add(status);
         statusesByCci.set(cciId, statuses);
+
         const cciItem = cciItemMap.get(cciId);
         const cciReferences = cciItem?.CciReferences ?? [];
 
         for (const cciReference of cciReferences) {
           if (!cciReference.index) continue;
 
-          const normalizedControl = parseTopLevelControl(cciReference.index);
+          const normalizedControl = parseTopLevelControl(
+            cciReference.index,
+          );
 
           if (!normalizedControl) continue;
 
           if (!controlToStatusMap.has(normalizedControl)) {
-            controlToStatusMap.set(normalizedControl, new Map<string, Set<string>>());
+            controlToStatusMap.set(
+              normalizedControl,
+              new Map<string, Set<string>>(),
+            );
           }
 
           const statusMap = controlToStatusMap.get(normalizedControl)!;
@@ -565,37 +588,40 @@ export async function getControlSummary(
     }
   }
   perfTimer.stop("Query");
-  const controlSummaries: ControlSummaryRow[] = results.map((item) => {
-    if (item.ControlEnhancementId && item.ControlEnhancement) {
-      const normalizedControlNumber = parseTopLevelControl(
-        item.ControlEnhancement.enhancementIdentifier,
-      );
+  const controlSummaries: ControlSummaryRow[] =
+    results.map((item) => {
+      if (item.ControlEnhancementId && item.ControlEnhancement) {
+        const normalizedControlNumber = parseTopLevelControl(
+          item.ControlEnhancement.enhancementIdentifier,
+        );
 
-      const assessment = getTechnicalAssessment(
-        normalizedControlNumber,
-        controlToStatusMap,
-        cciMap,
-        statusesByCci,
-      );
+        const assessment = getTechnicalAssessment(
+          normalizedControlNumber,
+          controlToStatusMap,
+          cciMap,
+          statusesByCci,
+        );
 
-      return getEnhancementSummary(item, assessment);
-    }
+        return getEnhancementSummary(item, assessment);
+      }
 
-    if (item.Control?.ControlNumber) {
-      const normalizedControlNumber = parseTopLevelControl(item.Control.ControlNumber.number);
+      if (item.Control?.ControlNumber) {
+        const normalizedControlNumber = parseTopLevelControl(
+          item.Control.ControlNumber.number,
+        );
 
-      const assessment = getTechnicalAssessment(
-        normalizedControlNumber,
-        controlToStatusMap,
-        cciMap,
-        statusesByCci,
-      );
+        const assessment = getTechnicalAssessment(
+          normalizedControlNumber,
+          controlToStatusMap,
+          cciMap,
+          statusesByCci,
+        );
 
-      return getStandardControlSummary(item, assessment);
-    }
+        return getStandardControlSummary(item, assessment);
+      }
 
-    throw new Error("ControlRecordItem without Control or Enhancement");
-  });
+      throw new Error("ControlRecordItem without Control or Enhancement");
+    });
 
   return controlSummaries;
 }

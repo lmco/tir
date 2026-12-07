@@ -66,6 +66,17 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  if (severityOverrideNeedsJustification(assessmentItem, body)) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "A severity override requires a justification.",
+    });
+  }
+
+  if (body.severityOverride === null) {
+    body.severityOverrideJustification = null;
+  }
+
   const allowedFields = [
     "status",
     "finding_details",
@@ -79,6 +90,13 @@ export default defineEventHandler(async (event) => {
     if (body[key] !== undefined) {
       assessmentItem.setDataValue(key, body[key]);
     }
+  }
+
+  // Written as a pair so an overlapping save cannot leave an override without its reason.
+  const overrideFields = ["severityOverride", "severityOverrideJustification"] as const;
+
+  if (overrideFields.some((key) => assessmentItem.changed(key))) {
+    overrideFields.forEach((key) => assessmentItem.changed(key, true));
   }
 
   assessmentItem.Assessment?.setDataValue("lastUpdate", body.lastUpdate);

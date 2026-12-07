@@ -602,7 +602,7 @@ const singleStigPerChecklist = ref(false);
 const ignoreSTIGStatusOverrides = ref(false);
 const groupValue = ref("system");
 
-const checklistExportError = async (response: Response) => {
+const exportError = async (response: Response, label: string) => {
   const text = await response.text();
   try {
     const body = JSON.parse(text) as { statusMessage?: unknown; message?: unknown };
@@ -613,20 +613,20 @@ const checklistExportError = async (response: Response) => {
   }
   const trimmed = text.trim();
   if (trimmed && trimmed.length < 200 && !trimmed.startsWith("<")) return trimmed;
-  return `Checklist export failed (${response.status}).`;
+  return `${label} export failed (${response.status}).`;
 };
 
-const saveChecklistDownload = async (response: Response, filename: string) => {
+const saveDownload = async (response: Response, filename: string, label: string, type: string) => {
   if (!response.ok) {
     notificationStore.addNotification({
       type: "error",
-      message: await checklistExportError(response),
+      message: await exportError(response, label),
     });
     return;
   }
 
   const blob = await response.blob();
-  const url = window.URL.createObjectURL(new Blob([blob], { type: "application/zip" }));
+  const url = window.URL.createObjectURL(new Blob([blob], { type }));
   const link = document.createElement("a");
   link.href = url;
   link.setAttribute("download", filename);
@@ -649,12 +649,12 @@ const cklDownload = async () => {
     const response = await fetch(`/api/export/cklv3?${queryParams}`, {
       method: "GET",
     });
-    await saveChecklistDownload(response, `${boundaryName}-ChecklistsV3.zip`);
+    await saveDownload(response, `${boundaryName}-ChecklistsV3.zip`, "Checklist", "application/zip");
   } else {
     const response = await fetch(`/api/boundaries/ckl2?${queryParams}`, {
       method: "GET",
     });
-    await saveChecklistDownload(response, `${boundaryName}-Checklists.zip`);
+    await saveDownload(response, `${boundaryName}-Checklists.zip`, "Checklist", "application/zip");
   }
 };
 
@@ -712,7 +712,10 @@ const ppsmDownload = async () => {
 const hdfDownload = async () => {
   const queryParams = new URLSearchParams();
   queryParams.append("BoundaryId", boundaryId);
-  await downloadBlob(`/api/export/hdf?${queryParams}`, `${boundaryName}-HDF.json`);
+  const response = await fetch(`/api/export/hdf?${queryParams}`, {
+    method: "GET",
+  });
+  await saveDownload(response, `${boundaryName}-HDF.json`, "HDF", "application/json");
 };
 
 const softwareListDownload = async () => {

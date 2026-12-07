@@ -11,7 +11,7 @@
                 <p>Back</p>
               </a>
               <h4 class="text-xl font-bold tracking-tight text-gray-800 dark:text-white sm:text-2xl">
-                {{ BoundaryName }} | {{ controlRecord[0].family }}
+                {{ BoundaryName }}<template v-if="controlRecord?.[0]?.family"> | {{ controlRecord[0].family }}</template>
               </h4>
             </div>
 
@@ -57,7 +57,7 @@
                                           : 'text-gray-200',
                           '  group flex gap-x-3 rounded-md p-2 text-sm font-semibold leading-6',
                         ]"
-                        @click="[(item.current = !item.current), addFilter(item.name), getFilterItems()]"
+                        @click.prevent="[(item.current = !item.current), addFilter(item.name)]"
                       >
                         <span
                           :class="[
@@ -90,11 +90,11 @@
                     class="mx-auto mt-1 grid max-w-2xl grid-cols-1 gap-x-8 gap-y-16 border-t border-gray-500 lg:mx-0 lg:max-w-none lg:grid-cols-3"
                   ></div>
                   <ul role="list" class="-mx-2 mt-2 max-h-96 space-y-1 overflow-hidden hover:overflow-y-auto">
-                    <li v-for="check in getFilterItems()" :key="check.id">
+                    <li v-for="check in filteredItems" :key="check.ControlRecordItemId">
                       <a
                         :href="'#'"
                         class="group flex items-center rounded-md bg-white p-2 text-sm font-semibold leading-6 text-gray-800 dark:bg-gray-800 dark:text-white"
-                        @click="[findCheck(check.ControlRecordItemId), setFields(check)]"
+                        @click.prevent="[findCheck(check.ControlRecordItemId), setFields(check)]"
                       >
                         <span
                           :class="[
@@ -294,6 +294,31 @@
                     'flex h-16 w-full items-center justify-between rounded-t-lg px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500  focus-visible:ring-opacity-75 dark:text-white dark:hover:bg-gray-900',
                   ]"
                 >
+                  Technical Assessment
+                  <ChevronRightIcon :class="[open && 'rotate-90 transform', 'h-6 w-6']" />
+                </DisclosureButton>
+                <transition
+                  enter-active-class="transition duration-100 ease-out"
+                  enter-from-class="transform scale-95 opacity-0"
+                  enter-to-class="transform scale-100 opacity-100"
+                  leave-active-class="transition duration-75 ease-out"
+                  leave-from-class="transform scale-100 opacity-100"
+                  leave-to-class="transform scale-95 opacity-0"
+                >
+                  <DisclosurePanel
+                    class="h-84 text-md w-full rounded-b-lg bg-gray-300/5 px-4 py-4 text-left font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75"
+                  >
+                    <sctmTechnicalAssessment :evaluation-item="controlRecordItem" />
+                  </DisclosurePanel>
+                </transition>
+              </Disclosure>
+              <Disclosure v-slot="{ open }" :default-open="true" as="div" class="mb-2 pr-4">
+                <DisclosureButton
+                  :class="[
+                    open ? 'bg-gray-300 dark:bg-gray-900' : 'rounded-b-lg bg-gray-900/10 dark:bg-gray-300/5',
+                    'flex h-16 w-full items-center justify-between rounded-t-lg px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500  focus-visible:ring-opacity-75 dark:text-white dark:hover:bg-gray-900',
+                  ]"
+                >
                   Security Assessment
                   <ChevronRightIcon :class="[open && 'rotate-90 transform', 'h-6 w-6']" />
                 </DisclosureButton>
@@ -379,7 +404,14 @@ const { data: controlRecord, error: queryError } = await useFetch("/api/control/
   query: controlBoundary,
   key: "controlRecordAPI",
 });
-
+if (queryError.value) {
+  const error = queryError.value;
+  throw createError({
+    statusCode: error.statusCode ?? 500,
+    statusMessage: error.data?.statusMessage ?? "Unable to load the SCTM control summary.",
+    fatal: true,
+  });
+}
 // Filter Items
 const controlRecordItems = computed(() => {
   return controlRecord.value || []; // Default to empty array if StigData is not available
@@ -428,18 +460,10 @@ const statusMap = {
   3: "Not-Applicable",
   4: "Not Reviewed",
 };
-function getFilterItems() {
-  if (selectedFilter.value.length === 0) {
-    return listOfItems.value;
-  } else {
-    const filteredList = listOfItems.value.filter((item) => {
-      const statusName = statusMap[item.ComplianceStatusId];
-      return selectedFilter.value.includes(statusName);
-    });
-
-    return filteredList;
-  }
-}
+const filteredItems = computed(() => {
+  if (selectedFilter.value.length === 0) return listOfItems.value;
+  return listOfItems.value.filter((item) => selectedFilter.value.includes(statusMap[item.ComplianceStatusId]));
+});
 
 function addFilter(name) {
   if (selectedFilter.value.findIndex((o) => o === name) !== -1) {

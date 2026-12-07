@@ -1,8 +1,8 @@
 import ExcelJS from "exceljs";
 import { generateEMass } from "../../utils/excelExport/eMassExport";
+import { generateSctm } from "../../utils/excelExport/sctmExport";
 import { generateSecurityControlAssessment } from "../../utils/excelExport/scaExport";
-import { Boundary, BoundaryInterface } from "../../../db/models";
-import { generateSctm } from "~/server/utils/excelExport/sctmExport";
+import { Boundary, BoundaryInterface, ControlRevision, PolicyDocument } from "../../../db/models";
 
 export default defineEventHandler(async (event) => {
   const query = await getQuery(event);
@@ -38,7 +38,27 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const boundary = (await Boundary.findByPk(BoundaryId)) as BoundaryInterface;
+  const boundary = (await Boundary.findByPk(BoundaryId, {
+    include: [{ model: PolicyDocument }],
+  })) as BoundaryInterface;
+
+  if (!boundary.PolicyDocument) {
+    throw createError({
+      statusCode: 422,
+      statusMessage: "A policy document is required to generate the SCTM.",
+    });
+  }
+
+  const revName = `rev${boundary.PolicyDocument.version}`;
+  const revision = await ControlRevision.findOne({ where: { name: revName } });
+
+  if (!revision) {
+    throw createError({
+      statusCode: 422,
+      statusMessage: `Control Revision ${revName} not found.`,
+    });
+  }
+
   // eslint-disable-next-line import/no-named-as-default-member
   let sctmWorkBook = new ExcelJS.Workbook();
 
