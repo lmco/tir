@@ -555,21 +555,21 @@ const checkedSctmStatus = ref<SctmStatus>("eMASS");
 const { boundaryId, open, boundaryName } = props;
 const notificationStore = useNotificationStore();
 
-async function downloadBlob(url: string, filename: string, init?: RequestInit) {
+async function downloadBlob(url: string, filename: string, label: string, init?: RequestInit) {
   let response: Response;
   try {
     response = await fetch(url, init);
   } catch {
     notificationStore.addNotification({
       type: "error",
-      message: "Export failed. The server could not be reached.",
+      message: `${label} export failed. The server could not be reached.`,
     });
     return;
   }
   if (!response.ok) {
     notificationStore.addNotification({
       type: "error",
-      message: `Export failed (${response.status}).`,
+      message: await exportError(response, label),
     });
     return;
   }
@@ -623,7 +623,7 @@ const findingsDownload = async () => {
   ? `${boundaryName}-RMF-Findings.xlsx`
   : `${boundaryName}-Findings.xlsx`;
 
-  await downloadBlob("/api/boundaries/findingsDownload", filename, {
+  await downloadBlob("/api/boundaries/findingsDownload", filename, "Findings", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(bodyData),
@@ -733,13 +733,17 @@ const nessusDownload = async () => {
   const queryParams = new URLSearchParams();
   queryParams.append("BoundaryId", boundaryId);
   queryParams.append("selectedHeaders", selectedHeaders);
-  await downloadBlob(`/api/boundaries/nessus?${queryParams}`, `${boundaryName}_NessusExport.csv`);
+  await downloadBlob(
+    `/api/boundaries/nessus?${queryParams}`,
+    `${boundaryName}_NessusExport.csv`,
+    "Nessus",
+  );
 };
 
 const ppsmDownload = async () => {
   const queryParams = new URLSearchParams();
   queryParams.append("BoundaryId", boundaryId);
-  await downloadBlob(`/api/boundaries/ppsm?${queryParams}`, `${boundaryName}_ppsm.xlsx`);
+  await downloadBlob(`/api/boundaries/ppsm?${queryParams}`, `${boundaryName}_ppsm.xlsx`, "PPSM");
 };
 
 const hdfDownload = async () => {
@@ -754,7 +758,11 @@ const hdfDownload = async () => {
 const softwareListDownload = async () => {
   const queryParams = new URLSearchParams();
   queryParams.append("BoundaryId", boundaryId);
-  await downloadBlob(`/api/export/sw?${queryParams}`, `${boundaryName}_SW_HW_Export.xlsx`);
+  await downloadBlob(
+    `/api/export/sw?${queryParams}`,
+    `${boundaryName}_SW_HW_Export.xlsx`,
+    "Software List",
+  );
 };
 
 const sctmDownload = async () => {
