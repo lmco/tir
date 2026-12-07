@@ -158,6 +158,7 @@ async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number
     check.severityOverride = matchingCheck.severityOverride;
     check.severityOverrideJustification = matchingCheck.severityOverrideJustification;
     check.AssessmentId = newAssessmentId;
+    check.lastUpdate = DateTime.now().toISO();
     await check.save();
   }
 }
@@ -190,7 +191,7 @@ async function copyCheckResultsEvaluation(
   const newChecks = await EvaluationItem.findAll({
     where: { EvaluationId: newEvaluationId },
     include: [
-      stigInclude,  // Needed so findMatchEval can read vuln_num & rule_id
+      stigInclude,
       {
         model: Milestone,
         required: false, 
@@ -266,7 +267,7 @@ async function copyCheckResultsEvaluation(
     check.Impact_Description = matchingCheck.dataValues.Impact_Description;
     check.Residual_Risk_Level = matchingCheck.dataValues.Residual_Risk_Level;
     check.Recommendations = matchingCheck.dataValues.Recommendations;
-    check.creationDate = matchingCheck.dataValues.creationDate;
+    check.creationDate = matchingCheck.dataValues.creationDate; // persist migrated creation date
     check.lastUpdate = DateTime.now().toISO();
     check.EvaluationId = newEvaluationId;
     await check.save();
@@ -300,11 +301,11 @@ async function migrateAssessment(
       succeededByAssessmentId: { [Op.is]: null },
     },
   });
-  if (!oldAssessment) {
-    return false;
-  }
 
   if (!newStig) {
+    if (!oldAssessment) {
+      return false;
+    }
     await Assessment.destroy({
       where: { SystemId: system.id, StigId: oldStig.id },
     });
@@ -322,9 +323,12 @@ async function migrateAssessment(
   const newAssessment =
     existingNewAssessment ?? (await createBlankAssessment(system.id, newStig.id));
 
-  await copyCheckResults(oldAssessment.id, newAssessment.id);
-  oldAssessment.succeededByAssessmentId = newAssessment.id;
-  await oldAssessment.save();
+  if (oldAssessment) {
+    await copyCheckResults(oldAssessment.id, newAssessment.id);
+    oldAssessment.succeededByAssessmentId = newAssessment.id;
+    oldAssessment.lastUpdate = DateTime.now().toISO();
+    await oldAssessment.save();
+  }
   return true;
 }
 
@@ -334,23 +338,6 @@ export const migrateBoundary = async (
 ): Promise<{ results: string, migrated: number, vulnOnly: number, unmatched: number, obsolete: number }> => {
   try {
     const mappings = await resolveBoundaryStigMappings(boundaryId, newStigLibraryId);
-    const migratablePairs = new Set<string>();
-
-    // Preflight assessments without changing any data.
-    for (const { system, oldStig } of mappings) {
-      const oldAssessment = await Assessment.findOne({
-        where: {
-          SystemId: system.id,
-          StigId: oldStig.id,
-          succeededByAssessmentId: { [Op.is]: null },
-        },
-      });
-
-      if (oldAssessment) {
-        migratablePairs.add(`${system.id}:${oldStig.id}`);
-      }
-    }
-
     const evaluationSummary: EvaluationMigrationSummary = {
       migratedCount: 0,
       vulnOnlyMigratedCount: 0,
@@ -367,29 +354,8 @@ export const migrateBoundary = async (
       uniqueBoundaryStigs.set(oldStig.id, { oldStig, newStig });
     }
 
-    // Evaluations are migrated or removed only after all systems on
-    // that STIG are confirmed to have a current assessment.
     for (const { oldStig, newStig } of uniqueBoundaryStigs.values()) {
       if (newStig && oldStig.id === newStig.id) continue;
-
-      const stigMappings = mappings.filter(
-        (mapping) => mapping.oldStig.id === oldStig.id,
-      );
-
-      const allSystemsMigratable = stigMappings.every((mapping) =>
-        migratablePairs.has(`${mapping.system.id}:${oldStig.id}`),
-      );
-      if (!allSystemsMigratable) {
-        if (newStig) {
-          const existingEvaluation = await Evaluation.findOne({
-            where: { BoundaryId: boundaryId, StigId: newStig.id },
-          });
-          if (!existingEvaluation) {
-            await createEvaluation(boundaryId, newStig.id);
-          }
-        }
-        continue;
-      }
 
       await migrateEvaluation(
         boundaryId,
@@ -399,16 +365,11 @@ export const migrateBoundary = async (
       );
     }
 
-    // Now assess migrations and STIG swaps can use the original mappings.
-    const migratedPairs = new Set<string>();
-
     for (const { system, oldStig, newStig } of mappings) {
       if (newStig && oldStig.id === newStig.id) continue;
 
       const migrated = await migrateAssessment(system, oldStig, newStig);
       if (!migrated) continue;
-
-      migratedPairs.add(`${system.id}:${oldStig.id}`);
 
       if (newStig) {
         await system.addStig(newStig);
