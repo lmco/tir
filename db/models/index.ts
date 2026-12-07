@@ -635,14 +635,6 @@ ControlRevision.hasMany(ControlRecord, { onDelete: "CASCADE", onUpdate: "CASCADE
 
 ControlFamily.hasMany(Control);
 
-export interface UserInterface extends User {
-  addFavoriteTier: BelongsToManyAddAssociationMixin<Tier, number>;
-  removeFavoriteTier: BelongsToManyRemoveAssociationMixin<Tier, number>;
-
-  addFavoriteBoundary: BelongsToManyAddAssociationMixin<Boundary, number>;
-  removeFavoriteBoundary: BelongsToManyRemoveAssociationMixin<Boundary, number>;
-}
-
 export const User_FavoriteTier = sequelize.define(
   "User_FavoriteTier",
   {},
