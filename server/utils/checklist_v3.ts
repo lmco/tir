@@ -16,7 +16,6 @@ import {
   StigResponsibility,
   System,
   SystemInterface,
-  Override,
 } from "../../db/models";
 import { findOrCreateAssessment } from "./assessments";
 import { findStigByStigId } from "./stigLibrary";
@@ -184,7 +183,6 @@ export async function convertToCKL3(
                       { model: StigIdent },
                       { model: StigResponsibility },
                       { model: StigReference },
-                      { model: Override },
                     ],
                   },
                 ],
@@ -230,16 +228,6 @@ export async function convertToCKL3(
                 overrideContent["severity"] = ai.severityOverride;
                 overrideContent["reason"] = ai.severityOverrideJustification;
                 currentOverride["severity"] = overrideContent;
-              }
-              if (!ignoreOverrides && ai.StigDatum.Overrides != null) {
-                for (const thisOverride of ai.StigDatum.Overrides) {
-                  if (thisOverride.status !== "" && thisOverride.SystemId === thisSystem.id) {
-                    const overrideContent: { [property: string]: string } = {};
-                    overrideContent["status"] = thisOverride.status;
-                    overrideContent["reason"] = "TBD";
-                    currentOverride["status"] = overrideContent;
-                  }
-                }
               }
 
               let stigRefId: string = "";

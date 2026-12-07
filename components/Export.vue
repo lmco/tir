@@ -332,7 +332,7 @@
                         <div
                           class="pointer-events-none absolute left-0 top-full z-10 mt-1 w-56 rounded-md bg-gray-900 px-2 py-1 text-xs text-white opacity-0 transition delay-0 duration-200 group-hover:opacity-100 group-hover:delay-1000"
                         >
-                        Selecting this will export checklists without TIR System Status Overrides.
+                        Export the recorded status of each rule instead of its TIR status override.
                         </div>
                       </div>
                     </div>
