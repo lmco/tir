@@ -22,6 +22,7 @@ import {
   getCciMappingData,
   normalizeCciControlIndex,
 } from "~/server/utils/cciMapping";
+import { rollUpStigStatuses } from "~/server/utils/controls";
 
 export async function generateSecurityControlAssessment(
   boundaryId: number,
@@ -376,13 +377,7 @@ export async function generateSecurityControlAssessment(
     ],
   });
 
-  const { cciItems, cciMap } = await getCciMappingData(
-    boundary?.PolicyDocumentId,
-  );
-
-  const cciItemMap = new Map(
-    cciItems.map((item) => [item.cciId, item]),
-  );
+  const { cciItemMap, cciMap } = await getCciMappingData(boundary?.PolicyDocumentId);
 
   const stigResults = await getEvaluationSummary(boundaryId, undefined, false);
 
@@ -583,15 +578,9 @@ export async function generateSecurityControlAssessment(
       newRow[Columns.assessmentStatus] = "";
       newRow[Columns.assessmentComments] = "";
     } else {
-      if (statusMap?.has("Open")) {
-        newRow[Columns.technicalAssessmentStatus] = "Non-Compliant";
-      } else if (statusMap?.has("Not_Reviewed")) {
-        newRow[Columns.technicalAssessmentStatus] = "Not Reviewed";
-      } else if (statusMap?.has("NotAFinding")) {
-        newRow[Columns.technicalAssessmentStatus] = "Compliant";
-      } else {
-        newRow[Columns.technicalAssessmentStatus] = "Not-Applicable";
-      }
+      newRow[Columns.technicalAssessmentStatus] = rollUpStigStatuses(
+        new Set(statusMap?.keys() ?? []),
+      );
       newRow[Columns.auditStatus] = complianceStatusMap.get(item.AuditControlStatusId ?? -1) || "";
       newRow[Columns.assessmentStatus] =
         complianceStatusMap.get(item.AssessorControlStatusId ?? -1) || "";

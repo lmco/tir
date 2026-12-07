@@ -1,46 +1,41 @@
 import { CciItem, CciReference } from "~/db/models";
 
-export function normalizeCciControlIndex(index: string): string | null {
-  const controlMatch = index
-    .trim()
-    .toUpperCase()
-    .match(
-      /^([A-Z]{2}-\s*\d+(?:\s*\(\d+\))?)(?:\.\d+)*(?:\s*\([A-Z0-9]+(?:\s+(?:AND|OR)\s+[A-Z0-9]+)*\)|\s+(?:[A-Z]|\d+))*$/,
-    );
+const CCI_CONTROL_INDEX =
+  /^([A-Z]{2})-\s*0*(\d+)(?:\s*\(0*(\d+)\))?(?:\.\d+)*(?:\s*\([A-Z0-9]+(?:\s+(?:AND|OR)\s+[A-Z0-9]+)*\)|\s+(?:[A-Z]|\d+))*$/;
 
-  return controlMatch
-    ? controlMatch[1].replace(/\s+/g, "")
-    : null;
+export function normalizeCciControlIndex(index: string): string | null {
+  const controlMatch = index.trim().toUpperCase().match(CCI_CONTROL_INDEX);
+  if (!controlMatch) return null;
+
+  const [, family, control, enhancement] = controlMatch;
+  return `${family}-${control}${enhancement === undefined ? "" : `(${enhancement})`}`;
 }
 
-export async function getCciMappingData(
-  policyDocumentId: number | undefined,
-) {
-  const cciItems = await CciItem.findAll({
-    attributes: ["cciId", "definition"],
-    include: [
-      {
-        model: CciReference,
-        attributes: ["index"],
-        through: { attributes: [] },
-        where: {
-          PolicyDocumentId: policyDocumentId,
-        },
-      },
-    ],
-  });
-
+export async function getCciMappingData(policyDocumentId: number | null | undefined) {
+  const cciItems =
+    policyDocumentId == null
+      ? []
+      : await CciItem.findAll({
+          attributes: ["cciId", "definition"],
+          include: [
+            {
+              model: CciReference,
+              attributes: ["index"],
+              through: { attributes: [] },
+              where: {
+                PolicyDocumentId: policyDocumentId,
+              },
+            },
+          ],
+        });
+  const cciItemMap = new Map(cciItems.map((item) => [item.cciId, item]));
   const cciMap = new Map<string, string[]>();
 
   for (const cciItem of cciItems) {
-    const refs = cciItem.CciReferences ?? [];
-
-    for (const ref of refs) {
+    for (const ref of cciItem.CciReferences ?? []) {
       if (!ref.index) continue;
 
-      const normalizedIndex =
-        normalizeCciControlIndex(ref.index);
-
+      const normalizedIndex = normalizeCciControlIndex(ref.index);
       if (!normalizedIndex) continue;
 
       const cciIds = cciMap.get(normalizedIndex) ?? [];
@@ -54,7 +49,7 @@ export async function getCciMappingData(
   }
 
   return {
-    cciItems,
+    cciItemMap,
     cciMap,
   };
 }
