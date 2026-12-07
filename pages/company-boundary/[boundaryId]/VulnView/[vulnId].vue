@@ -2,10 +2,10 @@
   <div class="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
     <div class="rounded-lg bg-white py-4 dark:bg-gray-800">
       <div class="mx-auto max-w-7xl px-6 lg:px-8">
-        <div class="mx-0 mx-auto max-w-2xl max-w-none space-y-16 sm:space-y-20">
+        <div class="mx-auto max-w-none space-y-16 sm:space-y-20">
           <div class="flex-auto">
             <a class="mb-2 flex cursor-pointer text-indigo-500 hover:text-indigo-400" @click="backButton()">
-              <ArrowUturnLeftIcon class="mr-2 h-5 w-5" />
+              <ArrowUturnLeftIcon class="mr-2 size-5" />
               <p>Back</p>
             </a>
             <div class="flex items-center">
@@ -19,18 +19,18 @@
           </div>
         </div>
         <div class="flex max-w-7xl gap-x-10 pt-4">
-          <main class="flex-auto px-4 px-6 lg:px-0">
+          <main class="flex-auto px-6 lg:px-0">
             <div class="flex items-center justify-between">
               <div class="min-w-0 flex-1">
                 <h2 class="mt-2 text-2xl font-bold leading-7 text-gray-800 dark:text-white">
                   Nessus: {{ vulnData.pluginId }}
                 </h2>
                 <div class="mt-1 flex flex-col sm:mt-0 sm:flex-row sm:flex-wrap sm:space-x-6">
-                  <div class="text-md mt-2 flex items-center text-gray-800 dark:text-gray-300">
+                  <div class="mt-2 flex items-center text-base text-gray-800 dark:text-gray-300">
                     <p class="mr-2 font-semibold">Severity:</p>
                     {{ highestSeverity }}
                   </div>
-                  <div class="text-md mt-2 flex items-center text-gray-800 dark:text-gray-300">
+                  <div class="mt-2 flex items-center text-base text-gray-800 dark:text-gray-300">
                     <p class="mr-2 font-semibold">Risk Score:</p>
                     {{
                       vulnData.NessusReportItems[0].cvssTemporalScore ||
@@ -54,21 +54,21 @@
             </div>
             <div class="mt-4 rounded-md bg-gray-900/5 p-4 underline-offset-2 dark:bg-gray-300/5">
               <div class="max-h-80 overflow-y-auto pr-6">
-                <h1 class="text-md text-black underline dark:text-white">Vulnerability Description:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <h1 class="text-base text-black underline dark:text-white">Vulnerability Description:</h1>
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ vulnData.description }}
                 </p>
 
-                <h1 class="text-md text-black underline dark:text-white">Synopsis:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <h1 class="text-base text-black underline dark:text-white">Synopsis:</h1>
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ vulnData.synopsis }}
                 </p>
 
-                <h1 class="text-md text-black underline dark:text-white">Solution:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <h1 class="text-base text-black underline dark:text-white">Solution:</h1>
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ vulnData.solution }}
                 </p>
-                <h1 class="text-md text-black underline dark:text-white">CVEs:</h1>
+                <h1 class="text-base text-black underline dark:text-white">CVEs:</h1>
                 <ul class="pb-4 text-sm text-gray-800 dark:text-gray-300">
                   <li v-for="(cve, index) in vulnData.Cves" :key="index" class="whitespace-pre-line break-words">
                     {{ cve.cveId }}
@@ -76,7 +76,7 @@
                 </ul>
               </div>
 
-              <label for="finding" class="text-md mt-5 block leading-6 text-black underline dark:text-white"
+              <label for="finding" class="mt-5 block text-base leading-6 text-black underline dark:text-white"
                 >Plugin Output:
               </label>
               <div class="my-2 mb-6">
@@ -94,11 +94,11 @@
                 <DisclosureButton
                   :class="[
                     open ? 'bg-gray-300 dark:bg-gray-900' : 'rounded-b-lg bg-gray-900/10 dark:bg-gray-300/5',
-                    'flex h-16 w-full items-center justify-between rounded-t-lg  px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500  focus-visible:ring-opacity-75 dark:text-white dark:hover:bg-gray-900',
+                    'flex h-16 w-full items-center justify-between rounded-t-lg  px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75 dark:text-white dark:hover:bg-gray-900',
                   ]"
                 >
                   POAM Fields
-                  <ChevronRightIcon :class="[open && 'rotate-90 transform', 'h-6 w-6']" />
+                  <ChevronRightIcon :class="[open && 'rotate-90', 'size-6']" />
                 </DisclosureButton>
                 <transition
                   enter-active-class="transition duration-100 ease-out"
@@ -109,7 +109,7 @@
                   leave-to-class="transform scale-95 opacity-0"
                 >
                   <DisclosurePanel
-                    class="h-84 text-md w-full rounded-b-lg bg-gray-300/5 px-4 py-4 text-left font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75"
+                    class="w-full rounded-b-lg bg-gray-300/5 p-4 text-left text-base font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75"
                   >
                     <PoamFields :evaluation-item="vulnData.NessusPlugin_Boundaries[0].EvaluationItem" />
                   </DisclosurePanel>

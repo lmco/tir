@@ -54,7 +54,7 @@
               v-model="userInput.agree"
               required
               type="checkbox"
-              class="h-4 w-4 cursor-pointer rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+              class="size-4 cursor-pointer rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
             />
           </div>
           <div class="ml-3 text-sm leading-6">

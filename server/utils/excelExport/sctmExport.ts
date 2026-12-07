@@ -360,13 +360,12 @@ export async function generateSctm(
     controlInformation,
     implementationStatus,
     testMethod,
-    cci, 
+    cci,
     frequency,
     narrative,
   }
 
-
-  const boundary = (await Boundary.findOne({
+  const boundary = await Boundary.findOne({
     where: { id: boundaryId },
     include: [
       {
@@ -376,7 +375,7 @@ export async function generateSctm(
         model: PolicyDocument,
       },
     ],
-  }))
+  });
 
   const { cciMap } = await getCciMappingData(
     boundary?.PolicyDocumentId,
@@ -389,8 +388,8 @@ export async function generateSctm(
     include: [
       {
         model: ControlRecord,
-        attributes: ["controlFamilyId"],
-        where: { boundaryId, controlRevisionId: revision?.id },
+        attributes: ["ControlFamilyId"],
+        where: { BoundaryId: boundaryId, ControlRevisionId: revision?.id },
         required: true,
         include: [{ model: ControlFamily, attributes: ["name"] }],
       },
@@ -436,17 +435,13 @@ export async function generateSctm(
   sheet.headerFooter.oddHeader = classificationString;
   sheet.headerFooter.oddFooter = classificationString;
   sheet.getCell("A1").value = classificationString;
-  sheet.getCell("C2").value = boundary.name;
+  sheet.getCell("C2").value = boundary?.name;
   const bannerColor = boundary?.Classification?.color;
 
   sheet.getCell("A1").font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
   sheet.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: bannerColor } };
 
-  const [
-    implementationStatuses,
-    testMethods,
-    frequencyTypes,
-  ] = await Promise.all([
+  const [implementationStatuses, testMethods, frequencyTypes] = await Promise.all([
     ImplementationStatus.findAll(),
     TestMethod.findAll(),
     FrequencyType.findAll(),
@@ -504,8 +499,7 @@ export async function generateSctm(
       implementationStatusMap.get(item.ImplementationStatusId ?? -1) || "";
     newRow[Columns.testMethod] = testMethodMap.get(item.TestMethodId ?? -1) || "";
     newRow[Columns.frequency] = frequencyMap.get(item.FrequencyTypeId ?? -1) || "";
-    newRow[Columns.narrative] = item.implementationNarrative  || "";
-
+    newRow[Columns.narrative] = item.implementationNarrative || "";
 
     controlArray.push(newRow);
   }

@@ -25,6 +25,9 @@ export default defineEventHandler(async (event) => {
   // Use query params to endpoint:
   //       singlestig   (true/false)
   //       boundary     (number)
+  //       IgnoreOverrides (true/false)
+
+  const ignoreOverrides = query.IgnoreOverrides === "true";
 
   if (checkResult.BoundaryRoleId) {
     const boundary = await Boundary.findByPk(query.BoundaryId as number);
@@ -37,7 +40,11 @@ export default defineEventHandler(async (event) => {
     }
     const system = await System.findAll({ where: { BoundaryId: query.BoundaryId as number } });
     // Get Checklist Array
-    const checklists = await convertToCKL3(system, query.SingleStigPerCkl as string);
+    const checklists = await convertToCKL3(
+      system,
+      query.SingleStigPerCkl as string,
+      ignoreOverrides,
+    );
 
     // Zip and return checklist array for boundary X
     const zip = new ZipFile();
