@@ -51,6 +51,7 @@ import { TirNotification } from "./tirNotifications";
 import { NotificationCategory } from "./notificationCategory";
 import { StigOverride } from "./stigOverride";
 import { Session } from "./session";
+import { Identity } from "./identity";
 import { Control } from "./controls";
 import { ControlNumber } from "./controlNumber";
 import { ControlFamily } from "./controlFamily";
@@ -429,6 +430,13 @@ StigData.hasMany(StigOverride, { onDelete: "NO ACTION", onUpdate: "CASCADE" });
 Session.belongsTo(User, { onUpdate: "CASCADE", onDelete: "CASCADE" });
 User.hasMany(Session, { onUpdate: "CASCADE", onDelete: "CASCADE" });
 
+Identity.belongsTo(User, {
+  foreignKey: { allowNull: false },
+  onUpdate: "CASCADE",
+  onDelete: "CASCADE",
+});
+User.hasMany(Identity, { onUpdate: "CASCADE", onDelete: "CASCADE" });
+
 Control.belongsTo(ControlNumber, { onUpdate: "CASCADE", onDelete: "CASCADE" });
 Control.belongsTo(ControlFamily, { onUpdate: "CASCADE", onDelete: "CASCADE" });
 Control.belongsTo(ControlClass, { onUpdate: "CASCADE", onDelete: "CASCADE" });
@@ -695,5 +703,6 @@ export {
   EnhancementWithdrawn,
   ControlStatement,
   ControlEnhancementStatement,
+  Identity,
 };
 export { ImportJob } from "./importJob";
