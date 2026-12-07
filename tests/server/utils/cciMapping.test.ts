@@ -22,6 +22,7 @@ describe("normalizeCciControlIndex", () => {
     ["IA-13 (01)", "IA-13(1)"],
     ["IA-13 (03) (a)", "IA-13(3)"],
     ["AC-01", "AC-1"],
+    ["AC-00 (010)", "AC-0(10)"],
   ])("strips the zero padding from %s", (index, expected) => {
     expect(normalizeCciControlIndex(index)).toBe(expected);
   });
@@ -32,4 +33,13 @@ describe("normalizeCciControlIndex", () => {
       expect(normalizeCciControlIndex(index)).toBeNull();
     },
   );
+
+  test.each([
+    ["a long run of zeros in the control number", `AC-${"0".repeat(100_000)}X`],
+    ["a long run of zeros in the enhancement number", `AC-1 (${"0".repeat(100_000)}X`],
+  ])("rejects %s without backtracking over it", (_shape, index) => {
+    const started = performance.now();
+    expect(normalizeCciControlIndex(index)).toBeNull();
+    expect(performance.now() - started).toBeLessThan(250);
+  });
 });

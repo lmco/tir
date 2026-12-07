@@ -1,14 +1,19 @@
 import { CciItem, CciReference } from "~/db/models";
 
 const CCI_CONTROL_INDEX =
-  /^([A-Z]{2})-\s*0*(\d+)(?:\s*\(0*(\d+)\))?(?:\.\d+)*(?:\s*\([A-Z0-9]+(?:\s+(?:AND|OR)\s+[A-Z0-9]+)*\)|\s+(?:[A-Z]|\d+))*$/;
+  /^([A-Z]{2})-\s*(\d+)(?:\s*\((\d+)\))?(?:\.\d+)*(?:\s*\([A-Z0-9]+(?:\s+(?:AND|OR)\s+[A-Z0-9]+)*\)|\s+(?:[A-Z]|\d+))*$/;
+
+function stripZeroPadding(digits: string): string {
+  return digits.replace(/^0+(?=\d)/, "");
+}
 
 export function normalizeCciControlIndex(index: string): string | null {
   const controlMatch = index.trim().toUpperCase().match(CCI_CONTROL_INDEX);
   if (!controlMatch) return null;
 
   const [, family, control, enhancement] = controlMatch;
-  return `${family}-${control}${enhancement === undefined ? "" : `(${enhancement})`}`;
+  const enhancementSuffix = enhancement === undefined ? "" : `(${stripZeroPadding(enhancement)})`;
+  return `${family}-${stripZeroPadding(control)}${enhancementSuffix}`;
 }
 
 export async function getCciMappingData(policyDocumentId: number | null | undefined) {
