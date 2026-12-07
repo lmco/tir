@@ -10,7 +10,7 @@
         leave-from="opacity-100"
         leave-to="opacity-0"
       >
-        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+        <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
       </TransitionChild>
 
       <div class="fixed inset-0 z-10 w-screen overflow-y-auto">
@@ -25,7 +25,7 @@
             leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
           >
             <DialogPanel
-              class="relative max-h-fit max-w-6xl transform overflow-hidden rounded-lg bg-gray-200 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:p-6"
+              class="relative max-h-fit max-w-6xl overflow-hidden rounded-lg bg-gray-200 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:p-6"
             >
               <div class="">
                 <div class="sm:flex sm:items-center">
@@ -37,7 +37,7 @@
                       @click="store.addSystem()"
                       class="ml-3 inline-flex items-center gap-x-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                     >
-                      <PlusIcon class="-ml-0.5 h-5 w-5 rounded-md bg-indigo-500" aria-hidden="true" />
+                      <PlusIcon class="-ml-0.5 size-5 rounded-md bg-indigo-500" aria-hidden="true" />
                       {{ systemAlias }}
                     </button>
                   </div>
@@ -52,7 +52,7 @@
                       <DisclosureButton
                         :class="[
                           open ? 'rounded-t-lg bg-white dark:bg-gray-950 ' : 'rounded-lg bg-gray-100 dark:bg-gray-900',
-                          'text-md flex h-16 w-full items-center justify-between px-4 py-2 text-left font-medium text-gray-800 hover:bg-gray-400 focus:outline-none focus-visible:ring focus-visible:ring-purple-500  focus-visible:ring-opacity-75 dark:text-white dark:hover:bg-gray-950',
+                          'flex h-16 w-full items-center justify-between px-4 py-2 text-left text-base font-medium text-gray-800 hover:bg-gray-400 focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75 dark:text-white dark:hover:bg-gray-950',
                         ]"
                       >
                         {{ system.name }}
@@ -67,7 +67,7 @@
                         </div>
                       </DisclosureButton>
                       <DisclosurePanel
-                        class="text-md flex h-80 w-full rounded-b-lg bg-gray-100 px-4 py-2 text-left font-medium text-gray-800 focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75 dark:bg-gray-900 dark:text-white"
+                        class="flex h-80 w-full rounded-b-lg bg-gray-100 px-4 py-2 text-left text-base font-medium text-gray-800 focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75 dark:bg-gray-900 dark:text-white"
                       >
                         <div class="pr-4 sm:col-span-2">
                           <span for="system" class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"
@@ -97,12 +97,12 @@
                               <ComboboxButton
                                 class="absolute inset-y-0 right-0 flex items-center rounded-r-md px-2 focus:outline-none"
                               >
-                                <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                               </ComboboxButton>
 
                               <ComboboxOptions
                                 v-if="filteredStigs.length > 0"
-                                class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white/5 py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white/5 py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                               >
                                 <ComboboxOption
                                   v-for="item in filteredStigs"
@@ -129,7 +129,7 @@
                                         active ? 'text-white' : 'text-indigo-600',
                                       ]"
                                     >
-                                      <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                      <CheckIcon class="size-5" aria-hidden="true" />
                                     </span>
                                   </li>
                                 </ComboboxOption>
@@ -144,7 +144,7 @@
 
                           <ul
                             role="list"
-                            class="max-h-72 scroll-pb-2 scroll-pt-11 divide-y divide-white/5 overflow-y-auto overflow-y-auto"
+                            class="max-h-72 scroll-pb-2 scroll-pt-11 divide-y divide-white/5 overflow-y-auto"
                           >
                             <li
                               v-for="stig in system.stigsApplied"
@@ -175,7 +175,7 @@
                       <DisclosureButton
                         :class="[
                           open ? 'rounded-t-lg bg-white dark:bg-gray-950 ' : 'rounded-lg bg-gray-100 dark:bg-gray-900',
-                          'text-md flex h-16 w-full items-center justify-between px-4 py-2 text-left font-medium text-gray-800 hover:bg-gray-400 focus:outline-none focus-visible:ring focus-visible:ring-purple-500  focus-visible:ring-opacity-75 dark:text-white dark:hover:bg-gray-950',
+                          'flex h-16 w-full items-center justify-between px-4 py-2 text-left text-base font-medium text-gray-800 hover:bg-gray-400 focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75 dark:text-white dark:hover:bg-gray-950',
                         ]"
                       >
                         {{ systemAlias }} {{ index }}
@@ -197,7 +197,7 @@
                         </div>
                       </DisclosureButton>
                       <DisclosurePanel
-                        class="text-md flex h-80 w-full rounded-b-lg bg-gray-100 px-4 py-2 text-left font-medium text-gray-800 focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75 dark:bg-gray-900 dark:text-white"
+                        class="flex h-80 w-full rounded-b-lg bg-gray-100 px-4 py-2 text-left text-base font-medium text-gray-800 focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75 dark:bg-gray-900 dark:text-white"
                       >
                         <div class="pr-4 sm:col-span-2">
                           <span for="system" class="block text-sm font-medium leading-6 text-gray-800 dark:text-white">
@@ -227,12 +227,12 @@
                               <ComboboxButton
                                 class="absolute inset-y-0 right-0 flex items-center rounded-r-md px-2 focus:outline-none"
                               >
-                                <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                               </ComboboxButton>
 
                               <ComboboxOptions
                                 v-if="filteredStigs.length > 0"
-                                class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white/5 py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white/5 py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                               >
                                 <ComboboxOption
                                   v-for="item in filteredStigs"
@@ -259,7 +259,7 @@
                                         active ? 'text-white' : 'text-indigo-600',
                                       ]"
                                     >
-                                      <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                      <CheckIcon class="size-5" aria-hidden="true" />
                                     </span>
                                   </li>
                                 </ComboboxOption>
@@ -274,7 +274,7 @@
                           <!-- Table -->
                           <ul
                             role="list"
-                            class="max-h-72 scroll-pb-2 scroll-pt-11 divide-y divide-white/5 overflow-y-auto overflow-y-auto"
+                            class="max-h-72 scroll-pb-2 scroll-pt-11 divide-y divide-white/5 overflow-y-auto"
                           >
                             <li
                               v-for="stig in store.SystemStigData[index].TempStigList"
@@ -283,7 +283,7 @@
                             >
                               <div class="flex items-center gap-x-5">
                                 <button @click="[deleteTempStig(stig.StigId, index)]">
-                                  <XMarkIcon class="h-6 w-6 text-gray-400 hover:text-white" />
+                                  <XMarkIcon class="size-6 text-gray-400 hover:text-white" />
                                 </button>
                                 <h2 class="flex min-w-0 text-sm font-normal leading-6 text-gray-800 dark:text-gray-200">
                                   <a class="flex gap-x-2">
@@ -302,7 +302,7 @@
               <div class="mt-5 text-center">
                 <button
                   type="button"
-                  class="w-sm inline-flex justify-center rounded-md bg-red-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  class="inline-flex justify-center rounded-md bg-red-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                   @click="[$emit('openClose', false), reloadNuxtApp({ ttl: 100 })]"
                 >
                   Back to {{ boundaryAlias }}
@@ -310,7 +310,7 @@
 
                 <button
                   type="button"
-                  class="w-sm ml-4 inline-flex justify-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  class="ml-4 inline-flex justify-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                   @click="[quickAddSystems()]"
                 >
                   Create {{ inflection.pluralize(systemAlias) }}
@@ -327,7 +327,7 @@
                     leave-from="opacity-100"
                     leave-to="opacity-0"
                   >
-                    <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+                    <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
                   </TransitionChild>
                   <div class="fixed inset-0 z-10 overflow-y-auto">
                     <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
@@ -341,7 +341,7 @@
                         leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                       >
                         <DialogPanel
-                          class="relative transform overflow-hidden rounded-lg bg-gray-900 px-4 pb-4 pt-5 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-xl sm:p-6"
+                          class="relative overflow-hidden rounded-lg bg-gray-900 px-4 pb-4 pt-5 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-xl sm:p-6"
                         >
                           <div>
                             <div class="flex h-7 items-center">
@@ -350,7 +350,7 @@
                                 class="rounded-md bg-gray-900 text-indigo-200 hover:text-white focus:outline-none focus:ring-2 focus:ring-white"
                                 @click="loading = false"
                               >
-                                <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                                <XMarkIcon class="size-6" aria-hidden="true" />
                               </button>
                             </div>
                             <div class="text-center">

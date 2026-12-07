@@ -34,12 +34,18 @@ export default defineEventHandler(async (event) => {
   const overrideType = body.overrideType;
   const stigDatumId = body.stigDatumId;
 
-  const removed = await StigOverride.destroy({
-    where: {
-      type: overrideType,
-      SystemId: systemId,
-      StigDatumId: stigDatumId,
-    },
+  const removed = await sequelize.transaction(async (transaction) => {
+    const count = await StigOverride.destroy({
+      where: {
+        type: overrideType,
+        SystemId: systemId,
+        StigDatumId: stigDatumId,
+      },
+      transaction,
+    });
+
+    if (count > 0) await touchSystem(systemId, transaction);
+    return count;
   });
 
   return { success: true, removed };
