@@ -4,10 +4,10 @@
     <footer class="dark:bg-gray-900">
       <div class="max-w-7xl object-bottom px-6">
         <div style="height: 120px" class="mt-8">
-          <div v-if="colorMode.value === 'light'" class="flex-shrink-0">
+          <div v-if="colorMode.value === 'light'" class="shrink-0">
             <img class="h-10 w-full" src="../assets/LM-logo_blue_SVG.svg" alt="white" />
           </div>
-          <div v-else-if="colorMode.value === 'dark'" class="flex-shrink-0">
+          <div v-else-if="colorMode.value === 'dark'" class="shrink-0">
             <img class="h-10 w-full" src="../assets/LM-logo_white_SVG.svg" alt="Your blue" />
           </div>
           <div class="leading-5">

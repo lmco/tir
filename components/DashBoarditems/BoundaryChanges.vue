@@ -5,7 +5,7 @@
         <div class="flex items-start gap-x-3">
           <p class="text-sm font-semibold leading-6 text-gray-600 dark:text-gray-300">{{ project.name }}</p>
           <p
-            :class="[statuses[project.status], 'rounded-md whitespace-nowrap mt-0.5 px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset']">
+            :class="[statuses[project.status], 'mt-0.5 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset']">
             {{ project.status }}</p>
         </div>
         <div class="mt-1 flex items-center gap-x-2 text-xs leading-5 text-gray-500 dark:text-gray-400">
@@ -16,12 +16,12 @@
       </div>
       <div class="flex flex-none items-center gap-x-4">
         <a :href="project.href"
-          class="hidden rounded-md bg-white dark:bg-gray-800 px-2.5 py-1.5 text-sm font-semibold text-gray-600 dark:text-gray-200 shadow-sm ring-1 ring-inset ring-gray-500 dark:ring-gray-300 hover:bg-gray-50 sm:block">View
+          class="hidden rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-600 shadow-sm ring-1 ring-inset ring-gray-500 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-300 sm:block">View
           Enclave<span class="sr-only">, {{ project.name }}</span></a>
         <Menu as="div" class="relative flex-none">
           <MenuButton class="-m-2.5 block p-2.5 text-gray-500 hover:text-gray-900">
             <span class="sr-only">Open options</span>
-            <EllipsisVerticalIcon class="h-5 w-5" aria-hidden="true" />
+            <EllipsisVerticalIcon class="size-5" aria-hidden="true" />
           </MenuButton>
           <transition enter-active-class="transition ease-out duration-100"
             enter-from-class="transform opacity-0 scale-95" enter-to-class="transform opacity-100 scale-100"

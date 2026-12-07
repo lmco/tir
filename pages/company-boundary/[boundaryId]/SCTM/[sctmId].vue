@@ -2,12 +2,12 @@
   <div class="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
     <div class="rounded-lg bg-white py-4 dark:bg-gray-800">
       <div class="mx-auto max-w-7xl px-6 lg:px-8">
-        <div class="mx-0 mx-auto max-w-2xl max-w-none space-y-16 sm:space-y-20">
+        <div class="mx-auto max-w-none space-y-16 sm:space-y-20">
           <div class="flex-auto">
             <!-- Wrap Back button and Header in a flex container -->
             <div class="mb-4 flex items-center space-x-4">
               <a class="flex cursor-pointer text-indigo-500 hover:text-indigo-400" @click="backButton()">
-                <ArrowUturnLeftIcon class="mr-2 h-5 w-5" />
+                <ArrowUturnLeftIcon class="mr-2 size-5" />
                 <p>Back</p>
               </a>
               <h4 class="text-xl font-bold tracking-tight text-gray-800 dark:text-white sm:text-2xl">
@@ -68,7 +68,7 @@
                                 : index === 2
                                   ? 'bg-sky-500'
                                   : 'bg-amber-500',
-                            'relative inline-flex h-2 w-2 self-center rounded-full ',
+                            'relative inline-flex size-2 self-center rounded-full ',
                           ]"
                         ></span>
                         {{ item.name }}
@@ -118,7 +118,7 @@
               </ul>
             </nav>
           </aside>
-          <main class="flex-auto px-4 px-6 lg:px-0">
+          <main class="flex-auto px-6 lg:px-0">
             <!-- CHECK INFO BOX -->
             <div class="flex items-center justify-between">
               <div class="min-w-0 flex-1">
@@ -132,13 +132,13 @@
                     <div
                       class="inline-flex items-center gap-x-1.5 rounded-l-md bg-indigo-600 px-3 py-2 text-white shadow-sm"
                     >
-                      <CheckIcon class="-ml-0.5 h-5 w-5" aria-hidden="true" />
+                      <CheckIcon class="-ml-0.5 size-5" aria-hidden="true" />
                       <p class="text-sm font-semibold">{{ selected.title }}</p>
                     </div>
                     <ListboxButton
                       class="inline-flex items-center rounded-l-none rounded-r-md bg-indigo-600 p-2 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 focus:ring-offset-gray-50"
                     >
-                      <ChevronDownIcon class="h-5 w-5 text-white" aria-hidden="true" />
+                      <ChevronDownIcon class="size-5 text-white" aria-hidden="true" />
                     </ListboxButton>
                   </div>
 
@@ -148,7 +148,7 @@
                     leave-to-class="opacity-0"
                   >
                     <ListboxOptions
-                      class="absolute right-0 z-10 mt-2 w-60 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-900"
+                      class="absolute right-0 z-10 mt-2 w-60 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-900"
                     >
                       <ListboxOption
                         v-for="option in statusOptions"
@@ -167,7 +167,7 @@
                             <div class="flex justify-between">
                               <p :class="selected ? 'font-semibold' : 'font-normal'">{{ option.title }}</p>
                               <span v-if="selected" :class="active ? 'text-white' : 'text-indigo-600'">
-                                <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                <CheckIcon class="size-5" aria-hidden="true" />
                               </span>
                             </div>
                           </div>
@@ -181,18 +181,18 @@
             <div class="mt-4 max-w-5xl rounded-md bg-gray-900/5 py-4 pl-4 underline-offset-2 dark:bg-gray-300/5">
               <div class="mb-8 max-h-80 overflow-y-auto">
                 <h1 class="text-black underline dark:text-white">Control Title:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ listOfItems[recordId].title }}
                 </p>
 
-                <h1 class="text-md text-black underline dark:text-white">Control Information:</h1>
+                <h1 class="text-base text-black underline dark:text-white">Control Information:</h1>
                 <div class="pb-4 text-sm text-gray-800 dark:text-gray-300">
                   <template v-for="line in formattedLines" :key="line.id">
                     <div :style="{ paddingLeft: line.level * 16 + 'px' }">• {{ line.text }}</div>
                   </template>
                 </div>
-                <h1 class="text-md text-black underline dark:text-white">Supplemental Guidance:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <h1 class="text-base text-black underline dark:text-white">Supplemental Guidance:</h1>
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ listOfItems[recordId].guidance }}
                 </p>
               </div>
@@ -200,11 +200,11 @@
                 <DisclosureButton
                   :class="[
                     open ? 'bg-gray-300 dark:bg-gray-900' : 'rounded-b-lg bg-gray-900/10 dark:bg-gray-300/5',
-                    'flex h-16 w-full items-center justify-between rounded-t-lg px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500  focus-visible:ring-opacity-75 dark:text-white dark:hover:bg-gray-900',
+                    'flex h-16 w-full items-center justify-between rounded-t-lg px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75 dark:text-white dark:hover:bg-gray-900',
                   ]"
                 >
                   Implementation
-                  <ChevronRightIcon :class="[open && 'rotate-90 transform', 'h-6 w-6']" />
+                  <ChevronRightIcon :class="[open && 'rotate-90', 'size-6']" />
                 </DisclosureButton>
                 <transition
                   enter-active-class="transition duration-100 ease-out"
@@ -215,7 +215,7 @@
                   leave-to-class="transform scale-95 opacity-0"
                 >
                   <DisclosurePanel
-                    class="h-84 text-md w-full rounded-b-lg bg-gray-300/5 px-4 py-4 text-left font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75"
+                    class="w-full rounded-b-lg bg-gray-300/5 p-4 text-left text-base font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75"
                   >
                     <sctmImplementationPlan
                       v-if="dropdowns"
@@ -232,11 +232,11 @@
                 <DisclosureButton
                   :class="[
                     open ? 'bg-gray-300 dark:bg-gray-900' : 'rounded-b-lg bg-gray-900/10 dark:bg-gray-300/5',
-                    'flex h-16 w-full items-center justify-between rounded-t-lg px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500  focus-visible:ring-opacity-75 dark:text-white dark:hover:bg-gray-900',
+                    'flex h-16 w-full items-center justify-between rounded-t-lg px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75 dark:text-white dark:hover:bg-gray-900',
                   ]"
                 >
                   Continuous Monitoring
-                  <ChevronRightIcon :class="[open && 'rotate-90 transform', 'h-6 w-6']" />
+                  <ChevronRightIcon :class="[open && 'rotate-90', 'size-6']" />
                 </DisclosureButton>
                 <transition
                   enter-active-class="transition duration-100 ease-out"
@@ -247,7 +247,7 @@
                   leave-to-class="transform scale-95 opacity-0"
                 >
                   <DisclosurePanel
-                    class="h-84 text-md w-full rounded-b-lg bg-gray-300/5 px-4 py-4 text-left font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75"
+                    class="w-full rounded-b-lg bg-gray-300/5 p-4 text-left text-base font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75"
                   >
                     <sctmContinuousMonitoring
                       v-if="dropdowns"
@@ -262,11 +262,11 @@
                 <DisclosureButton
                   :class="[
                     open ? 'bg-gray-300 dark:bg-gray-900' : 'rounded-b-lg bg-gray-900/10 dark:bg-gray-300/5',
-                    'flex h-16 w-full items-center justify-between rounded-t-lg px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500  focus-visible:ring-opacity-75 dark:text-white dark:hover:bg-gray-900',
+                    'flex h-16 w-full items-center justify-between rounded-t-lg px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75 dark:text-white dark:hover:bg-gray-900',
                   ]"
                 >
                   Risk Assessment
-                  <ChevronRightIcon :class="[open && 'rotate-90 transform', 'h-6 w-6']" />
+                  <ChevronRightIcon :class="[open && 'rotate-90', 'size-6']" />
                 </DisclosureButton>
                 <transition
                   enter-active-class="transition duration-100 ease-out"
@@ -277,7 +277,7 @@
                   leave-to-class="transform scale-95 opacity-0"
                 >
                   <DisclosurePanel
-                    class="h-84 text-md w-full rounded-b-lg bg-gray-300/5 px-4 py-4 text-left font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75"
+                    class="w-full rounded-b-lg bg-gray-300/5 p-4 text-left text-base font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75"
                   >
                     <sctmRiskAssessment
                       v-if="dropdowns"
@@ -291,11 +291,11 @@
                 <DisclosureButton
                   :class="[
                     open ? 'bg-gray-300 dark:bg-gray-900' : 'rounded-b-lg bg-gray-900/10 dark:bg-gray-300/5',
-                    'flex h-16 w-full items-center justify-between rounded-t-lg px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500  focus-visible:ring-opacity-75 dark:text-white dark:hover:bg-gray-900',
+                    'flex h-16 w-full items-center justify-between rounded-t-lg px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75 dark:text-white dark:hover:bg-gray-900',
                   ]"
                 >
                   Technical Assessment
-                  <ChevronRightIcon :class="[open && 'rotate-90 transform', 'h-6 w-6']" />
+                  <ChevronRightIcon :class="[open && 'rotate-90', 'size-6']" />
                 </DisclosureButton>
                 <transition
                   enter-active-class="transition duration-100 ease-out"
@@ -306,7 +306,7 @@
                   leave-to-class="transform scale-95 opacity-0"
                 >
                   <DisclosurePanel
-                    class="h-84 text-md w-full rounded-b-lg bg-gray-300/5 px-4 py-4 text-left font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75"
+                    class="w-full rounded-b-lg bg-gray-300/5 p-4 text-left text-base font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75"
                   >
                     <sctmTechnicalAssessment :evaluation-item="controlRecordItem" />
                   </DisclosurePanel>
@@ -316,11 +316,11 @@
                 <DisclosureButton
                   :class="[
                     open ? 'bg-gray-300 dark:bg-gray-900' : 'rounded-b-lg bg-gray-900/10 dark:bg-gray-300/5',
-                    'flex h-16 w-full items-center justify-between rounded-t-lg px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500  focus-visible:ring-opacity-75 dark:text-white dark:hover:bg-gray-900',
+                    'flex h-16 w-full items-center justify-between rounded-t-lg px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75 dark:text-white dark:hover:bg-gray-900',
                   ]"
                 >
                   Security Assessment
-                  <ChevronRightIcon :class="[open && 'rotate-90 transform', 'h-6 w-6']" />
+                  <ChevronRightIcon :class="[open && 'rotate-90', 'size-6']" />
                 </DisclosureButton>
                 <transition
                   enter-active-class="transition duration-100 ease-out"
@@ -331,7 +331,7 @@
                   leave-to-class="transform scale-95 opacity-0"
                 >
                   <DisclosurePanel
-                    class="h-84 text-md w-full rounded-b-lg bg-gray-300/5 px-4 py-4 text-left font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75"
+                    class="w-full rounded-b-lg bg-gray-300/5 p-4 text-left text-base font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75"
                   >
                     <sctmSecurityAssessment
                       v-if="dropdowns"

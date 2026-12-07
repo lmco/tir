@@ -5,7 +5,7 @@
         <div class="mx-auto max-w-none space-y-16 sm:space-y-20">
           <div class="flex-auto">
             <a class="mb-2 flex cursor-pointer text-indigo-500 hover:text-indigo-400" @click="backButton()">
-              <ArrowUturnLeftIcon class="mr-2 h-5 w-5" />
+              <ArrowUturnLeftIcon class="mr-2 size-5" />
               <p>Back</p>
             </a>
             <div class="flex items-center">
@@ -13,10 +13,10 @@
                 {{ BoundaryName }}
               </h4>
               <h4 class="pl-4 text-base tracking-tight text-gray-800 dark:text-white">{{ evaluation.title }}</h4>
-              <h5 class="flex-inlinee text-md ml-6 tracking-tight text-gray-800 dark:text-white">
+              <h5 class="ml-6 text-base tracking-tight text-gray-800 dark:text-white">
                 v{{ evaluation.version }}r{{ evaluation.stigRelease }}
               </h5>
-              <h5 class="text-md ml-6 inline-flex tracking-tight text-gray-800 dark:text-white">
+              <h5 class="ml-6 inline-flex text-base tracking-tight text-gray-800 dark:text-white">
                 {{ evaluation.stigDate }}
               </h5>
             </div>
@@ -72,7 +72,7 @@
                                 : index === 2
                                   ? 'bg-sky-500'
                                   : 'bg-amber-500',
-                            'relative inline-flex h-2 w-2 self-center rounded-full ',
+                            'relative inline-flex size-2 self-center rounded-full ',
                           ]"
                         ></span>
                         {{ item.name }}
@@ -128,7 +128,7 @@
                               : index === 1
                                 ? 'bg-orange-500'
                                 : 'bg-yellow-500',
-                            'relative inline-flex h-2 w-2 self-center rounded-full',
+                            'relative inline-flex size-2 self-center rounded-full',
                           ]"
                         ></span>
 
@@ -208,7 +208,7 @@
                             'max-h-6 text-2xl',
                           ]"
                         >
-                          <ClipboardDocumentCheckIcon v-if="checkHasStatusOverride(check)" class="ml-2 h-5 w-5" />
+                          <ClipboardDocumentCheckIcon v-if="checkHasStatusOverride(check)" class="ml-2 size-5" />
                         </span>
 
                         <span
@@ -226,7 +226,7 @@
                             'max-h-6 text-2xl',
                           ]"
                         >
-                          <LockClosedIcon class="h-5 w-5" />
+                          <LockClosedIcon class="size-5" />
                         </span>
                         <span
                           v-if="showSeverity"
@@ -250,20 +250,20 @@
                 </h2>
                 <div class="mt-1 flex flex-col sm:mt-0 sm:flex-row sm:flex-wrap sm:space-x-6">
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
-                    <DocumentCheckIcon class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500" aria-hidden="true" />
+                    <DocumentCheckIcon class="mr-1.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
                     {{ listOfChecks[assessmentId].rule_id }}
                   </div>
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
-                    <RectangleGroupIcon class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500" aria-hidden="true" />
+                    <RectangleGroupIcon class="mr-1.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
                     {{ listOfChecks[assessmentId].group_title }}
                   </div>
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
-                    <ShieldExclamationIcon class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500" aria-hidden="true" />
+                    <ShieldExclamationIcon class="mr-1.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
                     Severity: {{ stigSeverityToCat(listOfChecks[assessmentId].effectiveSeverity) }}
                   </div>
                   <div class="mt-2 flex items-center text-sm text-gray-800 dark:text-gray-300">
                     <DocumentMagnifyingGlassIcon
-                      class="mr-1.5 h-5 w-5 flex-shrink-0 text-gray-500"
+                      class="mr-1.5 size-5 shrink-0 text-gray-500"
                       aria-hidden="true"
                     />
                     {{ listOfChecks[assessmentId].class }}
@@ -276,11 +276,11 @@
                     <div
                       class="inline-flex items-center gap-x-1.5 rounded-l-md bg-indigo-600 px-3 py-2 text-white shadow-sm"
                     >
-                      <CheckIcon class="-ml-0.5 h-5 w-5" aria-hidden="true" />
+                      <CheckIcon class="-ml-0.5 size-5" aria-hidden="true" />
                       <p class="text-sm font-semibold">{{ selected.title }}</p>
                     </div>
                     <ListboxButton class="inline-flex items-center rounded-l-none rounded-r-md bg-indigo-600 p-2">
-                      <ChevronDownIcon class="h-5 w-5 text-white" aria-hidden="true" />
+                      <ChevronDownIcon class="size-5 text-white" aria-hidden="true" />
                     </ListboxButton>
                   </div>
                 </div>
@@ -295,27 +295,27 @@
             <div class="mt-4 max-w-5xl rounded-md bg-gray-900/5 p-4 underline-offset-2 dark:bg-gray-300/5">
               <div class="max-h-80 overflow-y-auto pr-6">
                 <h1 class="text-black underline dark:text-white">Rule Title:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ listOfChecks[assessmentId].rule_title }}
                 </p>
 
-                <h1 class="text-md text-black underline dark:text-white">Discussion:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <h1 class="text-base text-black underline dark:text-white">Discussion:</h1>
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ listOfChecks[assessmentId].vuln_discuss }}
                 </p>
 
-                <h1 class="text-md text-black underline dark:text-white">Check Text:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <h1 class="text-base text-black underline dark:text-white">Check Text:</h1>
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ listOfChecks[assessmentId].check_check_content }}
                 </p>
 
-                <h1 class="text-md text-black underline dark:text-white">Fix Text:</h1>
-                <p class="break-word whitespace-pre-line pb-4 text-sm text-gray-800 dark:text-gray-300">
+                <h1 class="text-base text-black underline dark:text-white">Fix Text:</h1>
+                <p class="whitespace-pre-line break-words pb-4 text-sm text-gray-800 dark:text-gray-300">
                   {{ listOfChecks[assessmentId].fixtext }}
                 </p>
               </div>
 
-              <label for="finding" class="text-md mt-5 block leading-6 text-black underline dark:text-white"
+              <label for="finding" class="mt-5 block text-base leading-6 text-black underline dark:text-white"
                 >Finding Details:
               </label>
               <div class="mt-2">
@@ -328,7 +328,7 @@
                   class="block w-full rounded-md border-0 bg-gray-500/5 py-1.5 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-gray-700 dark:text-gray-300 sm:text-sm sm:leading-6"
                 />
               </div>
-              <label for="comments" class="text-md mt-5 block leading-6 text-black underline dark:text-white"
+              <label for="comments" class="mt-5 block text-base leading-6 text-black underline dark:text-white"
                 >Comments:
               </label>
               <div class="mb-5 mt-2">
@@ -346,11 +346,11 @@
                 <DisclosureButton
                   :class="[
                     open ? 'bg-gray-300 dark:bg-gray-900' : 'rounded-b-lg bg-gray-900/10 dark:bg-gray-300/5',
-                    'flex h-16 w-full items-center justify-between rounded-t-lg  px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500  focus-visible:ring-opacity-75 dark:text-white dark:hover:bg-gray-900',
+                    'flex h-16 w-full items-center justify-between rounded-t-lg  px-4 py-2 text-left text-lg font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75 dark:text-white dark:hover:bg-gray-900',
                   ]"
                 >
                   POAM Fields
-                  <ChevronRightIcon :class="[open && 'rotate-90 transform', 'h-6 w-6']" />
+                  <ChevronRightIcon :class="[open && 'rotate-90', 'size-6']" />
                 </DisclosureButton>
                 <transition
                   enter-active-class="transition duration-100 ease-out"
@@ -361,7 +361,7 @@
                   leave-to-class="transform scale-95 opacity-0"
                 >
                   <DisclosurePanel
-                    class="h-84 text-md w-full rounded-b-lg bg-gray-300/5 px-4 py-4 text-left font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75"
+                    class="w-full rounded-b-lg bg-gray-300/5 p-4 text-left text-base font-medium text-white focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75"
                   >
                     <PoamFields v-if="evaluationItem" :evaluation-item="evaluationItem" />
                   </DisclosurePanel>

@@ -11,7 +11,7 @@
       <UIcon
         :name="check.ok ? 'i-heroicons-check-circle' : 'i-heroicons-x-circle'"
         :class="check.ok ? 'text-green-500' : 'text-red-500'"
-        class="h-4 w-4 shrink-0"
+        class="size-4 shrink-0"
       />
       <span class="font-medium">{{ check.name }}</span>
       <span class="text-gray-400">— {{ check.message }}</span>
