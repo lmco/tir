@@ -7,21 +7,22 @@
     >
       Audit Section
     </h1>
-    <Transition
-      enter="transition-opacity duration-150"
-      enter-from="opacity-0 translate-y-1"
-      enter-to="opacity-100 translate-y-0"
-      leave="transition-opacity duration-150"
-      leave-from="opacity-100 translate-y-0"
-      leave-to="opacity-0 translate-y-1"
+    <TransitionRoot
+      as="template"
+      :show="showTooltip"
+      enter="transition duration-150"
+      enter-from="translate-y-1 opacity-0"
+      enter-to="translate-y-0 opacity-100"
+      leave="transition duration-150"
+      leave-from="translate-y-0 opacity-100"
+      leave-to="translate-y-1 opacity-0"
     >
       <div
-        v-if="showTooltip"
-        class="text-s absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-800 px-2 py-1 text-white shadow-lg"
+        class="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-800 px-2 py-1 text-sm text-white shadow-lg"
       >
         External audit information and results.
       </div>
-    </Transition>
+    </TransitionRoot>
   </div>
   <div class="grid grid-cols-8 gap-x-6 gap-y-8">
     <div class="col-span-2">
@@ -54,7 +55,7 @@
             </span>
           </ListboxButton>
 
-          <Transition
+          <transition
             leave-active-class="transition ease-in duration-100"
             leave-from-class="opacity-100"
             leave-to-class="opacity-0"
@@ -93,7 +94,7 @@
                 </li>
               </ListboxOption>
             </ListboxOptions>
-          </Transition>
+          </transition>
         </div>
       </Listbox>
     </div>
@@ -133,21 +134,22 @@
     >
       Assessor Section
     </h1>
-    <Transition
-      enter="transition-opacity duration-150"
-      enter-from="opacity-0 translate-y-1"
-      enter-to="opacity-100 translate-y-0"
-      leave="transition-opacity duration-150"
-      leave-from="opacity-100 translate-y-0"
-      leave-to="opacity-0 translate-y-1"
+    <TransitionRoot
+      as="template"
+      :show="showTooltip2"
+      enter="transition duration-150"
+      enter-from="translate-y-1 opacity-0"
+      enter-to="translate-y-0 opacity-100"
+      leave="transition duration-150"
+      leave-from="translate-y-0 opacity-100"
+      leave-to="translate-y-1 opacity-0"
     >
       <div
-        v-if="showTooltip2"
-        class="text-s absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-800 px-2 py-1 text-white shadow-lg"
+        class="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-800 px-2 py-1 text-sm text-white shadow-lg"
       >
         Internal assessment information and results.
       </div>
-    </Transition>
+    </TransitionRoot>
   </div>
   <div class="grid grid-cols-8 gap-x-6 gap-y-8">
     <div class="col-span-2">
@@ -180,7 +182,7 @@
             </span>
           </ListboxButton>
 
-          <Transition
+          <transition
             leave-active-class="transition ease-in duration-100"
             leave-from-class="opacity-100"
             leave-to-class="opacity-0"
@@ -219,7 +221,7 @@
                 </li>
               </ListboxOption>
             </ListboxOptions>
-          </Transition>
+          </transition>
         </div>
       </Listbox>
     </div>
@@ -255,7 +257,7 @@
 
 <script setup lang="ts">
 import { CheckIcon, ChevronDownIcon } from "@heroicons/vue/20/solid";
-import { Listbox, ListboxButton, ListboxLabel, ListboxOption, ListboxOptions } from "@headlessui/vue";
+import { Listbox, ListboxButton, ListboxLabel, ListboxOption, ListboxOptions, TransitionRoot } from "@headlessui/vue";
 
 interface DropdownItem {
   id: number;

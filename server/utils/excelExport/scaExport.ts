@@ -431,8 +431,8 @@ export async function generateSecurityControlAssessment(
     include: [
       {
         model: ControlRecord,
-        attributes: ["controlFamilyId"],
-        where: { boundaryId, controlRevisionId: revision?.id },
+        attributes: ["ControlFamilyId"],
+        where: { BoundaryId: boundaryId, ControlRevisionId: revision?.id },
         required: true,
         include: [{ model: ControlFamily, attributes: ["name"] }],
       },
@@ -478,7 +478,7 @@ export async function generateSecurityControlAssessment(
   sheet.headerFooter.oddHeader = classificationString;
   sheet.headerFooter.oddFooter = classificationString;
   sheet.getCell("A1").value = classificationString;
-  sheet.getCell("C2").value = boundary.name;
+  sheet.getCell("C2").value = boundary?.name;
   const bannerColor = boundary?.Classification?.dataValues.color;
 
   sheet.getCell("A1").font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
