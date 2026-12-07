@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
   }
   const checkResult = await userCheck(event, undefined, query.BoundaryId?.toString(), undefined);
 
-  const ignoreOverrides = query.IgnoreOverrides !== "false";
+  const ignoreOverrides = query.IgnoreOverrides === "true";
 
   let singleStigPerCkl = false;
 

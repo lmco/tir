@@ -18,6 +18,9 @@ import {
 
 interface BaseFields {
   ControlRecordItemId: number;
+  ControlId: number;
+  ControlEnhancementId: number | null;
+  controlTitle: string;
   family: string;
   ComplianceStatusId: number;
   ImplementationStatusId: number;
@@ -55,30 +58,31 @@ interface BaseFields {
   lastUpdate: string;
   creationDate: string;
 }
-interface ControlSummary extends BaseFields {
+export interface TechnicalAssessment {
+  cci: string;
+  technicalAssessmentStatus: string;
+  technicalAssessmentComments: string[];
+  hasStigMapping: boolean;
+}
+
+export interface ControlSummary extends BaseFields, TechnicalAssessment {
   type: "control";
   id: number;
   number: string;
   title: string;
   revision: string;
   guidance: string;
-  statements: string[];
-  cci: string;
-  technicalAssessmentStatus: string;
-  technicalAssessmentComments: string[];
+  statements: { description: string }[];
 }
 
-interface EnhancementSummary extends BaseFields {
+export interface EnhancementSummary extends BaseFields, TechnicalAssessment {
   type: "enhancement";
   id: number;
   number: string;
   title: string;
   revision: string;
   guidance: string;
-  statements: string[];
-  cci: string;
-  technicalAssessmentStatus: string;
-  technicalAssessmentComments: string[];
+  statements: { description: string }[];
 }
 interface NewRecord {
   BoundaryId: number;
@@ -174,6 +178,7 @@ export async function createControlRecords(BoundaryId: number, controlRev: strin
       });
     }
   }
+  const newFamilyIds = new Set(newRecords.map((record) => record.ControlFamilyId));
 
   try {
     await sequelize.transaction(async (t) => {
@@ -187,6 +192,7 @@ export async function createControlRecords(BoundaryId: number, controlRev: strin
       }
 
       for (const family of controlFamilies) {
+        if (!newFamilyIds.has(family.id)) continue;
         const recordId = existingRecordMap.get(family.id);
         if (!recordId) continue;
         const controls = family.Controls ?? [];
@@ -240,6 +246,9 @@ export async function createControlRecords(BoundaryId: number, controlRev: strin
 function getBaseFields(item: any): BaseFields {
   return {
     ControlRecordItemId: item.id,
+    ControlId: item.ControlId,
+    ControlEnhancementId: item.ControlEnhancementId ?? null,
+    controlTitle: item.Control?.title ?? "",
     family: item.ControlRecord?.ControlFamily?.name ?? "",
     ComplianceStatusId: item.ComplianceStatusId,
     ImplementationStatusId: item.ImplementationStatusId,
@@ -279,13 +288,7 @@ function getBaseFields(item: any): BaseFields {
   };
 }
 
-function getStandardControlSummary(
-  item: any,
-  cci: string,
-  technicalAssessmentStatus: string,
-  technicalAssessmentComments: string[],
-): ControlSummary {
-  const baseFields = getBaseFields(item);
+function getStandardControlSummary(item: any, assessment: TechnicalAssessment): ControlSummary {
   return {
     type: "control",
     id: item.Control.id,
@@ -294,20 +297,12 @@ function getStandardControlSummary(
     revision: item.Control.ControlRevision?.name || "",
     guidance: item.Control.guidance,
     statements: item.Control.ControlStatements || [],
-    ...baseFields,
-    cci,
-    technicalAssessmentStatus,
-    technicalAssessmentComments,
+    ...getBaseFields(item),
+    ...assessment,
   };
 }
 
-function getEnhancementSummary(
-  item: any,
-  cci: string,
-  technicalAssessmentStatus: string,
-  technicalAssessmentComments: string[],
-): EnhancementSummary {
-  const baseFields = getBaseFields(item);
+function getEnhancementSummary(item: any, assessment: TechnicalAssessment): EnhancementSummary {
   return {
     type: "enhancement",
     id: item.ControlEnhancement.id,
@@ -316,10 +311,8 @@ function getEnhancementSummary(
     revision: "", // enhancements may not have a revision
     guidance: item.ControlEnhancement.guidance,
     statements: item.ControlEnhancement.ControlEnhancementStatements || [],
-    ...baseFields,
-    cci,
-    technicalAssessmentStatus,
-    technicalAssessmentComments,
+    ...getBaseFields(item),
+    ...assessment,
   };
 }
 
@@ -338,12 +331,6 @@ function rollUpStigStatuses(statuses: Set<string>): string {
   return "Not-Applicable";
 }
 
-interface TechnicalAssessment {
-  cci: string;
-  technicalAssessmentStatus: string;
-  technicalAssessmentComments: string[];
-}
-
 function getTechnicalAssessment(
   normalizedControlNumber: string,
   controlToStatusMap: Map<string, Map<string, Set<string>>>,
@@ -360,6 +347,7 @@ function getTechnicalAssessment(
       technicalAssessmentComments: [
         "No applicable STIG mapping for this Control.",
       ],
+      hasStigMapping: false,
     };
   }
 
@@ -375,6 +363,7 @@ function getTechnicalAssessment(
     cci: cciLines.join("\n"),
     technicalAssessmentStatus: rollUpStigStatuses(new Set(statusMap.keys())),
     technicalAssessmentComments: buildDisplayLines(statusMap),
+    hasStigMapping: true,
   };
 }
 
@@ -434,10 +423,22 @@ function buildCciMaps(cciItems: Awaited<ReturnType<typeof loadCciItems>>) {
   };
 }
 
+export type ControlSummaryRow = ControlSummary | EnhancementSummary;
+
+async function currentRevisionId(boundary: Boundary | null): Promise<number | undefined> {
+  const version = boundary?.PolicyDocument?.version;
+  if (!version) return undefined;
+  const revision = await ControlRevision.findOne({
+    where: { name: `rev${version}` },
+    attributes: ["id"],
+  });
+  return revision?.id;
+}
+
 export async function getControlSummary(
   BoundaryId: number,
-  ControlRecordId: number,
-): Promise<(ControlSummary | EnhancementSummary)[]> {
+  ControlRecordId?: number,
+): Promise<ControlSummaryRow[]> {
   const perfTimer = new PerfTimer();
 
   perfTimer.start("Query");
@@ -447,7 +448,14 @@ export async function getControlSummary(
     include: [{ model: PolicyDocument, attributes: ["version"] }],
   });
 
-  if (boundary?.PolicyDocumentId != null) {
+  let recordWhere: { BoundaryId: number; ControlRevisionId?: number } = { BoundaryId };
+  if (ControlRecordId === undefined) {
+    const revisionId = await currentRevisionId(boundary);
+    if (!revisionId) return [];
+    recordWhere = { BoundaryId, ControlRevisionId: revisionId };
+  }
+
+  if (ControlRecordId !== undefined && boundary?.PolicyDocumentId != null) {
     const record = await ControlRecord.findOne({
       where: { id: ControlRecordId, BoundaryId },
       attributes: ["ControlRevisionId"],
@@ -479,12 +487,12 @@ export async function getControlSummary(
     }
   }
   const results = await ControlRecordItem.findAll({
-    where: { ControlRecordId },
+    where: ControlRecordId === undefined ? undefined : { ControlRecordId },
     include: [
       {
         model: ControlRecord,
         attributes: ["ControlFamilyId"],
-        where: { BoundaryId },
+        where: recordWhere,
         required: true,
         include: [{ model: ControlFamily, attributes: ["name"] }],
       },
@@ -580,7 +588,7 @@ export async function getControlSummary(
     }
   }
   perfTimer.stop("Query");
-  const controlSummaries: (ControlSummary | EnhancementSummary)[] =
+  const controlSummaries: ControlSummaryRow[] =
     results.map((item) => {
       if (item.ControlEnhancementId && item.ControlEnhancement) {
         const normalizedControlNumber = parseTopLevelControl(
@@ -594,12 +602,7 @@ export async function getControlSummary(
           statusesByCci,
         );
 
-        return getEnhancementSummary(
-          item,
-          assessment.cci,
-          assessment.technicalAssessmentStatus,
-          assessment.technicalAssessmentComments,
-        );
+        return getEnhancementSummary(item, assessment);
       }
 
       if (item.Control?.ControlNumber) {
@@ -614,12 +617,7 @@ export async function getControlSummary(
           statusesByCci,
         );
 
-        return getStandardControlSummary(
-          item,
-          assessment.cci,
-          assessment.technicalAssessmentStatus,
-          assessment.technicalAssessmentComments,
-        );
+        return getStandardControlSummary(item, assessment);
       }
 
       throw new Error("ControlRecordItem without Control or Enhancement");
