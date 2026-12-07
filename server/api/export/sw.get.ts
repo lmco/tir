@@ -370,7 +370,11 @@ export default defineEventHandler(async (event) => {
   stream.push(myBuffer);
   stream.push(null);
 
-  setResponseHeader(event, "Content-Disposition", 'attachment; filename="' + fileName + '"');
+  setResponseHeader(
+    event,
+    "Content-Disposition",
+    `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+  );
   setResponseHeader(event, "Content-Type", "application/octet-stream");
   logger.info({
     service: "Boundary",
