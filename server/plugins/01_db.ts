@@ -12,13 +12,12 @@ import {
 import { signalReady } from "../utils/startupSync";
 import { dbDebugEnabled, loadDotEnv } from "~/db/env.js";
 import { createMigrator, createSeeder, normalizeMetaTableNames } from "~/db/umzug.js";
-import { audit, SYSTEM } from "~/server/audit/audit";
 import { auditSettings } from "~/server/audit/settings";
 
 export default defineNitroPlugin(async () => {
   try {
     loadDotEnv();
-    const { failurePolicy, trustedProxyDepth, problems } = auditSettings();
+    const { problems } = auditSettings();
     for (const problem of problems) logger.error({ service: "audit", message: problem });
 
     const RETRY_ATTEMPTS = 5;
@@ -193,13 +192,8 @@ export default defineNitroPlugin(async () => {
       logger.info({ service: "database", message: `${seederResults.length} Seeders Applied` });
     }
 
-    await audit(SYSTEM, {
-      action: "app.start",
-      outcome: "success",
-      detail: { failurePolicy, trustedProxyDepth },
-    });
     logger.info({ service: "database", message: "Database Started." });
-    signalReady("db");
+    signalReady("dbMigrated");
   } catch (error) {
     console.log(error);
     logger.error({ service: "database", message: error });
