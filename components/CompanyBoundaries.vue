@@ -767,7 +767,7 @@
                                     class="relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:text-sm sm:leading-6"
                                   >
                                     <span class="inline-flex w-full truncate">
-                                      <span class="truncate text-xs">{{ editPolicyDoc.title }}</span>
+                                      <span class="truncate text-xs">{{ editPolicyDoc?.title ?? "Select an RMF version" }}</span>
                                       <!-- <span class="text-xs truncate"> Classified </span> -->
                                       <!-- <span class="ml-2 truncate text-gray-500">{{ base.date }}</span> -->
                                     </span>
@@ -1586,7 +1586,7 @@ function editBoundaryMenu(enclave) {
   editBase.value = sortedStigLibrary.value[sortedStigLibrary.value.findIndex((o) => o.id === enclave.StigLibraryId)];
   editClassification.value = classLibrary.value[classLibrary.value.findIndex((o) => o.id === enclave.ClassificationId)];
   newCaveat.value = enclave.caveats;
-  editPolicyDoc.value = rmfLibrary.value[rmfLibrary.value.findIndex((o) => o.id === enclave.PolicyDocumentId)];
+  editPolicyDoc.value = rmfLibrary.value.find((o) => o.id === enclave.PolicyDocumentId);
   originalStigLibrary.value = editBase.value;
   addBoundary.value = true;
 }
@@ -1598,7 +1598,7 @@ function updateBoundaryEditDetails() {
     StigLibraryId: editBase.value.id,
     ClassificationId: editClassification.value.id,
     caveats: newCaveat,
-    PolicyDocumentId: editPolicyDoc.value.id,
+    PolicyDocumentId: editPolicyDoc.value?.id,
   };
 }
 async function createBoundary(boundaryData) {
