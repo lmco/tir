@@ -15,6 +15,7 @@ import {
 } from "../../db/models";
 import { hashFile } from "./hash";
 import { createBlankAssessment } from "./assessments";
+import { touchSystem } from "./touchSystem";
 import { recomputeAndSummarize, type RevisionSummary } from "./libraryRevisions";
 import { importJobWorkDir } from "./importJobFiles";
 
@@ -107,11 +108,10 @@ async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number
   }
 }
 
-async function migrateAssessment(
+async function dropOrReplaceAssessment(
   boundaryId: number,
   { system, assessment, oldStig, newStig }: AssessmentMigration,
 ): Promise<void> {
-  if (oldStig && newStig && oldStig.id === newStig.id) return;
   if (!newStig) {
     if (oldStig) {
       await Assessment.destroy({ where: { SystemId: system.id, StigId: oldStig.id } });
@@ -134,6 +134,21 @@ async function migrateAssessment(
   await assessment.save();
   await system.addStig(newStig);
   if (oldStig) await system.removeStig(oldStig);
+}
+
+async function migrateAssessment(
+  boundaryId: number,
+  migration: AssessmentMigration,
+): Promise<void> {
+  const { system, oldStig, newStig } = migration;
+  if (oldStig && newStig && oldStig.id === newStig.id) return;
+  if (!oldStig && !newStig) return;
+
+  // Before, so a failure partway still leaves a newer lastUpdate. After, so a poll that
+  // ran between the two sees the finished change as newer.
+  await touchSystem(system.id);
+  await dropOrReplaceAssessment(boundaryId, migration);
+  await touchSystem(system.id);
 }
 
 export const migrateBoundary = async (
