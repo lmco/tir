@@ -14,9 +14,9 @@ lmco/tir#14.
 
 The external keys are not stored today. OIDC checks the subject and discards
 it, LDAP binds with the DN, OAuth keeps no account id, and each then finds the
-User by email. No release separates lmco/tir#14 from Phase 1, so no deployment
-has a period in which the keys could be collected first. So the Phase 1
-migration cannot fill the keys in, and without a bridge every existing
+User by email. No deployed release separates lmco/tir#14 from Phase 1, so no
+deployment has a period in which the keys could be collected first. So the
+Phase 1 migration cannot fill the keys in, and without a bridge every existing
 external user would arrive after the cutover as an unrecognised identity. ADR
 0001 would then ask each of them to sign in with an existing credential, which
 an account with only an external login does not have. The same gap exists
@@ -90,11 +90,11 @@ The migration also logs and flags every provider it pins a placeholder to
 whose verified-email setting is off, and every LDAP provider it pins one to,
 because a placeholder at such a provider binds on an address the provider has
 not verified. The flag arrives with the cutover and not ahead of it, because
-the verified-email setting comes in the same upgrade and no earlier release
-exists in which to set it. Acting on it is the operator's first step after the
-upgrade: turn the setting on, or confirm that users of the directory cannot
-edit their own mail attribute. Until then a placeholder at a flagged provider
-can be bound on an unverified address.
+the verified-email setting comes in the same upgrade and no earlier release is
+deployed in which to set it. Acting on it is the operator's first step after
+the upgrade: turn the setting on, or confirm that users of the directory
+cannot edit their own mail attribute. Until then a placeholder at a flagged
+provider can be bound on an unverified address.
 
 An email must never name two accounts at a login. An address held by a
 placeholder is reserved for as long as the placeholder exists, bound or not,
@@ -339,5 +339,5 @@ Bridge for Phase 1 of ADR 0001. Reads the sign-in method that ADR 0004 defines.
 
 Recording the external key at each login ahead of Phase 1 would let the
 migration fill in real keys and leave placeholders only for accounts that did
-not sign in. It was left out because no release separates lmco/tir#14 from
-Phase 1, so no deployment would collect any.
+not sign in. It was left out because no deployed release separates lmco/tir#14
+from Phase 1, so no deployment would collect any.
