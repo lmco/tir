@@ -36,13 +36,19 @@ export default defineEventHandler(async (event) => {
         statusMessage: "Reviewers are unable to remove STIGs",
       });
     } else {
-      await system.removeStig(stig);
+      const numDestroyed = await sequelize.transaction(async (transaction) => {
+        await system.removeStig(stig, { transaction });
 
-      const numDestroyed = await Assessment.destroy({
-        where: {
-          SystemId: body.SystemId,
-          StigId: body.StigId,
-        },
+        const count = await Assessment.destroy({
+          where: {
+            SystemId: body.SystemId,
+            StigId: body.StigId,
+          },
+          transaction,
+        });
+
+        if (count > 0) await touchSystem(system.id, transaction);
+        return count;
       });
 
       console.log("Destroyed: ", numDestroyed);
