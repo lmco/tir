@@ -64,7 +64,7 @@ The source's Identities move to the target, so every login that reached the
 source now reaches the target. The one exception follows from ADR 0001 allowing
 a User a single local Identity. When both hold one the target's is kept and the
 source's is dropped, and the preview says so. When only the source holds one it
-moves and takes the target's `primaryEmail` as its key, so the person signs in
+moves and is found through the target's `primaryEmail`, so the person signs in
 with the target's address and the source's password, and the preview says that
 too. An unbound placeholder that moves with them (ADR 0003) no longer binds on
 an email match, since the merge has widened what that login would reach. A

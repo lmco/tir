@@ -25,12 +25,12 @@
             leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
           >
             <DialogPanel
-              class="relative overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-4xl sm:p-6"
+              class="relative overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-5xl sm:p-6"
             >
               <div class="overflow-y-hidden">
                 <div class="border-b border-gray-400 pb-5 dark:border-gray-200 sm:pb-0">
                   <div class="mt-3 sm:mt-4">
-                    <div class="hidden sm:block">
+                    <div>
                       <nav class="-mb-px flex space-x-8">
                         <a
                           v-for="(tab, index) in tabs"
@@ -94,6 +94,7 @@
                           aria-describedby="open-description"
                           name="open"
                           type="checkbox"
+                          :disabled="checkedStatus.includes('RMF')"
                           class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
                         />
                       </div>
@@ -111,6 +112,7 @@
                           aria-describedby="notAfinding-description"
                           name="notAfinding"
                           type="checkbox"
+                          :disabled="checkedStatus.includes('RMF')"
                           class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
                         />
                       </div>
@@ -130,6 +132,7 @@
                           aria-describedby="notApplicable-description"
                           name="notApplicable"
                           type="checkbox"
+                          :disabled="checkedStatus.includes('RMF')"
                           class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
                         />
                       </div>
@@ -151,6 +154,7 @@
                           aria-describedby="notReviewed-description"
                           name="notReviewed"
                           type="checkbox"
+                          :disabled="checkedStatus.includes('RMF')"
                           class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
                         />
                       </div>
@@ -158,6 +162,47 @@
                         <label for="notReviewed" class="font-medium text-gray-800 dark:text-white">Not Reviewed</label>
                         <p id="notReviewed-description" class="text-gray-400">
                           Select results with a "Not Reviewed" Status.
+                        </p>
+                      </div>
+                    </div>
+                    <div class="relative flex items-start border-t border-gray-400 pt-5">
+                      <div class="flex h-6 items-center">
+                        <input
+                          id="rmf"
+                          v-model="checkedStatus"
+                          value="RMF"
+                          aria-describedby="rmf-description"
+                          name="rmf"
+                          type="checkbox"
+                          :disabled="checkedStatus.length > 0 && !checkedStatus.includes('RMF')"
+                          class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600 disabled:text-gray-600"
+                        />
+                      </div>
+                      <div class="ml-3 text-sm leading-6">
+                        <label for="rmf" class="font-medium text-gray-800 dark:text-white">RMF Findings</label>
+                        <p id="rmf-description" class="text-gray-400">
+                          Select RMF results with a "Non-Compliant / Not Reviewed" Status.
+                        </p>
+                      </div>
+                    </div>
+                    <div class="relative ml-7 flex items-start">
+                      <div class="flex h-6 items-center">
+                        <input
+                          id="rmfStigMappedOnly"
+                          v-model="rmfStigMappedOnly"
+                          aria-describedby="rmfStigMappedOnly-description"
+                          name="rmfStigMappedOnly"
+                          type="checkbox"
+                          :disabled="!checkedStatus.includes('RMF')"
+                          class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600 disabled:text-gray-600"
+                        />
+                      </div>
+                      <div class="ml-3 text-sm leading-6">
+                        <label for="rmfStigMappedOnly" class="font-medium text-gray-800 dark:text-white"
+                          >STIG-mapped controls only</label
+                        >
+                        <p id="rmfStigMappedOnly-description" class="text-gray-400">
+                          Leave out controls that have no STIG mapping.
                         </p>
                       </div>
                     </div>
@@ -188,44 +233,128 @@
                   </div>
                 </div>
                 <fieldset>
-                  <legend class="sr-only">Notifications</legend>
-                  <div class="space-y-5">
-                    <div class="relative flex items-start">
+                  <div class="relative my-5 flex items-start">
+                    <div class="flex h-6 items-center">
+                      <input
+                        id="cklv3-cklb"
+                        v-model="checklistVersion"
+                        value="cklb"
+                        aria-describedby="comments-description"
+                        type="radio"
+                        class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                        name="checklistVersion"
+                      />
+                    </div>
+                    <div class="ml-3 text-sm leading-6">
+                      <label for="cklv3-cklb" class="font-medium text-gray-800 dark:text-white"
+                        >Checklist Version 3 (.cklb)</label
+                      >
+                    </div>
+                    <div class="ml-6 flex items-start">
                       <div class="flex h-6 items-center">
                         <input
-                          id="cklv3"
-                          v-model="cklOptions"
-                          value="cklb"
+                          id="cklv2"
+                          v-model="checklistVersion"
+                          value="ckl"
                           aria-describedby="comments-description"
-                          type="checkbox"
+                          type="radio"
                           class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                          name="checklistVersion"
                         />
                       </div>
                       <div class="ml-3 text-sm leading-6">
-                        <label for="cklv3" class="font-medium text-gray-800 dark:text-white"
-                          >Checklist Version 3 (.cklb)</label
+                        <label for="cklv2" class="font-medium text-gray-800 dark:text-white"
+                          >Checklist Version 2 (.ckl)</label
                         >
                       </div>
                     </div>
-                    <div class="relative flex items-start">
+                  </div>
+                  <div class="relative my-5 flex items-start">
+                    <div class="flex h-6 items-center">
+                      <input
+                        id="system"
+                        v-model="groupValue"
+                        value="system"
+                        aria-describedby="comments-description"
+                        type="radio"
+                        class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                        name="groupValue"
+                      />
+                    </div>
+                    <div class="group relative ml-3 text-sm leading-6">
+                      <label for="system" class="cursor-help font-medium text-gray-800 dark:text-white">
+                        Group by system name
+                      </label>
+                      <div
+                        class="pointer-events-none absolute left-0 top-full z-10 mt-1 w-56 rounded-md bg-gray-900 px-2 py-1 text-xs text-white opacity-0 transition delay-0 group-hover:opacity-100 group-hover:delay-1000"
+                      >
+                        Groups results by the system name as seen in TIR.
+                      </div>
+                    </div>
+                    <div class="ml-6 flex items-start">
                       <div class="flex h-6 items-center">
                         <input
-                          id="singleStigPerCkl"
-                          v-model="cklOptions"
-                          value="SingleStigPerCkl"
+                          id="host"
+                          v-model="groupValue"
+                          value="host"
                           aria-describedby="comments-description"
-                          name="singleStigPerCkl"
-                          type="checkbox"
+                          type="radio"
                           class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                          name="groupValue"
                         />
                       </div>
-                      <div class="ml-3 text-sm leading-6">
-                        <label for="comments" class="font-medium text-gray-800 dark:text-white"
-                          >Single STIG per Checklist</label
+                      <div class="group relative ml-3 text-sm leading-6">
+                        <label for="host" class="cursor-help font-medium text-gray-800 dark:text-white"
+                          >Group by hostname</label
                         >
-                        <p id="comments-description" class="text-gray-300">
-                          Create a checklist for each STIG instead of a single checklist per System.
-                        </p>
+                        <div
+                          class="pointer-events-none absolute left-0 top-full z-10 mt-1 w-56 rounded-md bg-gray-900 px-2 py-1 text-xs text-white opacity-0 transition delay-0 duration-200 group-hover:opacity-100 group-hover:delay-1000"
+                        >
+                          Groups results by the hostname. When no hostname is defined defaults to system name.
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="relative flex items-start">
+                    <div class="flex h-6 items-center">
+                      <input
+                        id="singleStigPerCkl"
+                        v-model="singleStigPerChecklist"
+                        aria-describedby="comments-description"
+                        name="singleStigPerCkl"
+                        type="checkbox"
+                        class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                      />
+                    </div>
+                    <div class="ml-3 text-sm leading-6">
+                      <label for="singleStigPerCkl" class="font-medium text-gray-800 dark:text-white"
+                        >Single STIG per Checklist</label
+                      >
+                      <p id="comments-description" class="text-gray-300">
+                        Create a checklist for each STIG instead of a single checklist per System.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="relative flex items-start">
+                    <div class="flex h-6 items-center">
+                      <input
+                        id="ignoreOverrides"
+                        v-model="ignoreSTIGStatusOverrides"
+                        aria-describedby="comments-description"
+                        name="ignoreOverrides"
+                        type="checkbox"
+                        class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                      />
+                    </div>
+                    <div class="ml-3 text-sm leading-6">
+                      <div class="group relative text-sm leading-6">
+                        <label for="ignoreOverrides" class="cursor-help font-medium text-gray-800 dark:text-white"
+                        >Ignore TIR Status Overrides</label>
+                        <div
+                          class="pointer-events-none absolute left-0 top-full z-10 mt-1 w-56 rounded-md bg-gray-900 px-2 py-1 text-xs text-white opacity-0 transition delay-0 duration-200 group-hover:opacity-100 group-hover:delay-1000"
+                        >
+                        Export the recorded status of each rule instead of its TIR status override.
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -309,6 +438,7 @@
                     <p class="text-sm text-gray-600 dark:text-gray-300">Download HDF Below</p>
                   </div>
                 </div>
+
                 <div class="mt-5 sm:mt-6">
                   <button
                     type="button"
@@ -319,7 +449,28 @@
                   </button>
                 </div>
               </div>
+
               <div v-if="activeTab === 7">
+                <div class="mt-3 text-center sm:mt-5">
+                  <DialogTitle as="h3" class="text-base font-semibold leading-6 text-gray-800 dark:text-white"
+                    >Software List Export
+                  </DialogTitle>
+                  <div class="mt-2">
+                    <p class="text-sm text-gray-600 dark:text-gray-300">Download SW List Below</p>
+                  </div>
+                </div>
+
+                <div class="mt-5 sm:mt-6">
+                  <button
+                    type="button"
+                    class="inline-flex w-full justify-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                    @click="softwareListDownload"
+                  >
+                    Download
+                  </button>
+                </div>
+              </div>
+              <div v-if="activeTab === 8">
                 <div class="mt-3 text-center sm:mt-5">
                   <DialogTitle as="h3" class="text-base font-semibold leading-6 text-gray-800 dark:text-white"
                     >SCTM
@@ -336,6 +487,7 @@
                           :id="option.value"
                           v-model="checkedSctmStatus"
                           :value="option.value"
+                          aria-describedby="eMASS-description"
                           name="status"
                           type="radio"
                           class="size-4 border-gray-300 text-indigo-600 focus:ring-indigo-600"
@@ -389,7 +541,7 @@ const props = defineProps({
     required: true,
   },
 });
-const checkedStatus = ref([]);
+const checkedStatus = ref<string[]>([]);
 const sctmOptions = [
   { value: "eMASS", label: "eMASS Implementation Plan", fileSuffix: "-eMASS-ImplementationPlan.xlsx" },
   { value: "sctm", label: "SCTM", fileSuffix: "-SCTM.xlsx" },
@@ -402,6 +554,35 @@ const checkedSctmStatus = ref<SctmStatus>("eMASS");
 
 const { boundaryId, open, boundaryName } = props;
 const notificationStore = useNotificationStore();
+
+async function downloadBlob(url: string, filename: string, label: string, init?: RequestInit) {
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch {
+    notificationStore.addNotification({
+      type: "error",
+      message: `${label} export failed. The server could not be reached.`,
+    });
+    return;
+  }
+  if (!response.ok) {
+    notificationStore.addNotification({
+      type: "error",
+      message: await exportError(response, label),
+    });
+    return;
+  }
+  const blob = await response.blob();
+  const objectUrl = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.setAttribute("download", filename);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(objectUrl);
+}
 
 const poamDownload = async () => {
   const bodyData = {
@@ -428,37 +609,33 @@ const poamDownload = async () => {
     });
 };
 
+const rmfStigMappedOnly = ref(true);
+
 const findingsDownload = async () => {
-  const { data: currentUser } = await useFetch("/api/auth/currentUser");
+  const selectedStatuses = [...checkedStatus.value];
   const bodyData = {
     BoundaryId: boundaryId,
-    filterStatus: checkedStatus.value,
-    userEmail: currentUser.value.email,
+    filterStatus: selectedStatuses,
+    stigMappedOnly: rmfStigMappedOnly.value,
   };
 
-  await fetch("/api/boundaries/findingsDownload", {
+  const filename = selectedStatuses.includes("RMF")
+  ? `${boundaryName}-RMF-Findings.xlsx`
+  : `${boundaryName}-Findings.xlsx`;
+
+  await downloadBlob("/api/boundaries/findingsDownload", filename, "Findings", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(bodyData),
-  })
-    .then((response) => response.blob())
-    .then((blob) => {
-      const url = window.URL.createObjectURL(new Blob([blob]));
-      const link = document.createElement("a");
-      link.href = url;
-      link.setAttribute("download", `${boundaryName}-Findings.xlsx`);
-
-      document.body.appendChild(link);
-
-      link.click();
-
-      document.body.removeChild(link);
-    });
+  });
 };
 
-const cklOptions = ref([]);
+const checklistVersion = ref("cklb");
+const singleStigPerChecklist = ref(false);
+const ignoreSTIGStatusOverrides = ref(false);
+const groupValue = ref("system");
 
-const checklistExportError = async (response: Response) => {
+const exportError = async (response: Response, label: string) => {
   const text = await response.text();
   try {
     const body = JSON.parse(text) as { statusMessage?: unknown; message?: unknown };
@@ -469,20 +646,20 @@ const checklistExportError = async (response: Response) => {
   }
   const trimmed = text.trim();
   if (trimmed && trimmed.length < 200 && !trimmed.startsWith("<")) return trimmed;
-  return `Checklist export failed (${response.status}).`;
+  return `${label} export failed (${response.status}).`;
 };
 
-const saveChecklistDownload = async (response: Response, filename: string) => {
+const saveDownload = async (response: Response, filename: string, label: string, type: string) => {
   if (!response.ok) {
     notificationStore.addNotification({
       type: "error",
-      message: await checklistExportError(response),
+      message: await exportError(response, label),
     });
     return;
   }
 
   const blob = await response.blob();
-  const url = window.URL.createObjectURL(new Blob([blob], { type: "application/zip" }));
+  const url = window.URL.createObjectURL(new Blob([blob], { type }));
   const link = document.createElement("a");
   link.href = url;
   link.setAttribute("download", filename);
@@ -494,21 +671,23 @@ const saveChecklistDownload = async (response: Response, filename: string) => {
 
 const cklDownload = async () => {
   const queryParams = new URLSearchParams();
-  queryParams.append("BoundaryId", boundaryId);
+  queryParams.append("BoundaryId", boundaryId.toString());
+  queryParams.append("groupValue", groupValue.value);
+  if (singleStigPerChecklist.value) {
+    queryParams.append("SingleStigPerCkl", "true");
+  }
+  queryParams.append("IgnoreOverrides", String(ignoreSTIGStatusOverrides.value));
 
-  cklOptions.value.forEach((option) => {
-    queryParams.append(option, true);
-  });
-  if (cklOptions.value[0] === "cklb" || cklOptions.value[1] === "cklb") {
+  if (checklistVersion.value === "cklb") {
     const response = await fetch(`/api/export/cklv3?${queryParams}`, {
       method: "GET",
     });
-    await saveChecklistDownload(response, `${boundaryName}-ChecklistsV3.zip`);
+    await saveDownload(response, `${boundaryName}-ChecklistsV3.zip`, "Checklist", "application/zip");
   } else {
     const response = await fetch(`/api/boundaries/ckl2?${queryParams}`, {
       method: "GET",
     });
-    await saveChecklistDownload(response, `${boundaryName}-Checklists.zip`);
+    await saveDownload(response, `${boundaryName}-Checklists.zip`, "Checklist", "application/zip");
   }
 };
 
@@ -554,69 +733,36 @@ const nessusDownload = async () => {
   const queryParams = new URLSearchParams();
   queryParams.append("BoundaryId", boundaryId);
   queryParams.append("selectedHeaders", selectedHeaders);
-  await fetch(`/api/boundaries/nessus?${queryParams}`, {
-    method: "GET",
-    headers: { "Content-Type": "application/json" },
-  })
-    .then((response) => response.blob())
-    .then((blob) => {
-      const url = window.URL.createObjectURL(new Blob([blob]));
-      const link = document.createElement("a");
-      link.href = url;
-      link.setAttribute("download", `${boundaryName}_NessusExport.csv`);
-
-      document.body.appendChild(link);
-
-      link.click();
-
-      document.body.removeChild(link);
-    });
+  await downloadBlob(
+    `/api/boundaries/nessus?${queryParams}`,
+    `${boundaryName}_NessusExport.csv`,
+    "Nessus",
+  );
 };
 
 const ppsmDownload = async () => {
-  const { data: currentUser } = await useFetch("/api/auth/currentUser");
-
   const queryParams = new URLSearchParams();
   queryParams.append("BoundaryId", boundaryId);
-  queryParams.append("userEmail", currentUser.value.email);
-  await fetch(`/api/boundaries/ppsm?${queryParams}`, {
-    method: "GET",
-    headers: { "Content-Type": "application/json" },
-  })
-    .then((response) => response.blob())
-    .then((blob) => {
-      const url = window.URL.createObjectURL(new Blob([blob]));
-      const link = document.createElement("a");
-      link.href = url;
-      link.setAttribute("download", `${boundaryName}_ppsm.xlsx`);
-
-      document.body.appendChild(link);
-
-      link.click();
-
-      document.body.removeChild(link);
-    });
+  await downloadBlob(`/api/boundaries/ppsm?${queryParams}`, `${boundaryName}_ppsm.xlsx`, "PPSM");
 };
 
 const hdfDownload = async () => {
   const queryParams = new URLSearchParams();
   queryParams.append("BoundaryId", boundaryId);
-  await fetch(`/api/export/hdf?${queryParams}`, {
+  const response = await fetch(`/api/export/hdf?${queryParams}`, {
     method: "GET",
-  })
-    .then((response) => response.blob())
-    .then((blob) => {
-      const url = window.URL.createObjectURL(new Blob([blob]));
-      const link = document.createElement("a");
-      link.href = url;
-      link.setAttribute("download", `${boundaryName}-HDF.json`);
+  });
+  await saveDownload(response, `${boundaryName}-HDF.json`, "HDF", "application/json");
+};
 
-      document.body.appendChild(link);
-
-      link.click();
-
-      document.body.removeChild(link);
-    });
+const softwareListDownload = async () => {
+  const queryParams = new URLSearchParams();
+  queryParams.append("BoundaryId", boundaryId);
+  await downloadBlob(
+    `/api/export/sw?${queryParams}`,
+    `${boundaryName}_SW_HW_Export.xlsx`,
+    "Software List",
+  );
 };
 
 const sctmDownload = async () => {
@@ -652,6 +798,7 @@ const tabs = [
   { name: "Nessus", href: "#" },
   { name: "PPSM", href: "#" },
   { name: "HDF", href: "#" },
+  { name: "Software List", href: "#" },
   { name: "SCTM", href: "#" },
 ];
 </script>

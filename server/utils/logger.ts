@@ -87,6 +87,14 @@ export const logger = winston.createLogger({
   ],
 });
 
+async function loadSavedConfig(): Promise<LogConfig> {
+  const cfg = await loadLogConfig();
+  cfg.consoleLogLevel = normalizeLevel(cfg.consoleLogLevel);
+  cfg.fileLogLevel = normalizeLevel(cfg.fileLogLevel);
+  cfg.syslogLogLevel = normalizeLevel(cfg.syslogLogLevel);
+  return cfg;
+}
+
 class LoggerService {
   private currentConfig?: LogConfig;
 
@@ -113,21 +121,38 @@ class LoggerService {
       logger.notice?.({ service: "logger", message: "Logger config unchanged; no updates." });
     }
 
-    this.updateConsole(cfg);
-    this.updateFile(cfg);
-    this.updateSyslog(cfg);
-    syncAuditOutputs(cfg);
+    const failures: unknown[] = [];
+    const updates = [
+      () => this.updateConsole(cfg),
+      () => this.updateFile(cfg),
+      () => this.updateSyslog(cfg),
+      () => syncAuditOutputs(cfg),
+    ];
+    for (const update of updates) {
+      try {
+        update();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
 
     this.currentConfig = cfg;
+    if (failures.length === 1) throw failures[0];
+    if (failures.length) {
+      const reasons = failures.map((e) => (e instanceof Error ? e.message : String(e)));
+      throw new AggregateError(failures, reasons.join(". "));
+    }
     logger.notice?.({ service: "logger", message: "Logger transports reconfigured." });
     return cfg;
   }
 
   async reload(): Promise<LogConfig> {
-    const cfg = await loadLogConfig();
-    cfg.consoleLogLevel = normalizeLevel(cfg.consoleLogLevel);
-    cfg.fileLogLevel = normalizeLevel(cfg.fileLogLevel);
-    cfg.syslogLogLevel = normalizeLevel(cfg.syslogLogLevel);
+    return this.applyConfig(await loadSavedConfig());
+  }
+
+  async applySavedAtStart(): Promise<LogConfig> {
+    const cfg = await loadSavedConfig();
+    if (envConsoleLevel) cfg.consoleLogLevel = envConsoleLevel;
     return this.applyConfig(cfg);
   }
 

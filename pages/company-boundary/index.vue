@@ -9,7 +9,7 @@
           class="flex w-full max-w-4xl flex-col items-center space-y-6 rounded-xl bg-white px-6 py-10 shadow-lg dark:bg-gray-800 sm:px-8"
         >
           <div class="flex items-center space-x-6">
-            <ExclamationTriangleIcon class="h-12 w-12 text-yellow-400" />
+            <ExclamationTriangleIcon class="size-12 text-yellow-400" />
             <h1 class="text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">
               STIG Library & CCI Matrix Required
             </h1>

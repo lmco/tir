@@ -41,7 +41,7 @@
               aria-hidden="true"
               :class="[
                 automaticTimezoneEnabled ? 'translate-x-3.5' : 'translate-x-0',
-                'h-4 w-4 transform rounded-full bg-white shadow-sm ring-1 ring-gray-900/5 transition duration-200 ease-in-out',
+                'size-4 rounded-full bg-white shadow-sm ring-1 ring-gray-900/5 transition duration-200 ease-in-out',
               ]"
             />
           </Switch>

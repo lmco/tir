@@ -180,7 +180,7 @@
             >
               <UIcon
                 name="i-heroicons-arrow-path"
-                class="h-3 w-3"
+                class="size-3"
               />
               Fill
             </button>
