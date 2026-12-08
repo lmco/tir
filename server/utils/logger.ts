@@ -86,6 +86,16 @@ export const logger = winston.createLogger({
   ],
 });
 
+function outputName(transport: winston.transport) {
+  if (transport instanceof DailyRotateFile) return "file";
+  if (transport instanceof Syslog) return "syslog";
+  return "console";
+}
+
+function reportWithoutLogger(error: Error) {
+  console.error(`The logger failed: ${error.message}`);
+}
+
 async function loadSavedConfig(): Promise<LogConfig> {
   const cfg = await loadLogConfig();
   cfg.consoleLogLevel = normalizeLevel(cfg.consoleLogLevel);
@@ -96,6 +106,8 @@ async function loadSavedConfig(): Promise<LogConfig> {
 
 class LoggerService {
   private currentConfig?: LogConfig;
+  private failedOutputs = new WeakSet<winston.transport>();
+  private removedOutputs = new WeakSet<winston.transport>();
 
   get config(): LogConfig | undefined {
     return this.currentConfig;
@@ -159,6 +171,34 @@ class LoggerService {
     return this.reload();
   }
 
+  outputFailed(error: Error, transport?: winston.transport) {
+    if (!transport) {
+      reportWithoutLogger(error);
+      return;
+    }
+    // The stream pipe detaches a transport after its error event, and winston attaches a removed
+    // one again before it, so the wanted state is restored once the event is over.
+    queueMicrotask(() => this.restoreAttachment(transport));
+    if (this.failedOutputs.has(transport) || this.removedOutputs.has(transport)) return;
+    this.failedOutputs.add(transport);
+    logger.alert({
+      service: "logger",
+      message: `The ${outputName(transport)} log output failed: ${error.message}`,
+    });
+  }
+
+  private restoreAttachment(transport: winston.transport) {
+    const wanted = !this.removedOutputs.has(transport);
+    const attached = logger.transports.includes(transport);
+    if (wanted && !attached) logger.add(transport);
+    if (!wanted && attached) logger.remove(transport);
+  }
+
+  private removeOutput(transport: winston.transport) {
+    this.removedOutputs.add(transport);
+    logger.remove(transport);
+  }
+
   private updateConsole(setting: LogConfig) {
     const consoleTransport = logger.transports.find(
       (t): t is InstanceType<typeof Console> => t instanceof Console,
@@ -199,7 +239,7 @@ class LoggerService {
           service: "logger",
           message: "Disabling file logging; removing transport.",
         });
-        logger.remove(old);
+        this.removeOutput(old);
       }
       return;
     }
@@ -216,6 +256,7 @@ class LoggerService {
 
     const same =
       !!old &&
+      !this.failedOutputs.has(old) &&
       old.filename === desired.filename &&
       (old as any).options?.datePattern === desired.datePattern &&
       (old as any).options?.zippedArchive === desired.zippedArchive &&
@@ -231,12 +272,17 @@ class LoggerService {
         service: "logger",
         message: "File log settings changed; replacing transport.",
       });
-      logger.remove(old);
+      this.removeOutput(old);
     } else {
       logger.notice?.({ service: "logger", message: "Enabling file logging; adding transport." });
     }
 
     const fileTransport = new DailyRotateFile(desired);
+    // winston-daily-rotate-file never listens for errors on its own stream, so without this a
+    // failed open or write is thrown as an uncaught exception.
+    (fileTransport as any).logStream.on("error", (error: Error) =>
+      fileTransport.emit("error", error),
+    );
 
     fileTransport.on("new", (newFilename) => {
       const rolloverLogRegex = /\.\d{1,3}\.(log|gz)$/;
@@ -260,7 +306,7 @@ class LoggerService {
     if (!settings.syslogLogEnabled) {
       if (old) {
         logger.notice?.({ service: "logger", message: "Disabling syslog; removing transport." });
-        logger.remove(old);
+        this.removeOutput(old);
       }
       return;
     }
@@ -286,7 +332,7 @@ class LoggerService {
         service: "logger",
         message: "Syslog settings changed; replacing transport.",
       });
-      logger.remove(old);
+      this.removeOutput(old);
     } else {
       logger.notice?.({ service: "logger", message: "Enabling syslog; adding transport." });
     }
@@ -298,6 +344,10 @@ class LoggerService {
 }
 
 export const Logger = new LoggerService();
+
+logger.on("error", (error: Error, transport?: winston.transport) =>
+  Logger.outputFailed(error, transport),
+);
 
 export function applyLoggerFromConfig(): Promise<LogConfig> {
   return Logger.reload();
