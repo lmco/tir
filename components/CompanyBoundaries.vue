@@ -1290,6 +1290,12 @@ onBeforeUnmount(() => {
   isUnmounted = true;
 });
 
+let isLeavingRoute = false;
+
+onBeforeRouteLeave(() => {
+  isLeavingRoute = true;
+});
+
 let latestFavoritesRequest = 0;
 const loadFavorites = async () => {
   const request = ++latestFavoritesRequest;
@@ -1312,7 +1318,7 @@ onMounted(async () => {
     try {
       const opened = await loadFavoriteTier(Number(favoriteTierId));
 
-      if (opened && !isUnmounted && route.query.favoriteTierId === favoriteTierId) {
+      if (opened && !isUnmounted && !isLeavingRoute && route.query.favoriteTierId === favoriteTierId) {
         const query = { ...route.query };
         delete query.favoriteTierId;
 
