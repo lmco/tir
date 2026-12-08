@@ -204,6 +204,7 @@ export async function auditSessionStart(
   event: H3Event,
   entry: SessionEvent & AuditFields & { actor: { id: number; email: string }; authMethod: string },
   openSession: (transaction?: Transaction) => Promise<string>,
+  changeTransaction?: Transaction,
 ): Promise<string> {
   const rowFor = (sessionId: string) =>
     buildRow(event, entry, {
@@ -212,6 +213,12 @@ export async function auditSessionStart(
       authMethod: entry.authMethod,
       sessionRef: hashSessionId(sessionId),
     });
+
+  if (changeTransaction) {
+    const sessionId = await openSession(changeTransaction);
+    await insertOrRefuse(rowFor(sessionId), changeTransaction);
+    return sessionId;
+  }
 
   if (auditSettings().failurePolicy === "strict") {
     return AuditLog.sequelize!.transaction(async (transaction) => {

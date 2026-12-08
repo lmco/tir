@@ -354,6 +354,28 @@ describe("a session starting", () => {
       }),
     );
   });
+
+  test("on a change's transaction is refused with that change under available too", async () => {
+    settings.failurePolicy = "available";
+    insertFails();
+
+    const refusedLogin = db.sequelize.transaction((transaction) =>
+      auditSessionStart(request(), login, openSession, transaction),
+    );
+
+    await expect(refusedLogin).rejects.toMatchObject({ statusCode: 503 });
+    expect(await Account.count()).toBe(0);
+  });
+
+  test("on a change's transaction is reported only when that transaction commits", async () => {
+    await db.sequelize.transaction(async (transaction) => {
+      await auditSessionStart(request(), login, openSession, transaction);
+      expect(info).not.toHaveBeenCalled();
+    });
+
+    expect(await entries()).toHaveLength(1);
+    expect(info).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("the audit record", () => {
