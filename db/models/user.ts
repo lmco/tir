@@ -10,21 +10,25 @@ import {
   type HasManyAddAssociationMixin,
   type ForeignKey,
 } from "sequelize";
-import type { Boundary, EvaluationItem, Milestone, Theme, Timezone, UserRole } from ".";
+import type {
+  Boundary,
+  EvaluationItem,
+  Identity,
+  Milestone,
+  Theme,
+  Timezone,
+  UserRole,
+} from ".";
 
 export class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
   declare id: CreationOptional<number>;
   declare email: string;
-  declare password: CreationOptional<string>;
   declare firstName: string;
   declare lastName: string;
   declare organization: CreationOptional<string>;
-  declare passwordChangedAt: CreationOptional<string>;
   declare forcePasswordChange: CreationOptional<boolean>;
   declare loginCount: CreationOptional<number>;
   declare lastLogin: CreationOptional<string>;
-  declare creationMethod: CreationOptional<string>;
-  declare salt: CreationOptional<string>;
   declare lastUpdate: CreationOptional<string>;
   declare creationDate: CreationOptional<string>;
   declare UserRoleId: ForeignKey<UserRole["id"]>;
@@ -33,13 +37,10 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
   declare Boundaries?: NonAttribute<Boundary[]>;
   declare EvaluationItems?: NonAttribute<EvaluationItem[]>;
   declare Milestones?: NonAttribute<Milestone[]>;
+  declare Identities?: NonAttribute<Identity[]>;
   declare addEvaluationItem: HasManyAddAssociationMixin<EvaluationItem, number>;
 
   declare UserRole: NonAttribute<UserRole>;
-
-  comparePassword = (inputPassword: string): Promise<boolean> => {
-    return bcrypt.compare(inputPassword, this.password);
-  };
 
   declare static associations: {
     Boundaries: Association<User, Boundary>;
@@ -68,15 +69,7 @@ User.init(
       allowNull: false,
       unique: true,
     },
-    password: {
-      type: DataTypes.TEXT,
-      allowNull: true,
-    },
     organization: {
-      type: DataTypes.TEXT,
-      allowNull: true,
-    },
-    passwordChangedAt: {
       type: DataTypes.TEXT,
       allowNull: true,
     },
@@ -91,15 +84,6 @@ User.init(
       defaultValue: 0,
     },
     lastLogin: {
-      type: DataTypes.TEXT,
-      allowNull: true,
-    },
-    creationMethod: {
-      type: DataTypes.TEXT,
-      allowNull: false,
-      defaultValue: "local",
-    },
-    salt: {
       type: DataTypes.TEXT,
       allowNull: true,
     },
