@@ -1,10 +1,12 @@
 import * as fs from "fs";
 import * as path from "path";
 import { IncomingMessage } from "http";
+import { Transform } from "stream";
+import { pipeline } from "stream/promises";
 import { parseXml, XMLDocument } from "libxmljs";
 import formidable from "formidable";
-import AdmZip from "adm-zip";
 import { DateTime } from "luxon";
+import { open } from "yauzl";
 import { importChecklist, importChecklistV3 } from "../../utils/checklist";
 import { importXccdf } from "../../utils/xccdf";
 import { System, Boundary, Boundary_User } from "../../../db/models";
@@ -32,74 +34,147 @@ export default defineEventHandler(async (event) => {
 
       console.log("Starting Upload");
 
+      const boundaryId = Number(body.BoundaryId[0]);
+
+      const boundarySystems = await System.findAll({
+        where: { BoundaryId: boundaryId },
+        attributes: ["id"],
+      });
+
+      const validSystemIds = new Set(boundarySystems.map((system) => system.id));
+
+      const validateSystemId = (value: unknown): number => {
+        const id = Number(value);
+
+        if (!Number.isSafeInteger(id) || !validSystemIds.has(id)) {
+          throw createError({
+            statusCode: 403,
+            statusMessage: "System does not belong to this Boundary.",
+          });
+        }
+
+        return id;
+      };
+
+      const updateSystemLastUpdate = async (systemIds: number[]) => {
+        if (!systemIds.length) return;
+
+        await System.update(
+          { lastUpdate: new Date().toISOString() },
+          {
+            where: {
+              id: [...new Set(systemIds)],
+              BoundaryId: boundaryId,
+            },
+          },
+        );
+      };
+
+      const requestedSystemIds = (body.SystemId ?? []).map(validateSystemId);
+
+      const nessusMatches = (body.systemsMatchArray ?? []).map((raw: string) => {
+        let matches: NessusMatch[];
+
+        try {
+          matches = JSON.parse(raw);
+        } catch {
+          throw createError({
+            statusCode: 400,
+            statusMessage: "Invalid Nessus system assignments.",
+          });
+        }
+
+        if (!Array.isArray(matches)) {
+          throw createError({
+            statusCode: 400,
+            statusMessage: "Invalid Nessus system assignments.",
+          });
+        }
+
+        return matches.map((match) => ({
+          ...match,
+          SystemId: validateSystemId(match.SystemId),
+        }));
+      });
+
       const uploadedFiles = body.files;
-      const dirList: string[] = [];
 
       for (let i = 0; i < uploadedFiles.length; i++) {
-        let fileList: string[];
+        const tempDir = fs.mkdtempSync(path.join(config.temp_folder, "results-"));
 
-        const newFileName = path.join(config.temp_folder, uploadedFiles[i].originalFilename);
-        const newDir = path.dirname(newFileName);
-        if (!fs.existsSync(newDir)) {
-          fs.mkdirSync(newDir, { recursive: true });
-        }
+        try {
+          let fileList: string[];
 
-        fs.renameSync(uploadedFiles[i].filepath, newFileName);
+          const newFileName = path.join(tempDir, path.basename(uploadedFiles[i].originalFilename));
 
-        if (path.extname(newFileName) === ".zip") {
-          fileList = await processZip(newFileName, config.temp_folder);
-        } else {
-          fileList = [newFileName];
-        }
+          fs.renameSync(uploadedFiles[i].filepath, newFileName);
 
-        for (let j = 0; j < fileList.length; j++) {
-          const baseFilename = path.basename(fileList[j]);
-          let systemId;
-
-          if (body.SystemId) {
-            systemId = body.SystemId[j] || body.SystemId[0];
-          } else if (body.SystemName) {
-            systemId = await createOrFindSystem(
-              body.SystemName[i] || body.SystemName[0],
-              body.BoundaryId,
-            );
-          } else if (path.extname(baseFilename) !== ".nessus") {
-            const systemName = path.basename(path.dirname(fileList[j]));
-            systemId = await createOrFindSystem(systemName, body.BoundaryId);
+          if (path.extname(newFileName).toLowerCase() === ".zip") {
+            fileList = await processZip(newFileName, tempDir);
+          } else {
+            fileList = [newFileName];
           }
 
-          const fileData = fs.readFileSync(fileList[j], "utf-8");
+          for (let j = 0; j < fileList.length; j++) {
+            const baseFilename = path.basename(fileList[j]);
+            let systemId;
 
-          if (path.extname(baseFilename) === ".xml") {
-            if (verifyXccdf(fileData)) {
-              await importXccdf(fileData, systemId);
+            if (requestedSystemIds.length) {
+              systemId = requestedSystemIds[j] ?? requestedSystemIds[0];
+            } else if (body.SystemName) {
+              systemId = await createOrFindSystem(
+                body.SystemName[i] || body.SystemName[0],
+                boundaryId,
+              );
+            } else if (path.extname(baseFilename) !== ".nessus") {
+              const parentDir = path.dirname(fileList[j]);
+              const systemName =
+                parentDir === tempDir
+                  ? uploadFolderName(uploadedFiles[i].originalFilename)
+                  : path.basename(parentDir);
+
+              if (!systemName) {
+                throw createError({
+                  statusCode: 400,
+                  statusMessage: `A system is required to import ${baseFilename}.`,
+                });
+              }
+
+              systemId = await createOrFindSystem(systemName, boundaryId);
+            }
+
+            const fileData = fs.readFileSync(fileList[j], "utf-8");
+
+            if (path.extname(baseFilename) === ".xml") {
+              if (verifyXccdf(fileData)) {
+                await importXccdf(fileData, systemId);
+                await updateSystemLastUpdate([systemId]);
+              }
+            }
+
+            if (path.extname(baseFilename) === ".nessus") {
+              if (!nessusMatches[i]?.length) {
+                throw createError({
+                  statusCode: 400,
+                  statusMessage: "Missing Nessus system assignments.",
+                });
+              }
+
+              await importNessus(fileData, nessusMatches[i]);
+              await updateSystemLastUpdate(nessusMatches[i].map((match) => match.SystemId));
+            }
+
+            if (path.extname(baseFilename) === ".ckl") {
+              await importChecklist(fileData, systemId);
+            }
+
+            if (path.extname(baseFilename) === ".cklb") {
+              const checklistData: ChecklistV3 = JSON.parse(fileData);
+              await importChecklistV3(checklistData, systemId);
             }
           }
-
-          if (path.extname(baseFilename) === ".nessus") {
-            await importNessus(fileData, JSON.parse(body.systemsMatchArray[i]));
-          }
-
-          if (path.extname(baseFilename) === ".ckl") {
-            await importChecklist(fileData, systemId);
-          }
-
-          if (path.extname(baseFilename) === ".cklb") {
-            const checklistData: ChecklistV3 = JSON.parse(fileData);
-            await importChecklistV3(checklistData, systemId);
-          }
-
-          if (dirList.findIndex((o) => o === path.dirname(fileList[j])) === -1) {
-            dirList.push(path.dirname(fileList[j]));
-          }
-
-          fs.rmSync(fileList[j]);
-        }
-      }
-
-      for (let i = 0; i < dirList.length; i++) {
-        if (path.dirname(dirList[i]) !== path.dirname(config.temp_folder)) {
-          fs.rmSync(dirList[i], { recursive: true });
+        } finally {
+          fs.rmSync(tempDir, { recursive: true, force: true });
         }
       }
 
@@ -145,40 +220,137 @@ const verifyXccdf = (xmlData: string): boolean => {
   }
   return false;
 };
-
 const processZip = async (zipFile: string, outputPath: string): Promise<string[]> => {
   if (!fs.existsSync(outputPath)) {
     fs.mkdirSync(outputPath, { recursive: true });
   }
 
-  const filelist = await extractLibrary(zipFile, outputPath);
-
-  return filelist;
+  try {
+    const fileList = await extractZip(zipFile, outputPath);
+    console.log("Extracted files:", fileList);
+    return fileList;
+  } catch (err) {
+    console.error(err);
+    throw err;
+  }
 };
 
-const extractLibrary = async (sourceZip: string, outputDirectory: string): Promise<string[]> => {
-  const temporaryExtraction = path.join(outputDirectory, "tempExtraction");
-  const mainZip = new AdmZip(sourceZip);
-  const fileList: string[] = [];
-  await mainZip.extractAllTo(temporaryExtraction, true);
+const MAX_ZIP_ENTRIES = 5000;
+const MAX_EXTRACTED_BYTES = 1024 * 1024 * 1024;
 
-  fs.readdirSync(temporaryExtraction, {
-    encoding: "utf8",
-    recursive: true,
-  }).forEach((nestedFile) => {
-    const filePath = path.join(temporaryExtraction, nestedFile);
-    if (
-      path.extname(nestedFile) === ".ckl" ||
-      path.extname(nestedFile) === ".cklb" ||
-      path.extname(nestedFile) === ".xml" ||
-      path.extname(nestedFile) === ".nessus"
-    ) {
-      fileList.push(filePath);
-    }
+const extractZip = (sourceZip: string, outputDirectory: string): Promise<string[]> => {
+  return new Promise((resolve, reject) => {
+    const fileList: string[] = [];
+    let entryCount = 0;
+    let declaredBytes = 0;
+    let extractedBytes = 0;
+    let failed = false;
+
+    open(sourceZip, { lazyEntries: true }, (err, zipfile) => {
+      if (err || !zipfile) {
+        reject(err ?? new Error("Unable to open ZIP file."));
+        return;
+      }
+
+      const fail = (error: Error) => {
+        if (failed) return;
+        failed = true;
+        reject(error);
+        zipfile.close();
+      };
+
+      zipfile.on("entry", (entry) => {
+        try {
+          entryCount++;
+
+          if (entryCount > MAX_ZIP_ENTRIES) {
+            fail(new Error("ZIP contains too many entries."));
+            return;
+          }
+
+          if (
+            path.extname(entry.fileName) === ".ckl" ||
+            path.extname(entry.fileName) === ".cklb" ||
+            path.extname(entry.fileName) === ".xml" ||
+            path.extname(entry.fileName) === ".nessus"
+          ) {
+            declaredBytes += entry.uncompressedSize;
+
+            if (declaredBytes > MAX_EXTRACTED_BYTES) {
+              fail(new Error("ZIP exceeds the maximum extracted size."));
+              return;
+            }
+
+            const entryPath = path.resolve(outputDirectory, entry.fileName);
+
+            if (!entryPath.startsWith(path.resolve(outputDirectory) + path.sep)) {
+              fail(new Error("Invalid ZIP entry path"));
+              return;
+            }
+
+            fs.mkdirSync(path.dirname(entryPath), { recursive: true });
+
+            zipfile.openReadStream(entry, (err, readStream) => {
+              if (err || !readStream) {
+                fail(err ?? new Error("Unable to read ZIP entry."));
+                return;
+              }
+
+              if (failed) {
+                readStream.destroy();
+                return;
+              }
+
+              const sizeLimiter = new Transform({
+                transform(chunk, encoding, callback) {
+                  extractedBytes += chunk.length;
+
+                  if (extractedBytes > MAX_EXTRACTED_BYTES) {
+                    callback(new Error("ZIP exceeds the maximum extracted size."));
+                  } else {
+                    callback(null, chunk);
+                  }
+                },
+              });
+
+              pipeline(readStream, sizeLimiter, fs.createWriteStream(entryPath))
+                .then(() => {
+                  if (failed) return;
+                  fileList.push(entryPath);
+                  zipfile.readEntry();
+                })
+                .catch(fail);
+            });
+          } else {
+            zipfile.readEntry();
+          }
+        } catch (error) {
+          fail(error as Error);
+        }
+      });
+
+      zipfile.on("end", () => {
+        if (failed) return;
+
+        try {
+          fs.unlinkSync(sourceZip);
+          resolve(fileList);
+        } catch (error) {
+          fail(error as Error);
+        }
+      });
+
+      zipfile.on("error", fail);
+
+      zipfile.readEntry();
+    });
   });
+};
 
-  fs.rmSync(sourceZip);
-  return fileList;
+// A folder upload sends each file's relative path as its name, and the folder holding it names the system.
+const uploadFolderName = (originalFilename: string): string => {
+  const folder = path.posix.basename(path.posix.dirname(originalFilename));
+  return folder === "." || folder === ".." ? "" : folder;
 };
 
 const createOrFindSystem = async (SystemName: string, BoundaryId: number): Promise<number> => {

@@ -9,22 +9,24 @@ import {
   Association,
   type HasManyAddAssociationMixin,
   type ForeignKey,
+  type BelongsToManyAddAssociationMixin,
+  type BelongsToManyRemoveAssociationMixin,
 } from "sequelize";
-import type { Boundary, EvaluationItem, Milestone, Theme, Timezone, UserRole } from ".";
+import type { Boundary, EvaluationItem, Milestone, Theme, Tier, Timezone, UserRole } from ".";
 
 export class User extends Model<InferAttributes<User>, InferCreationAttributes<User>> {
-  declare id: number;
+  declare id: CreationOptional<number>;
   declare email: string;
-  declare password: string;
+  declare password: CreationOptional<string>;
   declare firstName: string;
   declare lastName: string;
-  declare organization: string;
-  declare passwordChangedAt: string;
-  declare forcePasswordChange: boolean;
-  declare loginCount: number;
-  declare lastLogin: string;
-  declare creationMethod: string;
-  declare salt: string;
+  declare organization: CreationOptional<string>;
+  declare passwordChangedAt: CreationOptional<string>;
+  declare forcePasswordChange: CreationOptional<boolean>;
+  declare loginCount: CreationOptional<number>;
+  declare lastLogin: CreationOptional<string>;
+  declare creationMethod: CreationOptional<string>;
+  declare salt: CreationOptional<string>;
   declare lastUpdate: CreationOptional<string>;
   declare creationDate: CreationOptional<string>;
   declare UserRoleId: ForeignKey<UserRole["id"]>;
@@ -34,6 +36,12 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
   declare EvaluationItems?: NonAttribute<EvaluationItem[]>;
   declare Milestones?: NonAttribute<Milestone[]>;
   declare addEvaluationItem: HasManyAddAssociationMixin<EvaluationItem, number>;
+  
+  declare addFavoriteTier: BelongsToManyAddAssociationMixin<Tier, number>;
+  declare removeFavoriteTier: BelongsToManyRemoveAssociationMixin<Tier, number>;
+
+  declare addFavoriteBoundary: BelongsToManyAddAssociationMixin<Boundary, number>;
+  declare removeFavoriteBoundary: BelongsToManyRemoveAssociationMixin<Boundary, number>;
 
   declare UserRole: NonAttribute<UserRole>;
 

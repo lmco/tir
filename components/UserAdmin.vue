@@ -17,7 +17,7 @@
                   class="inline-flex items-center gap-x-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                   @click="[(open = true), (edit = false)]"
                 >
-                  <PlusIcon class="-ml-0.5 h-5 w-5 rounded-md bg-indigo-500" aria-hidden="true" />
+                  <PlusIcon class="-ml-0.5 size-5 rounded-md bg-indigo-500" aria-hidden="true" />
                   Add Users
                 </button>
               </div>
@@ -62,7 +62,7 @@
                         <Menu as="div" class="relative ml-auto">
                           <MenuButton class="-m-2.5 block p-2.5 text-gray-800 hover:text-gray-500 dark:text-gray-100">
                             <span class="sr-only">Open options</span>
-                            <EllipsisVerticalIcon class="h-6 w-6" aria-hidden="true" />
+                            <EllipsisVerticalIcon class="size-6" aria-hidden="true" />
                           </MenuButton>
                           <transition
                             enter-active-class="transition ease-out duration-100"
@@ -93,6 +93,8 @@
                                       (editTimezoneName = timeZones.at(person.TimezoneId - 1)),
                                       (newRoleName = person.UserRole.name),
                                       (selected = person.UserRole),
+                                      (newSignInMethod = person.signInMethod ?? 'local'),
+                                      (editHasLocalPassword = person.hasLocalPassword === true),
                                     ]
                                   "
                                   >Edit<span class="sr-only">, </span></a
@@ -131,7 +133,7 @@
                               leave-from="opacity-100"
                               leave-to="opacity-0"
                             >
-                              <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+                              <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
                             </TransitionChild>
 
                             <div class="fixed inset-0 z-10 overflow-y-auto">
@@ -148,13 +150,13 @@
                                   leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                                 >
                                   <DialogPanel
-                                    class="relative transform overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-lg sm:p-6"
+                                    class="relative overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-lg sm:p-6"
                                   >
                                     <div class="sm:flex sm:items-start">
                                       <div
-                                        class="mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border-2 border-red-600 bg-gray-100 dark:bg-gray-800 sm:mx-0 sm:h-10 sm:w-10"
+                                        class="mx-auto flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-red-600 bg-gray-100 dark:bg-gray-800 sm:mx-0 sm:size-10"
                                       >
-                                        <ExclamationTriangleIcon class="h-6 w-6 text-red-600" aria-hidden="true" />
+                                        <ExclamationTriangleIcon class="size-6 text-red-600" aria-hidden="true" />
                                       </div>
                                       <div class="mt-3 text-center sm:ml-4 sm:mt-0 sm:text-left">
                                         <DialogTitle
@@ -237,7 +239,7 @@
                                             >
                                               <span class="absolute -inset-2.5" />
                                               <span class="sr-only">Close panel</span>
-                                              <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                                              <XMarkIcon class="size-6" aria-hidden="true" />
                                             </button>
                                           </div>
                                         </div>
@@ -379,6 +381,38 @@
                                                 </option>
                                               </select>
 
+                                              <template v-if="edit === true">
+                                                <label
+                                                  for="sign-in-method"
+                                                  class="mt-4 block text-sm font-medium leading-6 text-gray-800 dark:text-white"
+                                                  >Sign-in method
+                                                </label>
+                                                <select
+                                                  id="sign-in-method"
+                                                  v-model="newSignInMethod"
+                                                  name="sign-in-method"
+                                                  class="mt-2 block w-full rounded-md border-0 bg-white/5 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:text-white sm:text-sm sm:leading-6 [&_*]:text-black"
+                                                >
+                                                  <option
+                                                    v-for="method in SIGN_IN_METHODS"
+                                                    :key="method"
+                                                    :value="method"
+                                                  >
+                                                    {{ SIGN_IN_METHOD_LABELS[method] }}
+                                                  </option>
+                                                </select>
+                                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                                  An account signs in through one method.
+                                                  <span v-if="newSignInMethod !== 'local' && editHasLocalPassword">
+                                                    The local password still works until the first sign-in through this
+                                                    method.
+                                                  </span>
+                                                  <span v-else-if="newSignInMethod === 'local'">
+                                                    Set a password below if the account has none.
+                                                  </span>
+                                                </p>
+                                              </template>
+
                                               <!-----------------------------------------UserRoles---------------------------------------------------------->
                                               <br />
                                               <Listbox
@@ -395,14 +429,14 @@
                                                     <div
                                                       class="inline-flex items-center gap-x-1.5 rounded-l-md bg-indigo-600 px-3 py-2 text-white shadow-sm"
                                                     >
-                                                      <CheckIcon class="-ml-0.5 h-5 w-5" aria-hidden="true" />
+                                                      <CheckIcon class="-ml-0.5 size-5" aria-hidden="true" />
                                                       <p class="text-sm font-semibold">{{ selected.name }}</p>
                                                     </div>
                                                     <ListboxButton
                                                       class="inline-flex items-center rounded-l-none rounded-r-md bg-indigo-600 p-2 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 focus:ring-offset-gray-50"
                                                     >
                                                       <span class="sr-only">Change published status</span>
-                                                      <ChevronDownIcon class="h-5 w-5 text-white" aria-hidden="true" />
+                                                      <ChevronDownIcon class="size-5 text-white" aria-hidden="true" />
                                                     </ListboxButton>
                                                   </div>
 
@@ -412,7 +446,7 @@
                                                     leave-to-class="opacity-0"
                                                   >
                                                     <ListboxOptions
-                                                      class="absolute right-0 z-10 mt-2 w-64 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none"
+                                                      class="absolute right-0 z-10 mt-2 w-64 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-black/5 focus:outline-none"
                                                     >
                                                       <ListboxOption
                                                         v-for="option in roles"
@@ -437,7 +471,7 @@
                                                                 v-if="selected"
                                                                 :class="active ? 'text-white' : 'text-indigo-600'"
                                                               >
-                                                                <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                                                <CheckIcon class="size-5" aria-hidden="true" />
                                                               </span>
                                                             </div>
                                                             <!-- <p :class="[active ? 'text-indigo-200' : 'text-gray-500', 'mt-2']">{{ option.description }}</p> -->
@@ -463,14 +497,14 @@
                                                     <div
                                                       class="inline-flex items-center gap-x-1.5 rounded-l-md bg-indigo-600 px-3 py-2 text-white shadow-sm"
                                                     >
-                                                      <CheckIcon class="-ml-0.5 h-5 w-5" aria-hidden="true" />
+                                                      <CheckIcon class="-ml-0.5 size-5" aria-hidden="true" />
                                                       <p class="text-sm font-semibold">{{ selected.name }}</p>
                                                     </div>
                                                     <ListboxButton
                                                       class="inline-flex items-center rounded-l-none rounded-r-md bg-indigo-600 p-2 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 focus:ring-offset-gray-50"
                                                     >
                                                       <span class="sr-only">Change published status</span>
-                                                      <ChevronDownIcon class="h-5 w-5 text-white" aria-hidden="true" />
+                                                      <ChevronDownIcon class="size-5 text-white" aria-hidden="true" />
                                                     </ListboxButton>
                                                   </div>
 
@@ -480,7 +514,7 @@
                                                     leave-to-class="opacity-0"
                                                   >
                                                     <ListboxOptions
-                                                      class="absolute right-0 z-10 mt-2 w-64 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none"
+                                                      class="absolute right-0 z-10 mt-2 w-64 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-black/5 focus:outline-none"
                                                     >
                                                       <ListboxOption
                                                         v-for="option in roles"
@@ -505,7 +539,7 @@
                                                                 v-if="selected"
                                                                 :class="active ? 'text-white' : 'text-indigo-600'"
                                                               >
-                                                                <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                                                <CheckIcon class="size-5" aria-hidden="true" />
                                                               </span>
                                                             </div>
                                                             <!-- <p :class="[active ? 'text-indigo-200' : 'text-gray-500', 'mt-2']">{{ option.description }}</p> -->
@@ -570,7 +604,7 @@
                                         </div>
                                       </div>
                                     </div>
-                                    <div class="flex flex-shrink-0 justify-end px-4 py-4">
+                                    <div class="flex shrink-0 justify-end p-4">
                                       <button
                                         type="button"
                                         class="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
@@ -641,6 +675,7 @@ import {
 } from "@heroicons/vue/24/outline";
 import AdminSidebar from "~/components/AdminSidebar.vue";
 import { useNotificationStore } from "~/stores/NotificationStore";
+import { SIGN_IN_METHODS, SIGN_IN_METHOD_LABELS } from "~/types/auth";
 
 const notificationStore = useNotificationStore();
 const timeZones = Intl.supportedValuesOf("timeZone");
@@ -663,6 +698,8 @@ const newReset = ref("");
 const newConfirm = ref("");
 const newPassword = ref("");
 const newRoleId = ref(0);
+const newSignInMethod = ref("local");
+const editHasLocalPassword = ref(false);
 const newRoleName = ref();
 const flag = ref(true);
 const editTimezoneName = ref();
@@ -730,6 +767,7 @@ async function editUser() {
         email: newEmail.value,
         UserRoleId: newRoleId.value,
         timezone: editTimezoneName.value,
+        signInMethod: newSignInMethod.value,
       },
     });
     if (newReset.value && newConfirm.value && newReset.value === newConfirm.value) {

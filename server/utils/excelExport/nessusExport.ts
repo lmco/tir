@@ -49,6 +49,7 @@ type NessusSoftwareRow = [
   systems: string,
   pluginId: string,
   component: string,
+  systemCount: string,
 ];
 
 const columnGetters: Record<HeaderLabel, (ct: SourceData) => string> = {
@@ -367,7 +368,7 @@ export async function generateNessusSW(
   reports: NessusReport[],
 ): Promise<NessusSoftwareRow[]> {
   const csvContent: NessusSoftwareRow[] = [
-    ["Name", "Version", "Systems", "Plugin ID", "Component"],
+    ["Name", "Version", "Systems", "Plugin ID", "Component", "System Count"],
   ];
 
   const loadedSystems = await System.findAll({
@@ -419,6 +420,7 @@ export async function generateNessusSW(
       getSystemsPrint(sw.systems),
       sw.pluginId.toString(),
       parentTestComponent.isComponent.toString(),
+      sw.systems.length.toString(),
     ]);
   }
 
