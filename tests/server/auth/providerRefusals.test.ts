@@ -175,6 +175,17 @@ describe.each(["openldap", "msad"])("an LDAP login on the %s template", (templat
 
     expect(refusals()).toMatchObject([{ reason: "provider configuration incomplete" }]);
   });
+
+  test("an error from finalizeLogin reaches the caller and is not written as a refused login", async () => {
+    const provider = ldap({ template });
+    const databaseError = new Error("SQLITE_BUSY: database is locked");
+    vi.spyOn(provider as any, "finalizeLogin").mockRejectedValue(databaseError);
+
+    await expect(signIn(provider)).rejects.toBe(databaseError);
+
+    expect(audit).not.toHaveBeenCalled();
+    expect(generalLog.error).not.toHaveBeenCalled();
+  });
 });
 
 test("a disabled Active Directory account is refused as an audit event", async () => {
