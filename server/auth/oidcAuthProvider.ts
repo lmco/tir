@@ -215,9 +215,16 @@ export class OIDCAuthProvider extends AuthProvider {
 
   async handleCallback(event: AuthEvent) {
     const config = this.config;
-    const { email, firstName, lastName, userRoleId } = await this.resolveFromTokens(event);
+    const resolved = await this.resolveFromTokens(event).catch(async (error) => {
+      await this.auditRefusedLogin(event, "oidc", "callback rejected", "", {
+        cause: error.message,
+      });
+      throw error;
+    });
+    const { email, firstName, lastName, userRoleId } = resolved;
 
     if ((config.groupMappings || "").length > 0 && !userRoleId) {
+      await this.auditRefusedLogin(event, "oidc", "not in a permitted group", email);
       throw new H3Error("Unauthorized: You do not belong to any permitted groups.");
     }
 
