@@ -68,7 +68,7 @@ export class SessionService {
       const newExpiry = now.plus({ hours: SESSION_EXPIRY_HOURS }).toISO();
       await session.update({ expiresAt: newExpiry, lastUpdate: now.toISO() });
     }
-
+  }
   async destroySession(id: string) {
     await Session.destroy({ where: { id } });
   }
