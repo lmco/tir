@@ -745,3 +745,4 @@ export {
   ControlEnhancementStatement,
 };
 export { ImportJob } from "./importJob";
+export { AuditLog } from "./auditLog";
