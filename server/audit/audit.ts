@@ -6,7 +6,7 @@ import { auditLogger } from "./auditLogger";
 import { auditRule, type BestEffortEvent, type ChangeEvent, type SessionEvent } from "./catalog";
 import { auditSettings } from "./settings";
 import { resolveSourceAddress } from "./sourceAddress";
-import { AuditLog } from "~/db/models";
+import { AuditLog, User } from "~/db/models";
 
 export const SYSTEM = Symbol("audit.system");
 export type AuditSource = H3Event | typeof SYSTEM;
@@ -222,6 +222,14 @@ export async function auditSessionStart(
 
   if (auditSettings().failurePolicy === "strict") {
     return AuditLog.sequelize!.transaction(async (transaction) => {
+      const account = await User.findByPk(entry.actor.id, {
+        attributes: ["id"],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (!account) {
+        throw createError({ statusCode: 401, statusMessage: "This account no longer exists." });
+      }
       const sessionId = await openSession(transaction);
       await insertOrRefuse(rowFor(sessionId), transaction);
       return sessionId;

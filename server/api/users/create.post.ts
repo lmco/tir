@@ -1,5 +1,6 @@
 import { DateTime } from "luxon";
-import { User, Timezone, UserRole } from "../../../db/models";
+import { User, Timezone } from "../../../db/models";
+import { audit } from "~/server/audit/audit";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -27,7 +28,6 @@ export default defineEventHandler(async (event) => {
       statusMessage: "Sorry, this email is taken",
     });
   }
-  const userRole = await UserRole.findByPk(UserRoleId);
   let newUser: User | null = null;
 
   // Find the timezone with the specified name
@@ -71,21 +71,34 @@ export default defineEventHandler(async (event) => {
 
   const password = hashPassword(body.password, salt, SECRET_KEY);
 
-  await User.create({
-    firstName,
-    lastName,
-    email,
-    UserRoleId,
-    TimezoneId: timezone.id,
-    salt,
-    password,
-    passwordChangedAt: DateTime.now().toISO(),
-    creationMethod: "local",
-  });
-
-  logger.info({
-    service: "auth",
-    message: `User ${email} Successfully Created with Role: ${userRole?.name}`,
+  const now = DateTime.now().toISO();
+  await sequelize.transaction(async (transaction) => {
+    const created = await User.create(
+      {
+        firstName,
+        lastName,
+        email,
+        UserRoleId,
+        TimezoneId: timezone.id,
+        salt,
+        password,
+        passwordChangedAt: now,
+        creationMethod: "local",
+        creationDate: now,
+        lastUpdate: now,
+      },
+      { transaction },
+    );
+    await audit(
+      event,
+      {
+        action: "user.create",
+        outcome: "success",
+        target: { type: "User", id: created.id, label: email, affectedUserId: created.id },
+        detail: { UserRoleId: created.UserRoleId, creationMethod: "local" },
+      },
+      transaction,
+    );
   });
 
   return newUser;

@@ -4,6 +4,7 @@ import { generateSalt, hashPassword } from "~/server/utils/hash";
 import { getPasswordViolations } from "~/server/utils/password";
 import { accountMethod } from "~/server/auth/signInMethod";
 import { SIGN_IN_METHOD_LABELS } from "~/types/auth";
+import { audit } from "~/server/audit/audit";
 
 const config = useRuntimeConfig();
 
@@ -64,11 +65,17 @@ export default defineEventHandler(async (event) => {
   user.passwordChangedAt = now;
   user.lastUpdate = now;
 
-  await user.save();
-
-  logger.info({
-    service: "Auth",
-    message: `Password successfully set for user ${user.email}`,
+  await sequelize.transaction(async (transaction) => {
+    await user.save({ transaction });
+    await audit(
+      event,
+      {
+        action: "user.password.set",
+        outcome: "success",
+        target: { type: "User", id: user.id, label: user.email, affectedUserId: user.id },
+      },
+      transaction,
+    );
   });
 
   return { success: true };
