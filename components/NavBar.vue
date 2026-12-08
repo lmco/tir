@@ -272,7 +272,7 @@ import { ref, computed, watch } from "vue";
 import { DateTime } from "luxon";
 import inflection from "inflection";
 import { useRoute, useRouter } from "vue-router";
-import { useColorMode, useId, useAsyncData, navigateTo } from "#imports";
+import { useColorMode, useId, useAsyncData, navigateTo, useRequestFetch } from "#imports";
 import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
 import { useAliasStore } from "~/stores/AliasStorage";
 import { useAlertsStore } from "~~/stores/AlertsStore";
@@ -291,8 +291,8 @@ const showPopup = ref(false);
 
 const { data: currentUser, error: userError } = useAsyncData(
   "currentUser",
-  () => $fetch("/api/auth/currentUser", { method: "GET", credentials: "include" }),
-  { server: false, default: () => null },
+  () => useRequestFetch("/api/auth/currentUser", { method: "GET" }),
+  { default: () => null },
 );
 
 // Fetch alerts only after currentUser is available
