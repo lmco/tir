@@ -9,6 +9,8 @@ interface OutcomeRule {
 }
 
 const STOPPED = { write: "bestEffort", stored: false, allowsNoActor: true } as const;
+const CHANGED = { write: "change", stored: true } as const;
+const REFUSED = { write: "bestEffort", stored: true } as const;
 
 export const AUDIT_EVENTS = {
   "app.start": {
@@ -20,10 +22,15 @@ export const AUDIT_EVENTS = {
     denied: { write: "bestEffort", stored: false, allowsNoActor: true },
     failure: STOPPED,
   },
-  "user.role.change": {
-    success: { write: "change", stored: true },
-    failure: STOPPED,
-  },
+  "user.create": { success: CHANGED, failure: STOPPED },
+  "user.delete": { success: CHANGED, denied: REFUSED, failure: STOPPED },
+  "user.role.change": { success: CHANGED, denied: REFUSED, failure: STOPPED },
+  "user.email.change": { success: CHANGED, failure: STOPPED },
+  "user.password.set": { success: CHANGED, failure: STOPPED },
+  "user.signInMethod.change": { denied: REFUSED },
+  "provider.create": { success: CHANGED, failure: STOPPED },
+  "provider.update": { success: CHANGED, denied: REFUSED, failure: STOPPED },
+  "provider.delete": { success: CHANGED, failure: STOPPED },
 } as const satisfies Record<string, Partial<Record<AuditOutcome, OutcomeRule>>>;
 
 type Events = typeof AUDIT_EVENTS;

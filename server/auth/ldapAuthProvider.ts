@@ -1,4 +1,4 @@
-import { Client, type Entry } from "ldapts";
+import { Client, InvalidCredentialsError, type Entry } from "ldapts";
 import { H3Event, H3Error } from "h3";
 import { AuthProvider } from "./authProvider";
 import { GroupClaimExtractor } from "./groupClaimExtractor";
@@ -15,6 +15,14 @@ import type { LDAPProviderConfig } from "~/types/auth";
 
 const CONNECT_TIMEOUT_MS = 10_000;
 
+type LoginStage = "lookup" | "userBind" | "entryRead";
+
+const STAGE_REFUSAL: Record<LoginStage, string> = {
+  lookup: "directory lookup failed",
+  userBind: "user bind failed",
+  entryRead: "directory entry could not be read",
+};
+
 export class LDAPAuthProvider extends AuthProvider {
   private readonly config: LDAPProviderConfig & { password?: string };
 
@@ -24,6 +32,17 @@ export class LDAPAuthProvider extends AuthProvider {
   }
 
   async init(): Promise<void> {}
+
+  private reasonForError(stage: LoginStage, error: Error): string {
+    if (stage === "userBind" && error instanceof InvalidCredentialsError) {
+      return "invalid credentials";
+    }
+    logger.error({
+      service: "auth",
+      message: `LDAP '${this.config.label}' login could not be completed: ${error.message}`,
+    });
+    return STAGE_REFUSAL[stage];
+  }
 
   private resolveGroupRole(groups: string[]): number | null {
     const mappingsRaw = (this.config.groupMappings || "").trim();
@@ -50,14 +69,20 @@ export class LDAPAuthProvider extends AuthProvider {
     const { username, password } = credentials;
     const { bindDn, password: ldapPassword, baseDn } = this.config;
 
+    const refused = (reason: string) =>
+      this.auditRefusedLogin(event, "ldap", reason, String(username));
+
     if (!this.config.url || !bindDn || !ldapPassword || !baseDn) {
+      await refused("provider configuration incomplete");
       throw new H3Error("LDAP configuration is incomplete.");
     }
 
     const groupAttr = this.config.groupAttribute || "memberOf";
-    const client = new Client(ldapClientOptions(this.config, CONNECT_TIMEOUT_MS));
+    let stage: LoginStage = "lookup";
+    let client: Client | undefined;
 
     try {
+      client = new Client(ldapClientOptions(this.config, CONNECT_TIMEOUT_MS));
       await startTlsIfNeeded(client, this.config);
       await client.bind(bindDn, ldapPassword);
 
@@ -68,14 +93,14 @@ export class LDAPAuthProvider extends AuthProvider {
       });
 
       if (searchEntries.length !== 1) {
-        logger.info({ service: "auth", message: `LDAP user not found or not unique: ${username}` });
+        await refused("directory entry not found or not unique");
         return null;
       }
 
       const ldapUser = searchEntries[0] as Entry;
+      stage = "userBind";
       await client.bind(ldapUser.dn, password);
-
-      logger.info({ service: "auth", message: `LDAP authentication successful for: ${username}` });
+      stage = "entryRead";
 
       const firstName = firstAttr(ldapUser.givenName, username);
       const lastName = firstAttr(ldapUser.sn, "Unknown");
@@ -95,19 +120,17 @@ export class LDAPAuthProvider extends AuthProvider {
       });
 
       if ((this.config.groupMappings || "").trim() && userRoleId === null) {
+        await refused("not in a permitted group");
         throw new H3Error("Unauthorized: You do not belong to any permitted groups.");
       }
 
       return this.finalizeLogin(event, { email, firstName, lastName }, "ldap", userRoleId);
     } catch (error: any) {
       if (error instanceof H3Error) throw error;
-      logger.info({
-        service: "auth",
-        message: `LDAP auth failed for ${username}: ${error.message}`,
-      });
+      await refused(this.reasonForError(stage, error));
       return null;
     } finally {
-      await client.unbind();
+      await client?.unbind();
     }
   }
 
@@ -115,14 +138,20 @@ export class LDAPAuthProvider extends AuthProvider {
     const { username, password } = credentials;
     const { bindDn, password: ldapPassword, baseDn } = this.config;
 
+    const refused = (reason: string) =>
+      this.auditRefusedLogin(event, "ldap", reason, String(username));
+
     if (!this.config.url || !bindDn || !ldapPassword || !baseDn) {
+      await refused("provider configuration incomplete");
       throw new H3Error("LDAP configuration is incomplete.");
     }
 
     const groupAttr = this.config.groupAttribute || "memberOf";
-    const client = new Client(ldapClientOptions(this.config, CONNECT_TIMEOUT_MS));
+    let stage: LoginStage = "lookup";
+    let client: Client | undefined;
 
     try {
+      client = new Client(ldapClientOptions(this.config, CONNECT_TIMEOUT_MS));
       await startTlsIfNeeded(client, this.config);
       await client.bind(bindDn, ldapPassword);
 
@@ -146,7 +175,7 @@ export class LDAPAuthProvider extends AuthProvider {
       });
 
       if (searchEntries.length !== 1) {
-        logger.info({ service: "auth", message: `AD user not found or not unique: ${username}` });
+        await refused("directory entry not found or not unique");
         return null;
       }
 
@@ -154,16 +183,13 @@ export class LDAPAuthProvider extends AuthProvider {
 
       const uac = Number.parseInt(adUser.userAccountControl as string, 10);
       if (!Number.isNaN(uac) && uac & UAC_ACCOUNT_DISABLED) {
-        logger.info({
-          service: "auth",
-          message: `AD login rejected -- account disabled: ${username}`,
-        });
+        await refused("directory account disabled");
         return null;
       }
 
+      stage = "userBind";
       await client.bind(adUser.dn, password);
-
-      logger.info({ service: "auth", message: `AD authentication successful for: ${username}` });
+      stage = "entryRead";
 
       const groups = allAttrs(adUser[groupAttr]).map((g) => g.toLowerCase());
       const userRoleId = this.resolveGroupRole(groups);
@@ -178,6 +204,7 @@ export class LDAPAuthProvider extends AuthProvider {
       });
 
       if ((this.config.groupMappings || "").trim() && userRoleId === null) {
+        await refused("not in a permitted group");
         throw new H3Error("Unauthorized: You do not belong to any permitted groups.");
       }
 
@@ -185,10 +212,10 @@ export class LDAPAuthProvider extends AuthProvider {
       return this.finalizeLogin(event, profile, "ldap", userRoleId);
     } catch (error: any) {
       if (error instanceof H3Error) throw error;
-      logger.info({ service: "auth", message: `AD auth failed for ${username}: ${error.message}` });
+      await refused(this.reasonForError(stage, error));
       return null;
     } finally {
-      await client.unbind();
+      await client?.unbind();
     }
   }
 

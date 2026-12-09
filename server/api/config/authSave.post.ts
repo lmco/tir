@@ -4,6 +4,8 @@ import {
   hasEnabledProvider,
   availableMethods,
   providersNeedingSecretReentry,
+  providerChanges,
+  providerUid,
 } from "~/server/utils/config/authConfig";
 import {
   validateAuthConfigInput,
@@ -13,6 +15,7 @@ import { getAuthServiceManager } from "~/server/auth/authServiceManager";
 import { anyAdminCanSignIn, LOCKOUT_REFUSAL } from "~/server/auth/signInMethod";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
 import { User } from "~/db/models";
+import { audit } from "~/server/audit/audit";
 
 export default defineEventHandler(async (event) => {
   await requireAdmin(event);
@@ -54,6 +57,16 @@ export default defineEventHandler(async (event) => {
     });
     const couldBefore = anyAdminCanSignIn(admins, availableMethods(current));
     if (couldBefore && !anyAdminCanSignIn(admins, availableMethods(resulting))) {
+      await audit(event, {
+        action: "provider.update",
+        outcome: "denied",
+        target: { type: "AuthProvider" },
+        detail: {
+          reason: "lockout guard",
+          from: availableMethods(current),
+          to: availableMethods(resulting),
+        },
+      });
       throw createError({ statusCode: 400, message: LOCKOUT_REFUSAL });
     }
 
@@ -65,7 +78,23 @@ export default defineEventHandler(async (event) => {
       });
     }
 
-    await saveAuthConfig(input);
+    const changes = providerChanges(current, input);
+    await sequelize.transaction(async (transaction) => {
+      await saveAuthConfig(input, transaction);
+      for (const { action, kind, id, uid, label, detail } of changes) {
+        const savedUid = uid ?? (kind === "local" ? id : await providerUid(kind, id, transaction));
+        await audit(
+          event,
+          {
+            action,
+            outcome: "success",
+            target: { type: "AuthProvider", id: savedUid, label },
+            detail,
+          },
+          transaction,
+        );
+      }
+    });
   });
 
   const newConfig = await loadAuthConfig();

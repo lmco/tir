@@ -15,8 +15,19 @@ export class SessionService {
     event: H3Event,
     data: Record<string, any> = {},
   ) {
+    const id = await this.openSession(user, event, data);
+    this.setSessionCookie(event, id);
+    return id;
+  }
+
+  openSession(
+    user: { id: number; email: string },
+    event: H3Event,
+    data: Record<string, any> = {},
+    changeTransaction?: Transaction,
+  ) {
     const authMethod = data.authMethod || "local";
-    const id = await auditSessionStart(
+    return auditSessionStart(
       event,
       {
         action: "auth.login",
@@ -26,8 +37,11 @@ export class SessionService {
         target: { type: "User", id: user.id, label: user.email, affectedUserId: user.id },
       },
       (transaction) => this.insertSession(user.id, { ...data, authMethod }, transaction),
+      changeTransaction,
     );
+  }
 
+  setSessionCookie(event: H3Event, id: string) {
     // A session cookie with no maxAge: the Session row is the only clock, so an
     // extension written during server-side rendering needs no cookie to reach the browser.
     setCookie(event, SESSION_COOKIE_NAME, id, {
@@ -36,8 +50,6 @@ export class SessionService {
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
     });
-
-    return id;
   }
 
   private async insertSession(
@@ -91,7 +103,7 @@ export class SessionService {
     await Session.destroy({ where: { id } });
   }
 
-  async deleteSessionsForUser(userId: number) {
-    await Session.destroy({ where: { UserId: userId } });
+  async deleteSessionsForUser(userId: number, transaction?: Transaction) {
+    await Session.destroy({ where: { UserId: userId }, transaction });
   }
 }

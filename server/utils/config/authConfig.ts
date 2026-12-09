@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Transaction } from "sequelize";
 import {
   getRawConfigValue,
   setRawConfigValue,
@@ -29,19 +30,23 @@ const oauthKey = (id: string, field: string) => `auth:oauth:${id}:${field}`;
 // and a provider added later under a deleted provider's id gets a new one.
 const UID_FIELD = "uid";
 
-async function ensureProviderUid(keyFn: (f: string) => string, isNew: boolean): Promise<void> {
-  if (!isNew && (await getRawConfigValue(keyFn(UID_FIELD)))) return;
-  await setRawConfigValue(keyFn(UID_FIELD), randomUUID());
+async function ensureProviderUid(
+  keyFn: (f: string) => string,
+  isNew: boolean,
+  transaction?: Transaction,
+): Promise<void> {
+  if (!isNew && (await getRawConfigValue(keyFn(UID_FIELD), transaction))) return;
+  await setRawConfigValue(keyFn(UID_FIELD), randomUUID(), transaction);
 }
 
-async function getIndex(indexKey: string): Promise<string[]> {
-  const raw = await getRawConfigValue(indexKey);
+async function getIndex(indexKey: string, transaction?: Transaction): Promise<string[]> {
+  const raw = await getRawConfigValue(indexKey, transaction);
   if (!raw) return [];
   try { return JSON.parse(raw); } catch { return []; }
 }
 
-async function setIndex(indexKey: string, ids: string[]): Promise<void> {
-  await setRawConfigValue(indexKey, JSON.stringify(ids));
+async function setIndex(indexKey: string, ids: string[], transaction?: Transaction): Promise<void> {
+  await setRawConfigValue(indexKey, JSON.stringify(ids), transaction);
 }
 
 function coerce(raw: string | undefined, type: string, dflt: any): any {
@@ -62,11 +67,16 @@ async function loadLocalConfig(): Promise<LocalAuthConfig> {
   return out as LocalAuthConfig;
 }
 
-async function saveLocalConfig(input: Partial<LocalAuthConfig>): Promise<void> {
+async function saveLocalConfig(
+  input: Partial<LocalAuthConfig>,
+  transaction?: Transaction,
+): Promise<void> {
   await Promise.all(
     Object.keys(LOCAL_SCHEMA).map((field) => {
       const value = input[field as keyof LocalAuthConfig];
-      return value === undefined ? Promise.resolve() : setRawConfigValue(localKey(field), value);
+      return value === undefined
+        ? Promise.resolve()
+        : setRawConfigValue(localKey(field), value, transaction);
     }),
   );
 }
@@ -100,6 +110,7 @@ async function saveProvider(
   schema: Record<string, any>,
   data: Record<string, any>,
   isNew: boolean,
+  transaction?: Transaction,
 ): Promise<void> {
   const ops: Promise<void>[] = [];
   for (const [field, spec] of Object.entries(schema)) {
@@ -108,19 +119,25 @@ async function saveProvider(
       // A stored secret only survives when the client asserts it is set. A provider
       // added in the UI sends the flag as false, so a reused id cannot inherit one.
       const stillSet = data[spec.setFlag ?? `${field}Set`] === true;
-      if (value) ops.push(setRawConfigValue(keyFn(field), value));
-      else if (!stillSet) ops.push(deleteRawConfigValue(keyFn(field)));
+      if (value) ops.push(setRawConfigValue(keyFn(field), value, transaction));
+      else if (!stillSet) ops.push(deleteRawConfigValue(keyFn(field), transaction));
       continue;
     }
     if (value === undefined) continue;
-    ops.push(setRawConfigValue(keyFn(field), value));
+    ops.push(setRawConfigValue(keyFn(field), value, transaction));
   }
   await Promise.all(ops);
-  await ensureProviderUid(keyFn, isNew);
+  await ensureProviderUid(keyFn, isNew, transaction);
 }
 
-async function deleteProvider(keyFn: (f: string) => string, schema: Record<string, any>): Promise<void> {
-  await Promise.all([...Object.keys(schema), UID_FIELD].map((f) => deleteRawConfigValue(keyFn(f))));
+async function deleteProvider(
+  keyFn: (f: string) => string,
+  schema: Record<string, any>,
+  transaction?: Transaction,
+): Promise<void> {
+  await Promise.all(
+    [...Object.keys(schema), UID_FIELD].map((f) => deleteRawConfigValue(keyFn(f), transaction)),
+  );
 }
 
 type SecretRule = {
@@ -135,7 +152,9 @@ type SecretRule = {
 // how the server is verified still match the saved provider. Otherwise an admin could repoint
 // a provider at a host they control, or switch certificate checks off, and collect a secret
 // they cannot read.
-const SECRET_RULES: Record<"ldap" | "oidc" | "oauth", SecretRule> = {
+const PROVIDER_KINDS = ["ldap", "oidc", "oauth"] as const;
+
+const SECRET_RULES: Record<(typeof PROVIDER_KINDS)[number], SecretRule> = {
   ldap: { indexKey: LDAP_INDEX_KEY, keyFn: ldapKey, schema: LDAP_PROVIDER_SCHEMA, secretField: "password", matchFields: ["url", "bindDn", "ssl", "sslInsecure", "sslCa"] },
   oidc: { indexKey: OIDC_INDEX_KEY, keyFn: oidcKey, schema: OIDC_PROVIDER_SCHEMA, secretField: "secret", matchFields: ["url", "clientId", "sslInsecure"] },
   oauth: {
@@ -231,48 +250,131 @@ export async function loadAuthConfig(): Promise<AuthConfig> {
   return { local, ldap: ldap ?? [], oidc: oidc ?? [], oauth: oauth ?? [], defaultLoginProvider: defaultLoginProvider ?? "local" };
 }
 
-export async function saveAuthConfig(input: Partial<AuthConfig>): Promise<void> {
+export async function saveAuthConfig(
+  input: Partial<AuthConfig>,
+  transaction?: Transaction,
+): Promise<void> {
   if (input.local) {
-    await saveLocalConfig(input.local);
+    await saveLocalConfig(input.local, transaction);
   }
 
   if (input.defaultLoginProvider !== undefined) {
-    await setRawConfigValue("auth:defaultLoginProvider", input.defaultLoginProvider);
+    await setRawConfigValue("auth:defaultLoginProvider", input.defaultLoginProvider, transaction);
   }
 
-  if (input.ldap !== undefined) {
-    const storedIds = await getIndex(LDAP_INDEX_KEY);
-    const submittedIds = input.ldap.map((p) => p.id);
+  for (const kind of PROVIDER_KINDS) {
+    const submitted = input[kind] as Record<string, any>[] | undefined;
+    if (submitted === undefined) continue;
+    const { indexKey, keyFn, schema } = SECRET_RULES[kind];
+    const storedIds = await getIndex(indexKey, transaction);
+    const submittedIds = submitted.map((p) => p.id);
     await Promise.all([
-      ...storedIds.filter((id) => !submittedIds.includes(id))
-        .map((id) => deleteProvider((f) => ldapKey(id, f), LDAP_PROVIDER_SCHEMA)),
-      ...(input.ldap as (LDAPProviderConfig & { password?: string })[])
-        .map((p) => saveProvider((f) => ldapKey(p.id, f), LDAP_PROVIDER_SCHEMA, p as any, !storedIds.includes(p.id))),
+      ...storedIds
+        .filter((id) => !submittedIds.includes(id))
+        .map((id) => deleteProvider((f) => keyFn(id, f), schema, transaction)),
+      ...submitted.map((p) =>
+        saveProvider((f) => keyFn(p.id, f), schema, p, !storedIds.includes(p.id), transaction),
+      ),
     ]);
-    await setIndex(LDAP_INDEX_KEY, submittedIds);
+    await setIndex(indexKey, submittedIds, transaction);
+  }
+}
+
+export type ProviderKind = (typeof PROVIDER_KINDS)[number];
+
+export interface ProviderChange {
+  action: "provider.create" | "provider.update" | "provider.delete";
+  kind: "local" | ProviderKind;
+  id: string;
+  uid?: string;
+  label: string;
+  detail: Record<string, unknown>;
+}
+
+function changedFields(
+  schema: Record<string, any>,
+  stored: Record<string, unknown>,
+  submitted: Record<string, unknown>,
+) {
+  const changed = Object.keys(schema).filter(
+    (field) =>
+      !schema[field].omit && submitted[field] !== undefined && submitted[field] !== stored[field],
+  );
+  return {
+    from: Object.fromEntries(changed.map((field) => [field, stored[field]])),
+    to: Object.fromEntries(changed.map((field) => [field, submitted[field]])),
+  };
+}
+
+/** A secret is reported as entered or removed, never by value. */
+export function providerChanges(current: AuthConfig, input: Partial<AuthConfig>): ProviderChange[] {
+  const changes: ProviderChange[] = [];
+  if (input.local) {
+    const { from, to } = changedFields(LOCAL_SCHEMA, { ...current.local }, { ...input.local });
+    if (Object.keys(to).length > 0) {
+      changes.push({
+        action: "provider.update",
+        kind: "local",
+        id: "local",
+        label: "Local",
+        detail: { kind: "local", from, to },
+      });
+    }
   }
 
-  if (input.oidc !== undefined) {
-    const storedIds = await getIndex(OIDC_INDEX_KEY);
-    const submittedIds = input.oidc.map((p) => p.id);
-    await Promise.all([
-      ...storedIds.filter((id) => !submittedIds.includes(id))
-        .map((id) => deleteProvider((f) => oidcKey(id, f), OIDC_PROVIDER_SCHEMA)),
-      ...(input.oidc as (OIDCProviderConfig & { secret?: string })[])
-        .map((p) => saveProvider((f) => oidcKey(p.id, f), OIDC_PROVIDER_SCHEMA, p as any, !storedIds.includes(p.id))),
-    ]);
-    await setIndex(OIDC_INDEX_KEY, submittedIds);
-  }
+  for (const kind of PROVIDER_KINDS) {
+    const submittedProviders = input[kind] as Record<string, any>[] | undefined;
+    if (submittedProviders === undefined) continue;
+    const { schema, secretField } = SECRET_RULES[kind];
+    const setFlag = schema[secretField].setFlag ?? `${secretField}Set`;
+    const storedProviders = current[kind] as Record<string, any>[];
 
-  if (input.oauth !== undefined) {
-    const storedIds = await getIndex(OAUTH_INDEX_KEY);
-    const submittedIds = input.oauth.map((p) => p.id);
-    await Promise.all([
-      ...storedIds.filter((id) => !submittedIds.includes(id))
-        .map((id) => deleteProvider((f) => oauthKey(id, f), OAUTH_PROVIDER_SCHEMA)),
-      ...(input.oauth as (OAuthProviderConfig & { secret?: string })[])
-        .map((p) => saveProvider((f) => oauthKey(p.id, f), OAUTH_PROVIDER_SCHEMA, p as any, !storedIds.includes(p.id))),
-    ]);
-    await setIndex(OAUTH_INDEX_KEY, submittedIds);
+    for (const stored of storedProviders) {
+      if (submittedProviders.some((p) => p.id === stored.id)) continue;
+      changes.push({
+        action: "provider.delete",
+        kind,
+        id: stored.id,
+        uid: stored.uid,
+        label: stored.label,
+        detail: { kind, id: stored.id },
+      });
+    }
+
+    for (const submitted of submittedProviders) {
+      const stored = storedProviders.find((p) => p.id === submitted.id);
+      const secretEntered = Boolean(submitted[secretField]);
+      const { from, to } = changedFields(schema, stored ?? {}, submitted);
+      if (!stored) {
+        changes.push({
+          action: "provider.create",
+          kind,
+          id: submitted.id,
+          label: submitted.label ?? schema.label.default,
+          detail: { kind, id: submitted.id, to, secretEntered },
+        });
+        continue;
+      }
+      const secretRemoved =
+        !secretEntered && stored[setFlag] === true && submitted[setFlag] !== true;
+      if (Object.keys(to).length === 0 && !secretEntered && !secretRemoved) continue;
+      changes.push({
+        action: "provider.update",
+        kind,
+        id: stored.id,
+        uid: stored.uid,
+        label: stored.label,
+        detail: { kind, id: stored.id, from, to, secretEntered, secretRemoved },
+      });
+    }
   }
+  return changes;
+}
+
+export function providerUid(
+  kind: ProviderKind,
+  id: string,
+  transaction?: Transaction,
+): Promise<string | undefined> {
+  return getRawConfigValue(SECRET_RULES[kind].keyFn(id, UID_FIELD), transaction);
 }
