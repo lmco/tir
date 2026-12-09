@@ -250,6 +250,37 @@ export function getParent(
   return npo;
 }
 
+function extractNameVersion(line: string): { name: string; version: string } | null {
+  const normalizedLine = line
+    .split("|", 1)[0]
+    .trim()
+    .replace(/\s+\(installed\)$/i, "");
+  const parenthesized = /^([^\s(]+)\s*\(([^)]+)\)$/.exec(normalizedLine);
+  if (parenthesized) return { name: parenthesized[1], version: parenthesized[2].trim() };
+
+  const spaced = /^(.+)\s+(\S+)$/.exec(normalizedLine);
+  if (spaced) return { name: spaced[1].trim(), version: spaced[2] };
+
+  const hyphenated = /^(.+?)-((?:\d+:)?\d[\w.+~:-]*)$/.exec(normalizedLine);
+  if (hyphenated) {
+    return {
+      name: hyphenated[1].trim(),
+      version: hyphenated[2].replace(/\.el\d+$/i, ""),
+    };
+  }
+
+  const nonNumericHyphenated = /^(.+)-([^-].*)$/.exec(normalizedLine);
+  if (nonNumericHyphenated) {
+    return { name: nonNumericHyphenated[1].trim(), version: nonNumericHyphenated[2].trim() };
+  }
+
+  return null;
+}
+
+function isSoftwareInventoryIntro(line: string): boolean {
+  return /^\s*here(?:'s| is) the list\b/i.test(line);
+}
+
 function formatOutput(
   longString: string,
   system: string,
@@ -275,7 +306,7 @@ function formatOutput(
             .split("All Possible Versions")[1]
             .split("\n")[0]
             .split(":")[1]
-            .trim()
+            .trim();
           const printName = '"' + mySoftware + '"';
           const printVersion = '"' + myVersion + '"';
           const theseSystems = addSoftwareSystem(
@@ -300,18 +331,14 @@ function formatOutput(
   } else if (pluginId === 22869) {
     const splitDelimiter = /\n/;
     const splitted = longString.split(splitDelimiter);
+    console.log("Found Splitted", splitted)
     for (const myVal of splitted) {
-      // Linux Plugin Used
-      const softwareDetails = myVal.split("|");
-      if (softwareDetails.length > 1) {
-        let mySoftware = myVal.trim().split(/\s+/)[0];
-        const myVersion = mySoftware
-          .replace(/-(\d+.*)$/, "###$1")
-          .split("###")[1]
-          .trim();
-        mySoftware = mySoftware.replace(myVersion, "").trim().replace(/-$/, "");
-        const printName = '"' + mySoftware + '"';
-        const printVersion = '"' + myVersion + '"';
+      if (isSoftwareInventoryIntro(myVal)) continue;
+
+      const parsed = extractNameVersion(myVal.trim());
+      if (parsed) {
+        const printName = '"' + parsed.name + '"';
+        const printVersion = '"' + parsed.version + '"';
         const theseSystems = addSoftwareSystem(
           printName,
           printVersion,
@@ -328,7 +355,8 @@ function formatOutput(
           };
           softwareItems.push(currentSWI);
         }
-      } else if (myVal !== "") {
+      } else if (myVal.trim() !== "") {
+        console.log("PRINT MY VAL", myVal, "for", splitted)
         logger.info({
           service: "Nessus Export: 22869 non compliant output",
           message: `Non empty non compliant output found for plugin 22869: ${myVal}`,
@@ -399,12 +427,7 @@ export async function generateNessusSW(
         continue;
       }
 
-      ReportedSoftware = formatOutput(
-        row.pluginOutput,
-        system.name,
-        pluginId,
-        ReportedSoftware,
-      );
+      ReportedSoftware = formatOutput(row.pluginOutput, system.name, pluginId, ReportedSoftware);
     }
   }
 
