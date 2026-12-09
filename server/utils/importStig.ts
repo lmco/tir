@@ -39,19 +39,18 @@ export async function parseXmlStig(
     return parseResults;
   }
 
-  const filename = path.basename(xmlFilePath);
   const stigImportTransaction = await sequelize.transaction();
 
-  try {
-    const [newStig, created] = await Stig.findOrBuild({
-      where: { filename },
-      transaction: stigImportTransaction,
-    });
+  const [newStig, created] = await Stig.findOrBuild({
+    where: { filename: path.basename(xmlFilePath) },
+    transaction: stigImportTransaction,
+  });
 
+  try {
     if (created) {
       parseResults.newStig = true;
       populateStigModel(newStig, jsonObj);
-      newStig.dataValues.filename = filename;
+      newStig.dataValues.filename = path.basename(xmlFilePath);
       try {
         await newStig.save({ transaction: stigImportTransaction });
       } catch (error) {
@@ -101,7 +100,7 @@ export async function parseXmlStig(
 
     if (error instanceof UniqueConstraintError) {
       error.errors.forEach((element) => {
-        logger.debug(`[duplicate] ${filename} ${element.message}`);
+        logger.debug(`[duplicate] ${newStig.dataValues.filename} ${element.message}`);
       });
       const errorKey = error.errors?.[0]?.path;
       const errorValue = error.errors?.[0]?.value;
@@ -118,7 +117,7 @@ export async function parseXmlStig(
     } else {
       parseResults.errorCheckCount++;
       const message = error instanceof Error ? error.message : String(error);
-      logger.error(`Failed to import STIG: ${filename} - ${message}`, {
+      logger.error(`Failed to import STIG: ${newStig.dataValues.filename} - ${message}`, {
         stack: error instanceof Error ? error.stack : undefined,
       });
     }
@@ -186,14 +185,14 @@ const populateStigModel = (stigInstance: Stig, jsonObj: any): void => {
   stigInstance.dataValues.xhtml = jsonObj.Benchmark.$["xmlns:xhtml"];
   stigInstance.dataValues.dsig = jsonObj.Benchmark.$["xmlns:dsig"];
   stigInstance.dataValues.schemaLocation = jsonObj.Benchmark.$["xsi:schemaLocation"];
-  stigInstance.dataValues.stigid = jsonObj.Benchmark.$.id;
+  stigInstance.dataValues.stigid = jsonObj.Benchmark.$["id"];
   stigInstance.dataValues.lang = jsonObj.Benchmark.$["xml:lang"];
-  stigInstance.dataValues.xmlns = jsonObj.Benchmark.$.xmlns;
+  stigInstance.dataValues.xmlns = jsonObj.Benchmark.$["xmlns"];
   stigInstance.dataValues.status = jsonObj.Benchmark.status._;
-  stigInstance.dataValues.status__date = jsonObj.Benchmark.status.$.date;
+  stigInstance.dataValues.status__date = jsonObj.Benchmark.status.$["date"];
   stigInstance.dataValues.title = jsonObj.Benchmark.title;
   stigInstance.dataValues.description = jsonObj.Benchmark.description;
-  stigInstance.dataValues.notice__id = jsonObj.Benchmark.notice.$.id;
+  stigInstance.dataValues.notice__id = jsonObj.Benchmark.notice.$["id"];
   stigInstance.dataValues.notice__lang = jsonObj.Benchmark.notice.$["xml:lang"];
   stigInstance.dataValues.front_matter = jsonObj.Benchmark.front_matter ?? null;
   stigInstance.dataValues.rear_matter = jsonObj.Benchmark.rear_matter ?? null;
