@@ -79,25 +79,48 @@ describe("createSequelize", () => {
       { dialect: "sqlite", storage: path.join(dir, "test.sqlite") },
       { logging: false },
     );
-    const manager = (sequelize as any).connectionManager;
-    const RealDatabase = manager.lib.Database;
-    let failuresLeft = 1;
-    class FlakyDatabase extends RealDatabase {
-      run(sql: string, ...args: any[]) {
-        if (failuresLeft > 0 && String(sql).startsWith("PRAGMA journal_mode")) {
-          failuresLeft -= 1;
-          const callback = args.at(-1);
-          process.nextTick(() => callback(new Error("pragma failed")));
-          return this;
-        }
-        return super.run(sql, ...args);
-      }
-    }
-    manager.lib = { ...manager.lib, Database: FlakyDatabase };
+    failJournalModePragmaOnce(sequelize);
 
     await expect(sequelize.query("PRAGMA journal_mode")).rejects.toThrow("pragma failed");
     const [journal] = await sequelize.query("PRAGMA journal_mode");
 
     expect(journal).toEqual([{ journal_mode: "wal" }]);
   });
+
+  test("closes a transaction's connection when its pragmas fail", async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "tir-sqlite-"));
+    sequelize = createSequelize(
+      { dialect: "sqlite", storage: path.join(dir, "test.sqlite") },
+      { logging: false },
+    );
+    await sequelize.query("PRAGMA journal_mode");
+    const connections = (sequelize as any).connectionManager.connections;
+    failJournalModePragmaOnce(sequelize);
+
+    await expect(sequelize.transaction()).rejects.toThrow("pragma failed");
+
+    expect(Object.keys(connections)).toEqual(["default"]);
+    const transaction = await sequelize.transaction();
+    const [journal] = await sequelize.query("PRAGMA journal_mode", { transaction });
+    await transaction.rollback();
+    expect(journal).toEqual([{ journal_mode: "wal" }]);
+  });
 });
+
+function failJournalModePragmaOnce(sequelize: Sequelize) {
+  const manager = (sequelize as any).connectionManager;
+  const RealDatabase = manager.lib.Database;
+  let failuresLeft = 1;
+  class FlakyDatabase extends RealDatabase {
+    run(sql: string, ...args: any[]) {
+      if (failuresLeft > 0 && String(sql).startsWith("PRAGMA journal_mode")) {
+        failuresLeft -= 1;
+        const callback = args.at(-1);
+        process.nextTick(() => callback(new Error("pragma failed")));
+        return this;
+      }
+      return super.run(sql, ...args);
+    }
+  }
+  manager.lib = { ...manager.lib, Database: FlakyDatabase };
+}

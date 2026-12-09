@@ -39,6 +39,7 @@ function applySqlitePragmas(sequelize) {
     const connection = await getConnection(connectionOptions);
     connection.pragmasReady ??= runPragmas(connection).catch((error) => {
       delete connection.pragmasReady;
+      dropFailedTransactionConnection(manager, connection, connectionOptions);
       throw error;
     });
     await connection.pragmasReady;
@@ -50,4 +51,16 @@ async function runPragmas(connection) {
   const run = promisify(connection.run.bind(connection));
   await run(`PRAGMA busy_timeout=${SQLITE_BUSY_TIMEOUT_MS}`);
   await run("PRAGMA journal_mode=WAL");
+}
+
+// Sequelize caches a transaction's connection under the transaction id before
+// handing it out and only releases it once the transaction owns it, so one
+// that failed setup would stay open until the process exits. The shared
+// default connection is left alone; the next acquisition retries it.
+function dropFailedTransactionConnection(manager, connection, options) {
+  const key = options?.uuid;
+  if (!key || key === "default" || options.inMemory) return;
+  if (manager.connections[key] !== connection) return;
+  delete manager.connections[key];
+  connection.close(() => {});
 }
