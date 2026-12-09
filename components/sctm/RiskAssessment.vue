@@ -5,7 +5,7 @@
         <ListboxLabel class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"> Severity</ListboxLabel>
         <div class="relative mt-2">
           <ListboxButton
-            class="text-gray-white relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:bg-white/5 sm:text-sm sm:leading-6"
+            class="relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:bg-white/5 sm:text-sm sm:leading-6"
           >
             <span class="flex items-center">
               <span
@@ -21,7 +21,7 @@
                           : item.SeverityId === 5
                             ? 'bg-red-700'
                             : 'bg-white ring-1 ring-black',
-                  'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                  'inline-block size-2 shrink-0 rounded-full',
                 ]"
               />
               <span class="ml-3 block truncate text-gray-800 dark:text-white">
@@ -29,7 +29,7 @@
               </span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -39,7 +39,7 @@
             leave-to-class="opacity-0"
           >
             <ListboxOptions
-              class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-gray-100 py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-700 sm:text-sm"
+              class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-gray-100 py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700 sm:text-sm"
             >
               <ListboxOption
                 v-for="level in threatLevel"
@@ -66,7 +66,7 @@
                               : level.name === 'High'
                                 ? 'bg-orange-500'
                                 : 'bg-red-700',
-                        'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                        'inline-block size-2 shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
@@ -82,7 +82,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>
@@ -99,7 +99,7 @@
         >
         <div class="relative mt-2">
           <ListboxButton
-            class="text-gray-white relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:bg-white/5 sm:text-sm sm:leading-6"
+            class="relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:bg-white/5 sm:text-sm sm:leading-6"
           >
             <span class="flex items-center">
               <span
@@ -115,7 +115,7 @@
                           : item.RelevanceOfThreatId === 5
                             ? 'bg-red-700'
                             : 'bg-white ring-1 ring-black',
-                  'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                  'inline-block size-2 shrink-0 rounded-full',
                 ]"
               />
               <span class="ml-3 block truncate text-gray-800 dark:text-white">
@@ -123,7 +123,7 @@
               </span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -133,7 +133,7 @@
             leave-to-class="opacity-0"
           >
             <ListboxOptions
-              class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-gray-100 py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-700 sm:text-sm"
+              class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-gray-100 py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700 sm:text-sm"
             >
               <ListboxOption
                 v-for="level in threatLevel"
@@ -160,7 +160,7 @@
                               : level.name === 'High'
                                 ? 'bg-orange-500'
                                 : 'bg-red-700',
-                        'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                        'inline-block size-2 shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
@@ -176,7 +176,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>
@@ -193,7 +193,7 @@
         >
         <div class="relative mt-2">
           <ListboxButton
-            class="text-gray-white relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:bg-white/5 sm:text-sm sm:leading-6"
+            class="relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:bg-white/5 sm:text-sm sm:leading-6"
           >
             <span class="flex items-center">
               <span
@@ -209,7 +209,7 @@
                           : item.LikelihoodId === 5
                             ? 'bg-red-700'
                             : 'bg-white ring-1 ring-black',
-                  'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                  'inline-block size-2 shrink-0 rounded-full',
                 ]"
               />
               <span class="ml-3 block truncate text-gray-800 dark:text-white">
@@ -217,7 +217,7 @@
               </span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -227,7 +227,7 @@
             leave-to-class="opacity-0"
           >
             <ListboxOptions
-              class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-gray-100 py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-700 sm:text-sm"
+              class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-gray-100 py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700 sm:text-sm"
             >
               <ListboxOption
                 v-for="level in threatLevel"
@@ -254,7 +254,7 @@
                               : level.name === 'High'
                                 ? 'bg-orange-500'
                                 : 'bg-red-700',
-                        'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                        'inline-block size-2 shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
@@ -270,7 +270,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>
@@ -287,7 +287,7 @@
         <ListboxLabel class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"> Impact</ListboxLabel>
         <div class="relative mt-2">
           <ListboxButton
-            class="text-gray-white relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:bg-white/5 sm:text-sm sm:leading-6"
+            class="relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:bg-white/5 sm:text-sm sm:leading-6"
           >
             <span class="flex items-center">
               <span
@@ -303,7 +303,7 @@
                           : item.ImpactId === 5
                             ? 'bg-red-700'
                             : 'bg-white ring-1 ring-black',
-                  'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                  'inline-block size-2 shrink-0 rounded-full',
                 ]"
               />
               <span class="ml-3 block truncate text-gray-800 dark:text-white">
@@ -311,7 +311,7 @@
               </span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -321,7 +321,7 @@
             leave-to-class="opacity-0"
           >
             <ListboxOptions
-              class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-gray-100 py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-700 sm:text-sm"
+              class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-gray-100 py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700 sm:text-sm"
             >
               <ListboxOption
                 v-for="level in threatLevel"
@@ -348,7 +348,7 @@
                               : level.name === 'High'
                                 ? 'bg-orange-500'
                                 : 'bg-red-700',
-                        'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                        'inline-block size-2 shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
@@ -364,7 +364,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>
@@ -398,7 +398,7 @@
         >
         <div class="relative mt-2">
           <ListboxButton
-            class="text-gray-white relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:bg-white/5 sm:text-sm sm:leading-6"
+            class="relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:bg-white/5 sm:text-sm sm:leading-6"
           >
             <span class="flex items-center">
               <span
@@ -414,7 +414,7 @@
                           : item.ResidualRiskLevelId === 5
                             ? 'bg-red-700'
                             : 'bg-white ring-1 ring-black',
-                  'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                  'inline-block size-2 shrink-0 rounded-full',
                 ]"
               />
               <span class="ml-3 block truncate text-gray-800 dark:text-white">
@@ -422,7 +422,7 @@
               </span>
             </span>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-              <ChevronDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+              <ChevronDownIcon class="size-5 text-gray-400" aria-hidden="true" />
             </span>
           </ListboxButton>
 
@@ -432,7 +432,7 @@
             leave-to-class="opacity-0"
           >
             <ListboxOptions
-              class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-gray-100 py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-700 sm:text-sm"
+              class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-gray-100 py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700 sm:text-sm"
             >
               <ListboxOption
                 v-for="level in threatLevel"
@@ -459,7 +459,7 @@
                               : level.name === 'High'
                                 ? 'bg-orange-500'
                                 : 'bg-red-700',
-                        'inline-block h-2 w-2 flex-shrink-0 rounded-full',
+                        'inline-block size-2 shrink-0 rounded-full',
                       ]"
                       aria-hidden="true"
                     />
@@ -475,7 +475,7 @@
                       'absolute inset-y-0 right-0 flex items-center pr-4',
                     ]"
                   >
-                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                    <CheckIcon class="size-5" aria-hidden="true" />
                   </span>
                 </li>
               </ListboxOption>

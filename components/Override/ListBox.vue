@@ -15,7 +15,7 @@
         </span>
         <span v-else class="block truncate"> Select {{ label }} </span>
         <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-          <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+          <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
         </span>
       </ListboxButton>
 
@@ -25,7 +25,7 @@
         leave-to-class="opacity-0"
       >
         <ListboxOptions
-          class="absolute left-0 z-50 mt-1 max-h-60 w-36 overflow-auto rounded-md bg-white text-sm shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-700"
+          class="absolute left-0 z-50 mt-1 max-h-60 w-36 overflow-auto rounded-md bg-white text-sm shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700"
         >
           <ListboxOption v-for="option in options" :key="option" v-slot="{ active, selected }" :value="option">
             <li
@@ -43,7 +43,7 @@
                   'absolute inset-y-0 right-0 flex items-center pr-4',
                 ]"
               >
-                <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                <CheckIcon class="size-5" aria-hidden="true" />
               </span>
             </li>
           </ListboxOption>

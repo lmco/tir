@@ -22,7 +22,7 @@
       ></div>
 
       <!-- Breadcrumb -->
-      <nav class="flex pb-5" aria-label="Breadcrumb">
+      <nav class="flex pb-5" aria-label="Breadcrumb" :inert="openingFavoriteTier">
         <ol role="list" class="flex items-center space-x-4">
           <li>
             <div>
@@ -30,7 +30,7 @@
                 class="cursor-pointer text-gray-400 hover:text-gray-300 dark:text-gray-200 dark:hover:text-gray-500"
                 @click="[(pages.length = 0), (tierId = null), updateList(tierId)]"
               >
-                <HomeIcon class="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                <HomeIcon class="size-5 shrink-0" aria-hidden="true" />
                 <span class="sr-only">Home</span>
               </a>
             </div>
@@ -38,7 +38,7 @@
           <!-- pages.slice(0, -1) -->
           <li v-for="page in pages" :key="page.name">
             <div class="flex items-center">
-              <ChevronRightIcon class="h-5 w-5 flex-shrink-0 text-gray-400 dark:text-gray-200" aria-hidden="true" />
+              <ChevronRightIcon class="size-5 shrink-0 text-gray-400 dark:text-gray-200" aria-hidden="true" />
               <a
                 :href="'#'"
                 class="ml-4 cursor-pointer text-sm font-medium text-gray-400 hover:text-gray-300 dark:text-gray-200 dark:hover:text-gray-500"
@@ -58,11 +58,11 @@
       <div class="flex justify-between">
         <div class="flex items-center py-2 text-sm font-semibold text-gray-700 dark:text-white">
           <div class="flex items-center pl-0">
-            <Square3Stack3DIcon class="mr-1 h-6 w-6 text-indigo-500" />
+            <Square3Stack3DIcon class="mr-1 size-6 text-indigo-500" />
             {{ companyTerm }}
           </div>
           <div class="flex items-center pl-4">
-            <ServerStackIcon class="mr-1 h-6 w-6 text-green-500" />
+            <ServerStackIcon class="mr-1 size-6 text-green-500" />
             {{ boundaryTerm }}
           </div>
         </div>
@@ -71,16 +71,18 @@
             type="button"
             class="inline-flex items-center gap-x-1.5 rounded-md border border-indigo-500 px-3 py-1.5 text-sm font-semibold text-indigo-600 shadow-sm hover:bg-indigo-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-white"
             @click="[(addCompany = true), (edit = false), (companyName = null)]"
+            :disabled="openingFavoriteTier"
           >
-            <PlusIcon class="-ml-0.5 h-5 w-5 rounded-md" aria-hidden="true" />
+            <PlusIcon class="-ml-0.5 size-5 rounded-md" aria-hidden="true" />
             {{ companyTerm }}
           </button>
           <button
             type="button"
             class="ml-3 inline-flex items-center gap-x-1.5 rounded-md border border-green-500 px-3 py-1.5 text-sm font-semibold text-green-600 shadow-sm hover:bg-green-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-white"
             @click="[(addBoundary = true), (edit = false)]"
+            :disabled="openingFavoriteTier"
           >
-            <PlusIcon class="-ml-0.5 h-5 w-5 rounded-md" aria-hidden="true" />
+            <PlusIcon class="-ml-0.5 size-5 rounded-md" aria-hidden="true" />
             {{ boundaryTerm }}
           </button>
         </div>
@@ -90,7 +92,11 @@
         <div class="flow-root">
           <div class="-mx-4 -my-2 sm:-mx-6 lg:-mx-8">
             <div class="inline-block min-w-full py-2 align-middle sm:px-6 lg:px-8">
-              <table class="min-w-full divide-y divide-gray-400/20 dark:divide-gray-200/10">
+              <table
+                class="min-w-full divide-y divide-gray-400/20 dark:divide-gray-200/10"
+                :inert="openingFavoriteTier"
+                :aria-busy="openingFavoriteTier"
+              >
                 <thead>
                   <tr class="hover:bg-gray-300 dark:hover:bg-gray-900/50">
                     <th
@@ -102,7 +108,7 @@
                         <span
                           class="invisible flex-none rounded text-gray-400 group-hover:visible group-focus:visible dark:text-white"
                         >
-                          <ChevronUpDownIcon class="h-5 w-5" aria-hidden="true" />
+                          <ChevronUpDownIcon class="size-5" aria-hidden="true" />
                         </span>
                       </a>
                     </th>
@@ -112,7 +118,7 @@
                         <span
                           class="invisible ml-2 flex-none rounded text-gray-400 group-hover:visible group-focus:visible dark:text-white"
                         >
-                          <ChevronUpDownIcon class="h-5 w-5" aria-hidden="true" />
+                          <ChevronUpDownIcon class="size-5" aria-hidden="true" />
                         </span>
                       </a>
                     </th>
@@ -122,7 +128,7 @@
                         <span
                           class="invisible ml-2 flex-none rounded text-gray-400 group-hover:visible group-focus:visible dark:text-white"
                         >
-                          <ChevronUpDownIcon class="h-5 w-5" aria-hidden="true" />
+                          <ChevronUpDownIcon class="size-5" aria-hidden="true" />
                         </span>
                       </a>
                     </th>
@@ -133,7 +139,7 @@
                           class="invisible ml-2 flex-none rounded text-gray-400 group-hover:visible group-focus:visible"
                         >
                           <ChevronUpDownIcon
-                            class="invisible ml-2 h-5 w-5 flex-none rounded text-gray-400 group-hover:visible group-focus:visible dark:text-white"
+                            class="invisible ml-2 size-5 flex-none rounded text-gray-400 group-hover:visible group-focus:visible dark:text-white"
                             aria-hidden="true"
                           />
                         </span>
@@ -146,11 +152,14 @@
                           class="invisible ml-2 flex-none rounded text-gray-400 group-hover:visible group-focus:visible"
                         >
                           <ChevronUpDownIcon
-                            class="invisible ml-2 h-5 w-5 flex-none rounded text-gray-400 group-hover:visible group-focus:visible dark:text-white"
+                            class="invisible ml-2 size-5 flex-none rounded text-gray-400 group-hover:visible group-focus:visible dark:text-white"
                             aria-hidden="true"
                           />
                         </span>
                       </a>
+                    </th>
+                    <th scope="col" class="px-2 py-3.5">
+                      <span class="sr-only">Favorite</span>
                     </th>
                     <th scope="col" class="relative py-3.5 pl-3 pr-0">
                       <span class="sr-only">Edit</span>
@@ -168,15 +177,15 @@
                   >
                     <td
                       v-if="item.type === 'Company'"
-                      class="whitespace-nowrap px-4 py-4 text-sm font-medium text-gray-900 dark:text-white"
+                      class="whitespace-nowrap p-4 text-sm font-medium text-gray-900 dark:text-white"
                     >
-                      <Square3Stack3DIcon class="h-6 w-6 text-indigo-500" />
+                      <Square3Stack3DIcon class="size-6 text-indigo-500" />
                     </td>
                     <td
                       v-if="item.type === 'Boundary'"
-                      class="whitespace-nowrap px-4 py-4 text-sm font-medium text-gray-900 dark:text-white"
+                      class="whitespace-nowrap p-4 text-sm font-medium text-gray-900 dark:text-white"
                     >
-                      <ServerStackIcon class="h-6 w-6 text-green-500" />
+                      <ServerStackIcon class="size-6 text-green-500" />
                     </td>
                     <td class="whitespace-nowrap px-3 py-4 text-sm font-medium text-gray-900 dark:text-white">
                       {{ item.name }}
@@ -199,6 +208,20 @@
                     <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500 dark:text-white">
                       {{ formatDate(item.lastUpdate) }}
                     </td>
+                    <td class="whitespace-nowrap px-2 py-4">
+                      <button
+                        type="button"
+                        :aria-pressed="isFavorite(item)"
+                        :aria-label="
+                          isFavorite(item) ? `Remove ${item.name} from favorites` : `Add ${item.name} to favorites`
+                        "
+                        class="text-gray-400 hover:text-yellow-400"
+                        @click.stop="toggleFavorite(item)"
+                      >
+                        <StarIcon v-if="isFavorite(item)" class="h-5 w-5 fill-yellow-400 text-yellow-400" />
+                        <StarIcon v-else class="h-5 w-5" />
+                      </button>
+                    </td>
                     <td class="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm sm:pr-0">
                       <Menu as="div" class="relative ml-auto">
                         <MenuButton
@@ -206,7 +229,7 @@
                           @click.stop=""
                         >
                           <span class="sr-only">Open options</span>
-                          <EllipsisVerticalIcon class="h-6 w-6" aria-hidden="true" />
+                          <EllipsisVerticalIcon class="size-6" aria-hidden="true" />
                         </MenuButton>
                         <transition
                           enter-active-class="transition ease-out duration-100"
@@ -288,7 +311,7 @@
                             leave-from="opacity-100"
                             leave-to="opacity-0"
                           >
-                            <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+                            <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
                           </TransitionChild>
 
                           <div class="fixed inset-0 z-10 overflow-y-auto">
@@ -305,13 +328,13 @@
                                 leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                               >
                                 <DialogPanel
-                                  class="relative transform overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-lg sm:p-6"
+                                  class="relative overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-lg sm:p-6"
                                 >
                                   <div class="sm:flex sm:items-start">
                                     <div
-                                      class="mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border-2 border-red-600 bg-gray-100 dark:bg-gray-800 sm:mx-0 sm:h-10 sm:w-10"
+                                      class="mx-auto flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-red-600 bg-gray-100 dark:bg-gray-800 sm:mx-0 sm:size-10"
                                     >
-                                      <ExclamationTriangleIcon class="h-6 w-6 text-red-600" aria-hidden="true" />
+                                      <ExclamationTriangleIcon class="size-6 text-red-600" aria-hidden="true" />
                                     </div>
                                     <div class="mt-3 text-center sm:ml-4 sm:mt-0 sm:text-left">
                                       <DialogTitle
@@ -406,7 +429,7 @@
                               >
                                 <span class="absolute -inset-2.5" />
                                 <span class="sr-only">Close panel</span>
-                                <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                                <XMarkIcon class="size-6" aria-hidden="true" />
                               </button>
                             </div>
                           </div>
@@ -453,7 +476,7 @@
                           </div>
                         </div>
                       </div>
-                      <div class="flex flex-shrink-0 justify-end px-4 py-4">
+                      <div class="flex shrink-0 justify-end p-4">
                         <button
                           type="button"
                           class="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
@@ -524,7 +547,7 @@
                               >
                                 <span class="absolute -inset-2.5" />
                                 <span class="sr-only">Close panel</span>
-                                <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                                <XMarkIcon class="size-6" aria-hidden="true" />
                               </button>
                             </div>
                           </div>
@@ -583,7 +606,7 @@
                                       <!-- <span class="ml-2 truncate text-gray-500">{{ base.date }}</span> -->
                                     </span>
                                     <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                                      <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                      <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                                     </span>
                                   </ListboxButton>
 
@@ -593,7 +616,7 @@
                                     leave-to-class="opacity-0"
                                   >
                                     <ListboxOptions
-                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                                     >
                                       <ListboxOption
                                         v-for="file in sortedStigLibrary"
@@ -623,7 +646,7 @@
                                               'absolute inset-y-0 right-0 flex items-center pr-4',
                                             ]"
                                           >
-                                            <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                            <CheckIcon class="size-5" aria-hidden="true" />
                                           </span>
                                         </li>
                                       </ListboxOption>
@@ -645,7 +668,7 @@
                                       <!-- <span class="ml-2 truncate text-gray-500">{{ base.date }}</span> -->
                                     </span>
                                     <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                                      <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                      <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                                     </span>
                                   </ListboxButton>
 
@@ -655,7 +678,7 @@
                                     leave-to-class="opacity-0"
                                   >
                                     <ListboxOptions
-                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                                     >
                                       <ListboxOption
                                         v-for="file in sortedStigLibrary"
@@ -685,7 +708,7 @@
                                               'absolute inset-y-0 right-0 flex items-center pr-4',
                                             ]"
                                           >
-                                            <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                            <CheckIcon class="size-5" aria-hidden="true" />
                                           </span>
                                         </li>
                                       </ListboxOption>
@@ -710,7 +733,7 @@
                                       <!-- <span class="ml-2 truncate text-gray-500">{{ base.date }}</span> -->
                                     </span>
                                     <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                                      <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                      <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                                     </span>
                                   </ListboxButton>
 
@@ -720,7 +743,7 @@
                                     leave-to-class="opacity-0"
                                   >
                                     <ListboxOptions
-                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                                     >
                                       <ListboxOption
                                         v-for="item in rmfLibrary"
@@ -749,7 +772,7 @@
                                               'absolute inset-y-0 right-0 flex items-center pr-4',
                                             ]"
                                           >
-                                            <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                            <CheckIcon class="size-5" aria-hidden="true" />
                                           </span>
                                         </li>
                                       </ListboxOption>
@@ -767,12 +790,14 @@
                                     class="relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:text-sm sm:leading-6"
                                   >
                                     <span class="inline-flex w-full truncate">
-                                      <span class="truncate text-xs">{{ editPolicyDoc?.title ?? "Select an RMF version" }}</span>
+                                      <span class="truncate text-xs">{{
+                                        editPolicyDoc?.title ?? "Select an RMF version"
+                                      }}</span>
                                       <!-- <span class="text-xs truncate"> Classified </span> -->
                                       <!-- <span class="ml-2 truncate text-gray-500">{{ base.date }}</span> -->
                                     </span>
                                     <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                                      <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                      <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                                     </span>
                                   </ListboxButton>
 
@@ -782,7 +807,7 @@
                                     leave-to-class="opacity-0"
                                   >
                                     <ListboxOptions
-                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                                     >
                                       <ListboxOption
                                         v-for="item in rmfLibrary"
@@ -811,7 +836,7 @@
                                               'absolute inset-y-0 right-0 flex items-center pr-4',
                                             ]"
                                           >
-                                            <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                            <CheckIcon class="size-5" aria-hidden="true" />
                                           </span>
                                         </li>
                                       </ListboxOption>
@@ -836,7 +861,7 @@
                                       <span class="truncate text-xs">{{ classification.name }}</span>
                                     </span>
                                     <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                                      <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                      <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                                     </span>
                                   </ListboxButton>
 
@@ -846,7 +871,7 @@
                                     leave-to-class="opacity-0"
                                   >
                                     <ListboxOptions
-                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                                     >
                                       <ListboxOption
                                         v-for="item in classLibrary"
@@ -874,7 +899,7 @@
                                               'absolute inset-y-0 right-0 flex items-center pr-4',
                                             ]"
                                           >
-                                            <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                            <CheckIcon class="size-5" aria-hidden="true" />
                                           </span>
                                         </li>
                                       </ListboxOption>
@@ -895,7 +920,7 @@
                                       <span class="truncate text-xs">{{ editClassification.name }}</span>
                                     </span>
                                     <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                                      <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                      <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                                     </span>
                                   </ListboxButton>
 
@@ -905,7 +930,7 @@
                                     leave-to-class="opacity-0"
                                   >
                                     <ListboxOptions
-                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                      class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                                     >
                                       <ListboxOption
                                         v-for="item in classLibrary"
@@ -934,7 +959,7 @@
                                               'absolute inset-y-0 right-0 flex items-center pr-4',
                                             ]"
                                           >
-                                            <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                            <CheckIcon class="size-5" aria-hidden="true" />
                                           </span>
                                         </li>
                                       </ListboxOption>
@@ -973,7 +998,7 @@
                           </div>
                         </div>
                       </div>
-                      <div class="flex flex-shrink-0 justify-end px-4 py-4">
+                      <div class="flex shrink-0 justify-end p-4">
                         <button
                           type="button"
                           class="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
@@ -1015,7 +1040,7 @@
                 leave-from="opacity-100"
                 leave-to="opacity-0"
               >
-                <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+                <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
               </TransitionChild>
               <div class="fixed inset-0 z-10 overflow-y-auto">
                 <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
@@ -1029,7 +1054,7 @@
                     leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                   >
                     <DialogPanel
-                      class="relative transform overflow-hidden rounded-lg bg-gray-100 text-left shadow-xl transition-all dark:bg-gray-900"
+                      class="relative overflow-hidden rounded-lg bg-gray-100 text-left shadow-xl transition-all dark:bg-gray-900"
                     >
                       <div>
                         <div class="px-8 py-6 text-center">
@@ -1037,9 +1062,9 @@
                             >Confirm STIG Baseline Changes
                           </DialogTitle>
                           <div class="mt-4 rounded-lg bg-gray-100/5 p-4">
-                            <p class="text-md flex justify-center font-semibold text-gray-600 dark:text-white">
+                            <p class="flex justify-center text-base font-semibold text-gray-600 dark:text-white">
                               {{ libraryLabel(originalStigLibrary) }}
-                              <ArrowLongRightIcon class="mx-4 h-7 w-7 text-gray-600 dark:text-white" />
+                              <ArrowLongRightIcon class="mx-4 size-7 text-gray-600 dark:text-white" />
                               {{ libraryLabel(editBase) }}
                             </p>
                           </div>
@@ -1079,7 +1104,7 @@
                 leave-from="opacity-100"
                 leave-to="opacity-0"
               >
-                <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+                <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
               </TransitionChild>
 
               <div class="fixed inset-0 z-10 overflow-y-auto">
@@ -1094,7 +1119,7 @@
                     leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
                   >
                     <DialogPanel
-                      class="relative transform overflow-hidden rounded-lg bg-white px-6 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:w-full sm:max-w-4xl"
+                      class="relative overflow-hidden rounded-lg bg-white px-6 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:w-full sm:max-w-4xl"
                     >
                       <div class="mb-4 flex items-center justify-between">
                         <DialogTitle class="text-lg font-semibold text-gray-900 dark:text-white"
@@ -1105,7 +1130,7 @@
                           class="text-gray-500 hover:text-gray-700 dark:hover:text-white"
                           @click="showWarnings = false"
                         >
-                          <XMarkIcon class="h-6 w-6" />
+                          <XMarkIcon class="size-6" />
                         </button>
                       </div>
                       <div class="my-2">
@@ -1194,6 +1219,7 @@ import {
   HomeIcon,
   CheckIcon,
   ChevronUpDownIcon,
+  StarIcon,
 } from "@heroicons/vue/20/solid";
 import {
   Dialog,
@@ -1224,7 +1250,10 @@ import { DateTime } from "luxon";
 import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
 import { useAliasStore } from "~/stores/AliasStorage";
 const aliasStore = useAliasStore();
-
+const route = useRoute();
+const router = useRouter();
+const favoriteTierId = route.query.favoriteTierId;
+const openingFavoriteTier = ref(Boolean(favoriteTierId));
 const showErrorNotification = ref(false);
 const errorObject = ref();
 const errorName = ref("");
@@ -1253,6 +1282,65 @@ const companyDetails = {
 
 const boundaryTerm = aliasStore.BoundaryAlias;
 const companyTerm = aliasStore.CompanyAlias;
+const favorites = ref();
+
+let isUnmounted = false;
+
+onBeforeUnmount(() => {
+  isUnmounted = true;
+});
+
+let isLeavingRoute = false;
+
+onBeforeRouteLeave(() => {
+  isLeavingRoute = true;
+});
+
+let latestFavoritesRequest = 0;
+const loadFavorites = async () => {
+  const request = ++latestFavoritesRequest;
+  const response = await $fetch("/api/favorites/list");
+  if (request === latestFavoritesRequest) {
+    favorites.value = response;
+  }
+};
+
+onMounted(async () => {
+  try {
+    await loadFavorites();
+  } catch (err) {
+    errorObject.value = err;
+    showErrorNotification.value = true;
+    setTimeout(() => (showErrorNotification.value = false), 6000);
+  }
+
+  if (favoriteTierId) {
+    try {
+      const opened = await loadFavoriteTier(Number(favoriteTierId));
+
+      if (opened && !isUnmounted && !isLeavingRoute && route.query.favoriteTierId === favoriteTierId) {
+        const query = { ...route.query };
+        delete query.favoriteTierId;
+
+        await router.replace({ path: route.path, query, hash: route.hash });
+      }
+    } finally {
+      openingFavoriteTier.value = false;
+    }
+  }
+});
+
+const isFavorite = (item) => {
+  if (!favorites.value) {
+    return false;
+  }
+
+  if (item.type === "Company") {
+    return favorites.value.FavoriteTiers.some((tier) => tier.id === item.id);
+  }
+
+  return favorites.value.FavoriteBoundaries.some((boundary) => boundary.id === item.id);
+};
 
 const warnings = ref([]);
 const showWarnings = ref(false);
@@ -1281,6 +1369,39 @@ for (let i = 0; i < boundaryList.value.length; i++) {
   boundaryList.value[i].type = "Boundary";
   tierList.value.push(boundaryList.value[i]);
 }
+
+const toggleFavorite = async (item) => {
+  try {
+    if (isFavorite(item)) {
+      if (item.type === "Company") {
+        await $fetch(`/api/favorites/tiers/${item.id}`, {
+          method: "DELETE",
+        });
+      } else {
+        await $fetch(`/api/favorites/boundaries/${item.id}`, {
+          method: "DELETE",
+        });
+      }
+    } else if (item.type === "Company") {
+      await $fetch(`/api/favorites/tiers/${item.id}`, {
+        method: "POST",
+      });
+    } else {
+      await $fetch(`/api/favorites/boundaries/${item.id}`, {
+        method: "POST",
+      });
+    }
+
+    await loadFavorites();
+  } catch (error) {
+    errorObject.value = error;
+    showErrorNotification.value = true;
+
+    setTimeout(() => {
+      showErrorNotification.value = false;
+    }, 6000);
+  }
+};
 
 const { data: get } = await useFetch("/api/tiers/get", {
   method: "POST",
@@ -1327,6 +1448,55 @@ async function checkTier(id, companyName, parentId) {
     errorObject.value = error;
     showErrorNotification.value = true;
     setTimeout(() => (showErrorNotification.value = false), 6000);
+  }
+}
+
+async function loadFavoriteTier(id) {
+  try {
+    const breadcrumbPages = [];
+    let currentTierId = id;
+
+    while (currentTierId !== null) {
+      const tier = await $fetch("/api/tiers/get", {
+        method: "POST",
+        body: {
+          id: currentTierId,
+        },
+      });
+
+      if (!tier?.length) {
+        throw new Error("This favorite or one of its parent companies no longer exists.");
+      }
+
+      const company = tier[0];
+
+      breadcrumbPages.unshift({
+        name: company.name,
+        tierId: company.id,
+        parentId: company.parentId,
+      });
+
+      currentTierId = company.parentId;
+    }
+    if (isUnmounted) return false;
+
+    await updateList(id);
+
+    if (isUnmounted) return false;
+
+    pages.value.length = 0;
+    for (const page of breadcrumbPages) {
+      addBreadcrumb(page);
+    }
+    tierId.value = id;
+    return true;
+  } catch (error) {
+    if (isUnmounted) return false;
+
+    errorObject.value = error;
+    showErrorNotification.value = true;
+    setTimeout(() => (showErrorNotification.value = false), 6000);
+    return false;
   }
 }
 
