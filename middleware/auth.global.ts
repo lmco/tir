@@ -33,14 +33,16 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return navigateTo("/");
   }
 
-  if (to.path.startsWith("/administration")) {
-    if (!user.UserRole?.name?.toUpperCase().includes("ADMIN")) {
-      return abortNavigation(
-        createError({
-          statusCode: 403,
-          statusMessage: "Insufficient permissions.",
-        }),
-      );
-    }
+  if (!to.path.startsWith("/administration")) {
+    return;
+  }
+
+  if (!user.UserRole?.name?.toUpperCase().includes("ADMIN")) {
+    return abortNavigation(
+      createError({
+        statusCode: 403,
+        statusMessage: "Insufficient permissions.",
+      }),
+    );
   }
 });
