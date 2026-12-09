@@ -291,7 +291,7 @@ const showPopup = ref(false);
 
 const { data: currentUser, error: userError } = useAsyncData(
   "currentUser",
-  () => useRequestFetch("/api/auth/currentUser", { method: "GET" }),
+  () => useRequestFetch()("/api/auth/currentUser", { method: "GET" }),
   { default: () => null },
 );
 
