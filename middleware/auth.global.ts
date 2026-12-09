@@ -1,18 +1,48 @@
+interface CurrentUser {
+  UserRole?: {
+    name?: string;
+  };
+}
+
 export default defineNuxtRouteMiddleware(async (to) => {
   const publicPaths = ["/", "/login"];
-  if (publicPaths.includes(to.path)) return;
 
-  let user: any;
+  if (publicPaths.includes(to.path)) {
+    return;
+  }
+
+  let user: CurrentUser | null | undefined;
+
   try {
     const fetchWithCookies = useRequestFetch();
-    user = await fetchWithCookies("/api/auth/currentUser");
-  } catch {
+    user = await fetchWithCookies<CurrentUser | null>("/api/auth/currentUser");
+  } catch (error) {
+    const fetchError = error as
+      | { status?: number; data?: { data?: { code?: string } } }
+      | null
+      | undefined;
+
+    if (fetchError?.status === 401 && fetchError.data?.data?.code === "SESSION_EXPIRED") {
+      return navigateTo("/?sessionExpired=true");
+    }
+
     return navigateTo("/");
   }
 
-  if (to.fullPath.startsWith("/administration")) {
-    if (!user?.UserRole?.name?.toUpperCase().includes("ADMIN")) {
-      return abortNavigation("Insufficient permissions.");
-    }
+  if (!user) {
+    return navigateTo("/");
+  }
+
+  if (!to.path.startsWith("/administration")) {
+    return;
+  }
+
+  if (!user.UserRole?.name?.toUpperCase().includes("ADMIN")) {
+    return abortNavigation(
+      createError({
+        statusCode: 403,
+        statusMessage: "Insufficient permissions.",
+      }),
+    );
   }
 });
