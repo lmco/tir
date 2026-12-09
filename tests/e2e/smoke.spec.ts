@@ -6,6 +6,12 @@ test("login page renders", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 });
 
+test("signed-out users are redirected from boundaries to login", async ({ page }) => {
+  await page.goto("/company-boundary");
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+});
+
 test("wrong password is rejected", async ({ page }) => {
   const admin = credentials("admin");
   await submitLogin(page, { ...admin, password: `${admin.password}-wrong` });
