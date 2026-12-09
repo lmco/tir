@@ -39,18 +39,19 @@ export async function parseXmlStig(
     return parseResults;
   }
 
+  const filename = path.basename(xmlFilePath);
   const stigImportTransaction = await sequelize.transaction();
 
-  const [newStig, created] = await Stig.findOrBuild({
-    where: { filename: path.basename(xmlFilePath) },
-    transaction: stigImportTransaction,
-  });
-
   try {
+    const [newStig, created] = await Stig.findOrBuild({
+      where: { filename },
+      transaction: stigImportTransaction,
+    });
+
     if (created) {
       parseResults.newStig = true;
       populateStigModel(newStig, jsonObj);
-      newStig.dataValues.filename = path.basename(xmlFilePath);
+      newStig.dataValues.filename = filename;
       try {
         await newStig.save({ transaction: stigImportTransaction });
       } catch (error) {
@@ -100,7 +101,7 @@ export async function parseXmlStig(
 
     if (error instanceof UniqueConstraintError) {
       error.errors.forEach((element) => {
-        logger.debug(`[duplicate] ${newStig.dataValues.filename} ${element.message}`);
+        logger.debug(`[duplicate] ${filename} ${element.message}`);
       });
       const errorKey = error.errors?.[0]?.path;
       const errorValue = error.errors?.[0]?.value;
@@ -117,7 +118,7 @@ export async function parseXmlStig(
     } else {
       parseResults.errorCheckCount++;
       const message = error instanceof Error ? error.message : String(error);
-      logger.error(`Failed to import STIG: ${newStig.dataValues.filename} - ${message}`, {
+      logger.error(`Failed to import STIG: ${filename} - ${message}`, {
         stack: error instanceof Error ? error.stack : undefined,
       });
     }
