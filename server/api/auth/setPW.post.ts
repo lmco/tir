@@ -1,10 +1,14 @@
 import { DateTime } from "luxon";
-import { User } from "../../../db/models";
+import { Token, User } from "../../../db/models";
 import { generateSalt, hashPassword } from "~/server/utils/hash";
 import { getPasswordViolations } from "~/server/utils/password";
 import { accountMethod } from "~/server/auth/signInMethod";
 import { SIGN_IN_METHOD_LABELS } from "~/types/auth";
 import { audit } from "~/server/audit/audit";
+import { tokenAuditTarget } from "~/server/utils/token";
+import { SessionService } from "~/server/auth/sessionService";
+
+const sessionService = new SessionService();
 
 const config = useRuntimeConfig();
 
@@ -16,7 +20,7 @@ const SECRET_KEY = config.secret_key as string;
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
-  const checkResult = await userCheck(event, undefined, undefined, undefined);
+  const checkResult = await requireSessionUser(event, undefined, undefined, undefined);
 
   const isAdmin = checkResult.UserRoleId === 1;
   const isSelf = checkResult.user?.email === body.email;
@@ -67,6 +71,21 @@ export default defineEventHandler(async (event) => {
 
   await sequelize.transaction(async (transaction) => {
     await user.save({ transaction });
+    const revokeAccess = body.revokeAccess === true;
+    if (revokeAccess && isSelf) {
+      await sessionService.deleteOtherSessionsForUser(event, user.id, transaction);
+    }
+    if (revokeAccess && !isSelf) await sessionService.deleteSessionsForUser(user.id, transaction);
+    const revokedTokens = revokeAccess
+      ? await Token.findAll({
+          where: { UserId: user.id },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        })
+      : [];
+    if (revokedTokens.length > 0) {
+      await Token.destroy({ where: { UserId: user.id }, transaction });
+    }
     await audit(
       event,
       {
@@ -76,6 +95,18 @@ export default defineEventHandler(async (event) => {
       },
       transaction,
     );
+    for (const token of revokedTokens) {
+      await audit(
+        event,
+        {
+          action: "token.delete",
+          outcome: "success",
+          target: tokenAuditTarget(token),
+          detail: { reason: "password set" },
+        },
+        transaction,
+      );
+    }
   });
 
   return { success: true };
