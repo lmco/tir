@@ -268,10 +268,30 @@ describe("deleting an account", () => {
         actorUserId: admin.id,
         targetUserId: leela.id,
         targetLabel: "leela@example.com",
-        detail: { UserRoleId: USER, creationMethod: "local" },
+        detail: { UserRoleId: USER, identities: [{ kind: "local", providerUids: [] }] },
       },
     ]);
     expect(generalLogLines()).toEqual([]);
+  });
+
+  test("removes its Identities, so the addresses its placeholder held are free again", async () => {
+    await placeholderOf(leela, "turanga@example.com", "uid-oidc");
+
+    await deleteUser(requestBy(admin, { id: leela.id }));
+
+    expect(await db.Identity.count({ where: { UserId: leela.id } })).toBe(0);
+    expect(await entries()).toMatchObject([
+      {
+        detail: {
+          identities: [
+            { kind: "local", providerUids: [] },
+            { kind: "oidc", providerUids: ["uid-oidc"] },
+          ],
+        },
+      },
+    ]);
+    await editUser(requestBy(admin, { id: admin.id, email: "turanga@example.com" }));
+    expect((await User.findByPk(admin.id))!.email).toBe("turanga@example.com");
   });
 
   test("is refused, and keeps the account and its sessions, when its entry cannot be written", async () => {
@@ -306,6 +326,15 @@ describe("deleting an account", () => {
         detail: { reason: "lockout guard" },
       },
     ]);
+  });
+
+  test("of an Admin while another Admin signs in through an enabled provider is saved", async () => {
+    const zapp = await db.addUser({ email: "zapp@example.com", UserRoleId: ADMIN });
+    await placeholderOf(zapp, "zapp@example.com", "uid-oidc");
+
+    await deleteUser(requestBy(zapp, { id: admin.id }));
+
+    expect(await User.findByPk(admin.id)).toBeNull();
   });
 
   test("of an unknown account is a 404 with no entry", async () => {
