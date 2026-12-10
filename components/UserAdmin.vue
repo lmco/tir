@@ -41,6 +41,9 @@
                       <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-black dark:text-white">
                         Email
                       </th>
+                      <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-black dark:text-white">
+                        Sign-ins
+                      </th>
                       <th scope="col" class="relative py-3.5 pl-3 pr-4 sm:pr-0"></th>
                     </tr>
                   </thead>
@@ -56,6 +59,11 @@
                       </td>
                       <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-600 dark:text-gray-300">
                         {{ person.email }}
+                      </td>
+                      <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-600 dark:text-gray-300">
+                        <div v-for="identity in person.identities ?? []" :key="identity.id">
+                          {{ identityLine(identity) }}
+                        </div>
                       </td>
                       <td class="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-0">
                         <!--3-dot menu bar with delete and edit options -->
@@ -96,8 +104,6 @@
                                       (editTimezoneName = timeZones.at(person.TimezoneId - 1)),
                                       (newRoleName = person.UserRole.name),
                                       (selected = person.UserRole),
-                                      (newSignInMethod = person.signInMethod ?? 'local'),
-                                      (editHasLocalPassword = person.hasLocalPassword === true),
                                     ]
                                   "
                                   >Edit<span class="sr-only">, </span></a
@@ -334,16 +340,61 @@
                                                   class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
                                                 />
                                               </div>
-                                              <br v-if="edit != true" />
+                                              <template v-if="edit != true">
+                                                <br />
+                                                <label
+                                                  for="new-sign-in"
+                                                  class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"
+                                                  >Signs in with
+                                                </label>
+                                                <select
+                                                  id="new-sign-in"
+                                                  v-model="newProviderUid"
+                                                  name="new-sign-in"
+                                                  class="mt-2 block w-full rounded-md border-0 bg-white/5 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:text-white sm:text-sm sm:leading-6 [&_*]:text-black"
+                                                >
+                                                  <option value="">A password</option>
+                                                  <option
+                                                    v-for="provider in providers"
+                                                    :key="provider.uid"
+                                                    :value="provider.uid"
+                                                  >
+                                                    {{ provider.label }} ({{ IDENTITY_KIND_LABELS[provider.kind] }})
+                                                  </option>
+                                                </select>
+                                              </template>
+                                              <template v-if="edit != true && newProviderUid">
+                                                <br />
+                                                <label
+                                                  for="new-placeholder-email"
+                                                  class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"
+                                                  >Email at the provider
+                                                </label>
+                                                <div class="mt-2">
+                                                  <input
+                                                    id="new-placeholder-email"
+                                                    v-model="newPlaceholderEmail"
+                                                    type="email"
+                                                    name="new-placeholder-email"
+                                                    :placeholder="Email"
+                                                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
+                                                  />
+                                                </div>
+                                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                                  The first sign-in through this provider with this email connects to
+                                                  the account. Leave it empty to use the account's email.
+                                                </p>
+                                              </template>
+                                              <br v-if="edit != true && !newProviderUid" />
                                               <label
-                                                v-if="edit != true"
+                                                v-if="edit != true && !newProviderUid"
                                                 for="project-name"
                                                 class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"
                                                 >Set Password
                                               </label>
                                               <div class="mt-2">
                                                 <input
-                                                  v-if="edit != true"
+                                                  v-if="edit != true && !newProviderUid"
                                                   id="project-name"
                                                   v-model="newPassword"
                                                   required
@@ -383,38 +434,6 @@
                                                   {{ time }}
                                                 </option>
                                               </select>
-
-                                              <template v-if="edit === true">
-                                                <label
-                                                  for="sign-in-method"
-                                                  class="mt-4 block text-sm font-medium leading-6 text-gray-800 dark:text-white"
-                                                  >Sign-in method
-                                                </label>
-                                                <select
-                                                  id="sign-in-method"
-                                                  v-model="newSignInMethod"
-                                                  name="sign-in-method"
-                                                  class="mt-2 block w-full rounded-md border-0 bg-white/5 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:text-white sm:text-sm sm:leading-6 [&_*]:text-black"
-                                                >
-                                                  <option
-                                                    v-for="method in SIGN_IN_METHODS"
-                                                    :key="method"
-                                                    :value="method"
-                                                  >
-                                                    {{ SIGN_IN_METHOD_LABELS[method] }}
-                                                  </option>
-                                                </select>
-                                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                                  An account signs in through one method.
-                                                  <span v-if="newSignInMethod !== 'local' && editHasLocalPassword">
-                                                    The local password still works until the first sign-in through this
-                                                    method.
-                                                  </span>
-                                                  <span v-else-if="newSignInMethod === 'local'">
-                                                    Set a password below if the account has none.
-                                                  </span>
-                                                </p>
-                                              </template>
 
                                               <!-----------------------------------------UserRoles---------------------------------------------------------->
                                               <br />
@@ -701,7 +720,8 @@ import {
 } from "@heroicons/vue/24/outline";
 import AdminSidebar from "~/components/AdminSidebar.vue";
 import { useNotificationStore } from "~/stores/NotificationStore";
-import { SIGN_IN_METHODS, SIGN_IN_METHOD_LABELS } from "~/types/auth";
+import { useAlertsStore } from "~/stores/AlertsStore";
+import { IDENTITY_KIND_LABELS } from "~/types/auth";
 
 const notificationStore = useNotificationStore();
 const timeZones = Intl.supportedValuesOf("timeZone");
@@ -725,8 +745,8 @@ const newConfirm = ref("");
 const deleteTokensOnReset = ref(true);
 const newPassword = ref("");
 const newRoleId = ref(0);
-const newSignInMethod = ref("local");
-const editHasLocalPassword = ref(false);
+const newProviderUid = ref("");
+const newPlaceholderEmail = ref("");
 const newRoleName = ref();
 const flag = ref(true);
 const editTimezoneName = ref();
@@ -737,6 +757,20 @@ const errorObject = ref();
 const { data } = await useFetch("/api/users", { key: "userTableAPI" });
 const { data: roles } = await useFetch("/api/users/roles");
 const { data: signedInUser } = await useFetch("/api/auth/currentUser");
+const { data: authSettings, error: authSettingsError } = await useFetch("/api/config/authLoad");
+const alertsStore = useAlertsStore();
+onMounted(() => {
+  if (authSettingsError.value) {
+    alertsStore.reportError("Could not load the sign-in providers", authSettingsError.value);
+  }
+});
+const providers = computed(() =>
+  ["ldap", "oidc", "oauth"].flatMap((kind) =>
+    (authSettings.value?.[kind] ?? [])
+      .filter((provider) => provider.uid)
+      .map((provider) => ({ uid: provider.uid, label: provider.label, kind })),
+  ),
+);
 const selected = ref(roles.value[0]);
 
 //
@@ -753,7 +787,14 @@ async function addUser() {
         confirm: Confirm.value,
         UserRoleId: RoleId.value,
         TimezoneName: TimezoneName.value,
-        password: newPassword.value,
+        ...(newProviderUid.value
+          ? {
+              placeholder: {
+                providerUid: newProviderUid.value,
+                email: newPlaceholderEmail.value || Email.value,
+              },
+            }
+          : { password: newPassword.value }),
       },
     });
     open.value = false;
@@ -761,12 +802,23 @@ async function addUser() {
     LastName.value = "";
     Email.value = "";
     newPassword.value = "";
+    newProviderUid.value = "";
+    newPlaceholderEmail.value = "";
     refreshNuxtData("userTableAPI");
     notificationStore.addNotification({ type: "success", message: "User sucessfully created." });
   } catch (err) {
     open.value = false;
     notificationStore.addNotification({ type: "error", message: err.statusMessage });
   }
+}
+
+function identityLine(identity) {
+  const providers = identity.providerLabels.length ? ` (${identity.providerLabels.join(", ")})` : "";
+  const states = [
+    identity.kind === "local" ? null : identity.bound ? "bound" : "unbound",
+    identity.working ? "working" : "not working",
+  ].filter(Boolean);
+  return `${IDENTITY_KIND_LABELS[identity.kind] ?? identity.kind}${providers} - ${states.join(", ")}`;
 }
 
 async function deleteUser(UserId) {
@@ -795,7 +847,6 @@ async function editUser() {
         email: newEmail.value,
         UserRoleId: newRoleId.value,
         timezone: editTimezoneName.value,
-        signInMethod: newSignInMethod.value,
       },
     });
     if (newReset.value && newConfirm.value && newReset.value === newConfirm.value) {

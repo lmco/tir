@@ -157,6 +157,13 @@ export const SIGN_IN_METHOD_LABELS: Record<SignInMethod, string> = {
   oauth: "OAuth 2.0",
 };
 
+export const IDENTITY_KIND_LABELS: Record<string, string> = {
+  local: "Password",
+  ldap: "LDAP",
+  oidc: "OIDC",
+  oauth: "OAuth 2.0",
+};
+
 export type AuthConfig = {
   local: LocalAuthConfig;
   ldap: LDAPProviderConfig[];
