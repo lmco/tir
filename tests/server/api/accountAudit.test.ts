@@ -41,6 +41,7 @@ let createUser: any;
 let deleteUser: any;
 let editUser: any;
 let setPassword: any;
+let signInLocal: typeof import("../../../server/auth/localLogin").signInLocal;
 let oldSecret: string;
 
 let admin: User;
@@ -64,6 +65,14 @@ async function account(email: string, UserRoleId: number) {
   await db.Identity.create({ UserId: user.id, kind: "local", secret: oldSecret });
   return user;
 }
+const placeholderOf = (user: User, placeholderEmail: string, providerUid: string) =>
+  db.Identity.create({
+    UserId: user.id,
+    kind: "oidc",
+    placeholder: true,
+    placeholderEmail,
+    pinnedProviderUids: [providerUid],
+  });
 const localSecretOf = async (userId: number) =>
   (await db.Identity.findOne({ where: { UserId: userId, kind: "local" } }))?.secret ?? null;
 const entries = () => db.auditEntries();
@@ -98,6 +107,7 @@ beforeAll(async () => {
   deleteUser = (await import("../../../server/api/users/delete.post")).default;
   editUser = (await import("../../../server/api/users/edit.put")).default;
   setPassword = (await import("../../../server/api/auth/setPW.post")).default;
+  ({ signInLocal } = await import("../../../server/auth/localLogin"));
   oldSecret = hashLocalSecret(OLD_PASSWORD, SECRET_KEY);
   vi.stubGlobal("createError", createError);
 });
@@ -386,21 +396,75 @@ describe("editing an account", () => {
         targetUserId: admin.id,
         detail: {
           reason: "lockout guard",
-          from: { UserRoleId: ADMIN, signInMethod: "local" },
-          to: { UserRoleId: USER, signInMethod: "local" },
+          from: { UserRoleId: ADMIN },
+          to: { UserRoleId: USER },
         },
       },
     ]);
   });
 
-  test("that moves the last Admin to a method with no provider leaves a denied entry", async () => {
-    await admin.update({ password: null, creationMethod: "ldap" } as any);
+  test("that lowers the only Admin who can sign in is refused while the other Admin's sign-in does not work", async () => {
+    const zapp = await db.addUser({ email: "zapp@example.com", UserRoleId: ADMIN });
+    await placeholderOf(zapp, "zapp@example.com", "uid-gone");
 
     await expect(
-      editUser(requestBy(admin, { id: admin.id, signInMethod: "oidc" })),
+      editUser(requestBy(admin, { id: admin.id, UserRoleId: USER })),
     ).rejects.toMatchObject({ statusCode: 400 });
 
-    expect(await named()).toEqual(["user.signInMethod.change denied"]);
+    expect(await named()).toEqual(["user.role.change denied"]);
+  });
+
+  test("that lowers an Admin while another Admin signs in through an enabled provider is saved", async () => {
+    const zapp = await db.addUser({ email: "zapp@example.com", UserRoleId: ADMIN });
+    await placeholderOf(zapp, "zapp@example.com", "uid-oidc");
+
+    await editUser(requestBy(admin, { id: admin.id, UserRoleId: USER }));
+
+    expect((await User.findByPk(admin.id))!.UserRoleId).toBe(USER);
+    expect(await named()).toEqual(["user.role.change success"]);
+  });
+
+  test("to another account's email is refused with 409 and keeps the old address", async () => {
+    await expect(
+      editUser(requestBy(leela, { id: leela.id, email: "admin@example.com" })),
+    ).rejects.toMatchObject({ statusCode: 409 });
+
+    expect((await User.findByPk(leela.id))!.email).toBe("leela@example.com");
+    expect(await entries()).toEqual([]);
+  });
+
+  test("to an address another account's placeholder holds is refused with 409", async () => {
+    const zapp = await db.addUser({ email: "zapp@example.com" });
+    await placeholderOf(zapp, "turanga@example.com", "uid-oidc");
+
+    await expect(
+      editUser(requestBy(leela, { id: leela.id, email: "turanga@example.com" })),
+    ).rejects.toMatchObject({ statusCode: 409 });
+
+    expect((await User.findByPk(leela.id))!.email).toBe("leela@example.com");
+  });
+
+  test("to an address the account's own placeholder holds is saved", async () => {
+    await placeholderOf(leela, "turanga@example.com", "uid-oidc");
+
+    await editUser(requestBy(leela, { id: leela.id, email: "turanga@example.com" }));
+
+    expect((await User.findByPk(leela.id))!.email).toBe("turanga@example.com");
+  });
+
+  test("moves the password login to the new address", async () => {
+    await editUser(requestBy(leela, { id: leela.id, email: "turanga@example.com" }));
+
+    const signIn = (email: string) =>
+      db.inTransaction((transaction) =>
+        signInLocal(
+          { email, password: OLD_PASSWORD },
+          { secretKey: SECRET_KEY, available: { local: true } },
+          transaction,
+        ),
+      );
+    expect(await signIn("turanga@example.com")).toMatchObject({ outcome: "signedIn" });
+    expect(await signIn("leela@example.com")).toMatchObject({ reason: "unknownEmail" });
   });
 
   test("writes no email entry for a name-only edit when the address changed after it was read", async () => {
@@ -415,30 +479,6 @@ describe("editing an account", () => {
       email: "turanga@example.com",
       firstName: "Turanga",
     });
-  });
-
-  test("names the method the guard read in a denied entry", async () => {
-    await admin.update({ password: null, salt: null, creationMethod: "ldap" } as any);
-    afterTheRouteReadsTheAccount(() =>
-      User.update({ creationMethod: "local", password: "stored-hash", salt: "s" } as any, {
-        where: { id: admin.id },
-      }),
-    );
-
-    await expect(
-      editUser(requestBy(admin, { id: admin.id, UserRoleId: USER })),
-    ).rejects.toMatchObject({ statusCode: 400 });
-
-    expect(await entries()).toMatchObject([
-      {
-        action: "user.role.change",
-        outcome: "denied",
-        detail: {
-          from: { UserRoleId: ADMIN, signInMethod: "local" },
-          to: { UserRoleId: USER, signInMethod: "local" },
-        },
-      },
-    ]);
   });
 });
 
