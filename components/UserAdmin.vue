@@ -86,6 +86,9 @@
                                       (edit = true),
                                       (open = true),
                                       (editId = person.id),
+                                      (deleteTokensOnReset = person.id !== signedInUser?.id),
+                                      (newReset = ''),
+                                      (newConfirm = ''),
                                       (newFirstName = person.firstName),
                                       (newLastName = person.lastName),
                                       (newEmail = person.email),
@@ -585,6 +588,29 @@
                                                   class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
                                                 />
                                               </div>
+                                              <div v-if="edit === true && newReset" class="mt-4 flex items-start">
+                                                <input
+                                                  id="delete-tokens-on-reset"
+                                                  v-model="deleteTokensOnReset"
+                                                  name="delete-tokens-on-reset"
+                                                  type="checkbox"
+                                                  class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                                                />
+                                                <label
+                                                  for="delete-tokens-on-reset"
+                                                  class="ml-3 text-sm leading-6 text-gray-800 dark:text-white"
+                                                >
+                                                  {{
+                                                    editId === signedInUser?.id
+                                                      ? "Also delete my API tokens and end my other sessions"
+                                                      : "Also sign this account out and delete its API tokens"
+                                                  }}
+                                                  <span class="block text-gray-400"
+                                                    >Leave this on if someone else may know the password or a
+                                                    token. Turn it off for a forgotten password.</span
+                                                  >
+                                                </label>
+                                              </div>
                                               <br />
                                               <div
                                                 v-if="
@@ -696,6 +722,7 @@ const newLastName = ref("");
 const newEmail = ref("");
 const newReset = ref("");
 const newConfirm = ref("");
+const deleteTokensOnReset = ref(true);
 const newPassword = ref("");
 const newRoleId = ref(0);
 const newSignInMethod = ref("local");
@@ -709,6 +736,7 @@ const errorObject = ref();
 
 const { data } = await useFetch("/api/users", { key: "userTableAPI" });
 const { data: roles } = await useFetch("/api/users/roles");
+const { data: signedInUser } = await useFetch("/api/auth/currentUser");
 const selected = ref(roles.value[0]);
 
 //
@@ -781,6 +809,7 @@ async function editUser() {
         body: {
           email: newEmail.value,
           password: newReset.value,
+          revokeAccess: deleteTokensOnReset.value,
         },
         headers: {
           "Content-Type": "application/json",

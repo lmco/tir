@@ -6,6 +6,9 @@ import { accountMethod } from "~/server/auth/signInMethod";
 import { SIGN_IN_METHOD_LABELS } from "~/types/auth";
 import { audit } from "~/server/audit/audit";
 import { tokenAuditTarget } from "~/server/utils/token";
+import { SessionService } from "~/server/auth/sessionService";
+
+const sessionService = new SessionService();
 
 const config = useRuntimeConfig();
 
@@ -68,9 +71,18 @@ export default defineEventHandler(async (event) => {
 
   await sequelize.transaction(async (transaction) => {
     await user.save({ transaction });
-    const revokedTokens = isSelf
-      ? []
-      : await Token.findAll({ where: { UserId: user.id }, transaction });
+    const revokeAccess = body.revokeAccess === true;
+    if (revokeAccess && isSelf) {
+      await sessionService.deleteOtherSessionsForUser(event, user.id, transaction);
+    }
+    if (revokeAccess && !isSelf) await sessionService.deleteSessionsForUser(user.id, transaction);
+    const revokedTokens = revokeAccess
+      ? await Token.findAll({
+          where: { UserId: user.id },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        })
+      : [];
     if (revokedTokens.length > 0) {
       await Token.destroy({ where: { UserId: user.id }, transaction });
     }
@@ -90,7 +102,7 @@ export default defineEventHandler(async (event) => {
           action: "token.delete",
           outcome: "success",
           target: tokenAuditTarget(token),
-          detail: { reason: "password set by an Admin" },
+          detail: { reason: "password set" },
         },
         transaction,
       );

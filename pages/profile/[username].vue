@@ -27,7 +27,7 @@
                 <button
                   type="button"
                   class="text-base font-semibold text-indigo-600 hover:text-indigo-500"
-                  @click="passwordEdit = true"
+                  @click="[(passwordEdit = true), (deleteTokensWithPassword = false)]"
                 >
                   Change
                 </button>
@@ -85,6 +85,22 @@
                       class="block w-full rounded-md border-0 bg-black/5 py-1.5 text-black shadow-sm ring-1 ring-inset ring-black/10 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:bg-white/5 dark:text-white dark:ring-white/10 sm:text-sm sm:leading-6"
                     />
                   </div>
+                </div>
+
+                <div class="col-span-full flex items-start">
+                  <input
+                    id="delete-tokens"
+                    v-model="deleteTokensWithPassword"
+                    name="delete_tokens"
+                    type="checkbox"
+                    class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                  />
+                  <label for="delete-tokens" class="ml-3 text-sm leading-6 text-black dark:text-white">
+                    Also delete my API tokens and end my other sessions
+                    <span class="block text-gray-400"
+                      >Choose this if someone else may know your password or a token.</span
+                    >
+                  </label>
                 </div>
               </div>
 
@@ -449,6 +465,7 @@ const notificationMethods = [
 ];
 var matchError = ref(false);
 var changeSuccessful = ref(false);
+const deleteTokensWithPassword = ref(false);
 
 async function setPassword(email, newPassword) {
   try {
@@ -457,6 +474,7 @@ async function setPassword(email, newPassword) {
       body: {
         email: email,
         password: newPassword,
+        revokeAccess: deleteTokensWithPassword.value,
       },
     });
     if (error.value != null) {

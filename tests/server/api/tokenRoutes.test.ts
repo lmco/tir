@@ -550,36 +550,43 @@ describe("a session-only endpoint", () => {
 });
 
 describe("setting a password", () => {
-  test("by the owner keeps that account's tokens", async () => {
+  const passwordSet = (actor: User, email: string, revokeAccess?: boolean) =>
+    signedIn(actor, { body: { email, password: NEW_PASSWORD, revokeAccess } }).then(setPassword);
+
+  test.each([
+    ["the owner", () => leela],
+    ["an Admin", () => admin],
+  ])("by %s keeps the account's tokens unless asked to delete them", async (_actor, actor) => {
     const mine = await tokenFor(leela, "mine");
 
-    await setPassword(
-      await signedIn(leela, { body: { email: "leela@example.com", password: NEW_PASSWORD } }),
-    );
+    await passwordSet(actor(), "leela@example.com");
+    await passwordSet(actor(), "leela@example.com", false);
 
     await expect(listUsers(withToken(mine.plaintext))).resolves.toHaveLength(3);
-    expect(await entries()).toMatchObject([{ action: "user.password.set" }]);
+    expect(await entries()).toMatchObject([
+      { action: "user.password.set" },
+      { action: "user.password.set" },
+    ]);
   });
 
-  test("by an Admin on their own account keeps the Admin's tokens", async () => {
-    const admins = await tokenFor(admin);
+  test("keeps the tokens when revokeAccess is not the boolean true", async () => {
+    const mine = await tokenFor(leela, "mine");
 
-    await setPassword(
-      await signedIn(admin, { body: { email: admin.email, password: NEW_PASSWORD } }),
-    );
+    await passwordSet(leela, "leela@example.com", "true" as never);
 
-    expect(await Token.findByPk(admins.row.id)).not.toBeNull();
+    expect(await Token.findByPk(mine.row.id)).not.toBeNull();
   });
 
-  test("by an Admin deletes the account's tokens and leaves the others", async () => {
+  test.each([
+    ["the owner", () => leela],
+    ["an Admin", () => admin],
+  ])("by %s deletes the account's tokens when asked and leaves the others", async (_a, actor) => {
     const leelas = await tokenFor(leela, "mine");
     await tokenFor(leela, "also mine");
     const frys = await tokenFor(fry, "fry-ci");
     const admins = await tokenFor(admin);
 
-    await setPassword(
-      await signedIn(admin, { body: { email: "leela@example.com", password: NEW_PASSWORD } }),
-    );
+    await passwordSet(actor(), "leela@example.com", true);
 
     expect(await Token.count({ where: { UserId: leela.id } })).toBe(0);
     await expect(listUsers(withToken(leelas.plaintext))).rejects.toMatchObject({
@@ -589,13 +596,54 @@ describe("setting a password", () => {
     expect(await Token.findByPk(admins.row.id)).not.toBeNull();
   });
 
-  test("by an Admin writes one token.delete for each token, after the password entry", async () => {
+  test("by an Admin with the option ends the account's sessions and keeps the Admin's", async () => {
+    await signedIn(leela);
+
+    await passwordSet(admin, "leela@example.com", true);
+
+    expect(await Session.count({ where: { UserId: leela.id } })).toBe(0);
+    expect(await Session.count({ where: { UserId: admin.id } })).toBe(1);
+  });
+
+  test("by an Admin without the option keeps the account signed in", async () => {
+    await signedIn(leela);
+
+    await passwordSet(admin, "leela@example.com");
+
+    expect(await Session.count({ where: { UserId: leela.id } })).toBe(1);
+  });
+
+  test("by the owner with the option ends their other sessions and keeps the one in use", async () => {
+    await Session.create({
+      id: "another-browser".padEnd(64, "0"),
+      UserId: leela.id,
+      authMethod: "local",
+      loginTime: DateTime.now().toISO(),
+      expiresAt: DateTime.now().plus({ hours: 2 }).toISO(),
+    } as any);
+
+    await passwordSet(leela, "leela@example.com", true);
+
+    const left = await Session.findAll({ where: { UserId: leela.id } });
+    expect(left.map((session) => session.id)).toEqual([`session-of-${leela.id}`.padEnd(64, "0")]);
+  });
+
+  test("a session ended by the password set cannot create a token", async () => {
+    const stillHoldingTheCookie = await signedIn(leela, {
+      body: { name: "after-reset", expiresAt: NEXT_MONTH },
+    });
+
+    await passwordSet(admin, "leela@example.com", true);
+
+    await expect(createToken(stillHoldingTheCookie)).rejects.toMatchObject({ statusCode: 401 });
+    expect(await Token.count({ where: { UserId: leela.id } })).toBe(0);
+  });
+
+  test("writes one token.delete for each token, after the password entry", async () => {
     const first = await tokenFor(leela, "first");
     const second = await tokenFor(leela, "second");
 
-    await setPassword(
-      await signedIn(admin, { body: { email: "leela@example.com", password: NEW_PASSWORD } }),
-    );
+    await passwordSet(admin, "leela@example.com", true);
 
     expect(await entries()).toMatchObject([
       { action: "user.password.set", actorUserId: admin.id, targetUserId: leela.id },
@@ -604,21 +652,19 @@ describe("setting a password", () => {
         actorUserId: admin.id,
         targetUserId: leela.id,
         targetId: String(first.row.id),
-        detail: { reason: "password set by an Admin" },
+        detail: { reason: "password set" },
       },
       { action: "token.delete", targetId: String(second.row.id) },
     ]);
   });
 
-  test("by an Admin keeps the tokens when the password change is refused", async () => {
+  test("keeps the tokens when the password change is refused", async () => {
     const { plaintext } = await tokenFor(leela);
     entryCannotBeWritten();
 
-    await expect(
-      setPassword(
-        await signedIn(admin, { body: { email: "leela@example.com", password: NEW_PASSWORD } }),
-      ),
-    ).rejects.toMatchObject({ statusCode: 503 });
+    await expect(passwordSet(admin, "leela@example.com", true)).rejects.toMatchObject({
+      statusCode: 503,
+    });
 
     await expect(listUsers(withToken(plaintext))).resolves.toHaveLength(3);
   });
@@ -676,7 +722,9 @@ test("the token and its hash appear in no log line and no audit entry", async ()
   await listTokens(withToken(created.token)).catch(() => undefined);
   await listUsers(withToken(expired.plaintext)).catch(() => undefined);
   await setPassword(
-    await signedIn(admin, { body: { email: "leela@example.com", password: NEW_PASSWORD } }),
+    await signedIn(admin, {
+      body: { email: "leela@example.com", password: NEW_PASSWORD, revokeAccess: true },
+    }),
   );
   await listUsers(withToken(created.token)).catch(() => undefined);
 

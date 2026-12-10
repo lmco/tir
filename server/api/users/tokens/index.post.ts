@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Token, User } from "~/db/models";
 import { audit } from "~/server/audit/audit";
+import { SessionService } from "~/server/auth/sessionService";
 import { createApiError, parseOrThrow } from "~/server/utils/apiValidation";
 import { requireSessionUser } from "~/server/utils/permissionCheck";
 import {
@@ -12,6 +13,7 @@ import {
 } from "~/server/utils/token";
 
 const MAX_NAME_LENGTH = 100;
+const sessionService = new SessionService();
 
 const BodySchema = z
   .object({
@@ -46,6 +48,14 @@ export default defineEventHandler(async (event) => {
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
+    if (!(await sessionService.hasSession(event, transaction))) {
+      throw createApiError({
+        statusCode: 401,
+        code: "UNAUTHORIZED",
+        message: "Sign in again to create a token.",
+        requestId: event.context.requestId,
+      });
+    }
     const tokensHeld = await Token.count({ where: { UserId: user.id }, transaction });
     if (tokensHeld >= MAX_TOKENS_PER_USER) {
       throw createApiError({
