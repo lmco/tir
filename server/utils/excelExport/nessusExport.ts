@@ -331,7 +331,6 @@ function formatOutput(
   } else if (pluginId === 22869) {
     const splitDelimiter = /\n/;
     const splitted = longString.split(splitDelimiter);
-    console.log("Found Splitted", splitted)
     for (const myVal of splitted) {
       if (isSoftwareInventoryIntro(myVal)) continue;
 
@@ -356,7 +355,6 @@ function formatOutput(
           softwareItems.push(currentSWI);
         }
       } else if (myVal.trim() !== "") {
-        console.log("PRINT MY VAL", myVal, "for", splitted)
         logger.info({
           service: "Nessus Export: 22869 non compliant output",
           message: `Non empty non compliant output found for plugin 22869: ${myVal}`,
