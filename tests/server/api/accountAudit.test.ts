@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import { createError } from "h3";
 import { Op } from "sequelize";
 import { hashLocalSecret, verifyLocalSecret } from "../../../server/auth/localSecret";
-import { ADMIN, USER, openIdentityDb, type IdentityDb } from "../helpers/identityDb";
+import { ADMIN, USER, authConfig, openIdentityDb, type IdentityDb } from "../helpers/identityDb";
 
 const SECRET_KEY = "test-secret";
 const OLD_PASSWORD = "Old-Horse-Battery-1!";
@@ -23,8 +23,9 @@ const logger = vi.hoisted(() => {
 vi.mock("../../../server/audit/settings", () => ({
   auditSettings: () => ({ failurePolicy: "strict", trustedProxyDepth: 0, problems: [] }),
 }));
+const stored = vi.hoisted(() => ({ config: {} as Record<string, unknown> }));
 vi.mock("~/server/utils/config/authConfig", () => ({
-  loadAuthConfig: () => Promise.resolve({}),
+  loadAuthConfig: () => Promise.resolve(stored.config),
 }));
 vi.mock("~/server/utils/password", () => ({ getPasswordViolations: () => Promise.resolve([]) }));
 
@@ -106,6 +107,7 @@ beforeEach(async () => {
   vi.spyOn(auditLogger, "info").mockImplementation(() => auditLogger);
   vi.spyOn(auditLogger, "error").mockImplementation(() => auditLogger);
   Object.values(logger).forEach((line) => line.mockClear());
+  stored.config = authConfig([{ kind: "oidc", uid: "uid-oidc" }]) as Record<string, unknown>;
   await db.clearAuditAndSessions();
   await db.clear();
   admin = await account("admin@example.com", ADMIN);
@@ -122,23 +124,106 @@ describe("creating an account", () => {
     UserRoleId: USER,
     password: NEW_PASSWORD,
   };
+  const withPlaceholder = (placeholder: Record<string, unknown>) => ({
+    ...newAccount,
+    password: undefined,
+    placeholder,
+  });
+  const fry = () => User.findOne({ where: { email: "fry@example.com" } });
 
-  test("writes user.create with the Admin as the actor and no general log line", async () => {
+  test("with a password writes user.create with the Admin as the actor and no general log line", async () => {
     await createUser(requestBy(admin, newAccount));
 
-    const fry = await User.findOne({ where: { email: "fry@example.com" } });
+    const created = await fry();
     expect(await entries()).toMatchObject([
       {
         action: "user.create",
         outcome: "success",
         actorUserId: admin.id,
         actorLabel: "admin@example.com",
-        targetUserId: fry!.id,
+        targetUserId: created!.id,
         targetLabel: "fry@example.com",
-        detail: { UserRoleId: USER, creationMethod: "local" },
+        detail: { UserRoleId: USER, identity: { kind: "local", pinnedProviderUids: [] } },
       },
     ]);
+    expect(verifyLocalSecret(NEW_PASSWORD, (await localSecretOf(created!.id))!, SECRET_KEY)).toBe(
+      true,
+    );
     expect(generalLogLines()).toEqual([]);
+  });
+
+  test("with a provider and an email gives the account an unbound placeholder there", async () => {
+    await createUser(
+      requestBy(admin, withPlaceholder({ providerUid: "uid-oidc", email: "pjf@example.com" })),
+    );
+
+    const identities = await db.Identity.findAll({ where: { UserId: (await fry())!.id } });
+    expect(identities.map((identity) => identity.get({ plain: true }))).toMatchObject([
+      { kind: "oidc", placeholder: true, placeholderEmail: "pjf@example.com", externalKey: null },
+    ]);
+    expect(await entries()).toMatchObject([
+      {
+        action: "user.create",
+        detail: { identity: { kind: "oidc", pinnedProviderUids: ["uid-oidc"] } },
+      },
+    ]);
+  });
+
+  test("with a provider and no email of its own holds the account's address", async () => {
+    await createUser(requestBy(admin, withPlaceholder({ providerUid: "uid-oidc" })));
+
+    expect(await db.Identity.findOne({ where: { UserId: (await fry())!.id } })).toMatchObject({
+      placeholderEmail: "fry@example.com",
+    });
+  });
+
+  test.each([
+    ["an account's email", { email: "leela@example.com" }, 409],
+    ["an address another account's placeholder holds", { email: "turanga@example.com" }, 409],
+  ])("with %s is refused with no account and no entry", async (_case, change, statusCode) => {
+    await db.Identity.create({
+      UserId: leela.id,
+      kind: "oidc",
+      placeholder: true,
+      placeholderEmail: "turanga@example.com",
+      pinnedProviderUids: ["uid-oidc"],
+    });
+
+    await expect(createUser(requestBy(admin, { ...newAccount, ...change }))).rejects.toMatchObject({
+      statusCode,
+    });
+
+    expect(await User.count()).toBe(2);
+    expect(await entries()).toEqual([]);
+  });
+
+  test("with a placeholder at an address another account's placeholder holds is refused", async () => {
+    await db.Identity.create({
+      UserId: leela.id,
+      kind: "oidc",
+      placeholder: true,
+      placeholderEmail: "turanga@example.com",
+      pinnedProviderUids: ["uid-oidc"],
+    });
+
+    await expect(
+      createUser(
+        requestBy(
+          admin,
+          withPlaceholder({ providerUid: "uid-oidc", email: "turanga@example.com" }),
+        ),
+      ),
+    ).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(await fry()).toBeNull();
+  });
+
+  test("with a provider that does not exist is a 400 with no account", async () => {
+    await expect(
+      createUser(requestBy(admin, withPlaceholder({ providerUid: "uid-gone" }))),
+    ).rejects.toMatchObject({ statusCode: 400, statusMessage: "Unknown sign-in provider." });
+
+    expect(await fry()).toBeNull();
   });
 
   test("is refused, and saves no account, when its entry cannot be written", async () => {
@@ -148,7 +233,8 @@ describe("creating an account", () => {
       statusCode: 503,
     });
 
-    expect(await User.count({ where: { email: "fry@example.com" } })).toBe(0);
+    expect(await fry()).toBeNull();
+    expect(await db.Identity.count()).toBe(2);
   });
 });
 

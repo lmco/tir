@@ -49,8 +49,6 @@ const db = await vi.hoisted(async () => {
     readBody: (event: any) => Promise.resolve(event.body),
     useRuntimeConfig: () => ({ secret_key: "test-secret" }),
     getPasswordViolations: () => Promise.resolve([]),
-    generateSalt: () => "salt-value",
-    hashPassword: (password: string) => `hash-of-${password}`,
   });
   return { dir, sequelize: sequelize as Sequelize, Timezone, UserRole, logger };
 });
@@ -70,10 +68,6 @@ vi.mock("../../../server/audit/settings", () => ({
 vi.mock("~/server/utils/config/authConfig", () => ({
   loadAuthConfig: () => Promise.resolve({}),
   availableMethods: () => ({ local: true, ldap: true, oidc: false, oauth: false }),
-}));
-vi.mock("~/server/utils/hash", () => ({
-  generateSalt: () => "salt-value",
-  hashPassword: (password: string) => `hash-of-${password}`,
 }));
 vi.mock("~/server/utils/password", () => ({ getPasswordViolations: () => Promise.resolve([]) }));
 
