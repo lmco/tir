@@ -6,7 +6,7 @@ import {
   phcFromLegacy,
   up,
   utcFromIsoWithZone,
-} from "../../../db/migrations/2026.12.08T00.00.00.Identities.js";
+} from "../../../db/migrations/2026.12.10T12.00.00.Identities.js";
 import { parseLocalSecret, verifyLocalSecret } from "../../../server/auth/localSecret";
 import { generateSalt, hashPassword } from "../../../server/utils/hash";
 

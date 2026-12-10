@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import { generateSalt, hashPassword } from "../../server/utils/hash.js";
-import { phcFromLegacy } from "../migrations/2026.12.08T00.00.00.Identities.js";
+import { phcFromLegacy } from "../migrations/2026.12.10T12.00.00.Identities.js";
 const now = DateTime.now().toISO();
 const utcNow = new Date().toISOString();
 if (!process.env.INIT_PASSWORD) {

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DataTypes, Sequelize, type Transaction } from "sequelize";
 import { vi } from "vitest";
 import { up as createAuditLog } from "../../../db/migrations/2026.12.02T00.00.00.AuditLog.js";
-import { up as createIdentities } from "../../../db/migrations/2026.12.08T00.00.00.Identities.js";
+import { up as createIdentities } from "../../../db/migrations/2026.12.10T12.00.00.Identities.js";
 import type { AuthConfig } from "../../../types/auth";
 
 export const ADMIN = 1;
