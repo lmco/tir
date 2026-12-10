@@ -1,7 +1,7 @@
 import { randomBytes } from "crypto";
 import { H3Event, setCookie, getCookie } from "h3";
 import { DateTime } from "luxon";
-import type { Transaction } from "sequelize";
+import { Op, type Transaction } from "sequelize";
 import { Session, User, UserRole } from "../../db/models";
 import { auditSessionStart } from "../audit/audit";
 
@@ -99,8 +99,20 @@ export class SessionService {
     return session;
   }
 
+  async hasSession(event: H3Event, transaction?: Transaction) {
+    const id = getCookie(event, SESSION_COOKIE_NAME);
+    return Boolean(
+      id && (await Session.findOne({ where: { id }, attributes: ["id"], transaction })),
+    );
+  }
+
   async destroySession(id: string) {
     await Session.destroy({ where: { id } });
+  }
+
+  async deleteOtherSessionsForUser(event: H3Event, userId: number, transaction?: Transaction) {
+    const current = getCookie(event, SESSION_COOKIE_NAME) ?? "";
+    await Session.destroy({ where: { UserId: userId, id: { [Op.ne]: current } }, transaction });
   }
 
   async deleteSessionsForUser(userId: number, transaction?: Transaction) {

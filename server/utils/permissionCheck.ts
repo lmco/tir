@@ -8,7 +8,61 @@ import {
   Tier_User,
 } from "../../db/models";
 import { SessionService } from "../auth/sessionService";
-import { setAuditActor } from "../audit/audit";
+import { setAuditActor, setTokenAuditActor } from "../audit/audit";
+import { readBearerToken, requestContext, resolveToken } from "./token";
+
+export type RequestCredential = "session" | "token";
+
+interface Requester {
+  userId: number;
+  credential: RequestCredential;
+  registerAuditActor: (user: { id: number; email: string }) => void;
+}
+
+async function resolveRequester(event: any): Promise<Requester> {
+  const rawSessionId = getCookie(event, "tirsession");
+  if (rawSessionId) {
+    const session = await new SessionService().validateSession(event);
+    if (!session?.UserId) {
+      logger.warning({
+        service: "auth",
+        message: "Rejected invalid or expired session",
+        ...requestContext(event),
+      });
+      throw createError({
+        statusCode: 401,
+        statusMessage: "Unauthorized Access - Invalid or Expired Session",
+      });
+    }
+    const { authMethod } = session;
+    return {
+      userId: session.UserId,
+      credential: "session",
+      registerAuditActor: (user) => setAuditActor(event, user, { id: rawSessionId, authMethod }),
+    };
+  }
+
+  const rawToken = readBearerToken(event);
+  if (rawToken) {
+    const token = await resolveToken(rawToken, event);
+    if (!token) {
+      throw createError({
+        statusCode: 401,
+        statusMessage: "Unauthorized Access - Invalid or Expired Token",
+      });
+    }
+    return {
+      userId: token.UserId,
+      credential: "token",
+      registerAuditActor: (user) => setTokenAuditActor(event, user, token.id),
+    };
+  }
+
+  throw createError({
+    statusCode: 401,
+    statusMessage: "Unauthorized Access - No Session Found",
+  });
+}
 
 export async function userCheck(
   event: any,
@@ -16,31 +70,10 @@ export async function userCheck(
   boundaryId?: string | number,
   tierId?: string,
 ) {
-  let userId: number;
-  let sessionAuthMethod: string;
   let BoundaryRoleId = null;
   let TierRoleId = null;
   let boundary = null;
-  const rawSessionId = getCookie(event, "tirsession");
-  const sessionService = new SessionService();
-  if (rawSessionId) {
-    const session = await sessionService.validateSession(event);
-
-    if (session && session.UserId) {
-      userId = session.UserId;
-      sessionAuthMethod = session.authMethod;
-    } else {
-      throw createError({
-        statusCode: 401,
-        statusMessage: "Unauthorized Access - Invalid or Expired Session",
-      });
-    }
-  } else {
-    throw createError({
-      statusCode: 401,
-      statusMessage: "Unauthorized Access - No Session Found",
-    });
-  }
+  const { userId, credential, registerAuditActor } = await resolveRequester(event);
 
   const user = await User.findByPk(userId);
   if (!user) {
@@ -50,7 +83,7 @@ export async function userCheck(
       statusMessage: "Unknown User.",
     });
   }
-  setAuditActor(event, user, { id: rawSessionId, authMethod: sessionAuthMethod });
+  registerAuditActor(user);
 
   if (boundaryId) {
     boundary = await Boundary.findByPk(boundaryId, {
@@ -106,14 +139,41 @@ export async function userCheck(
     }
   }
 
-  const checkResults = { user, UserRoleId: user?.UserRoleId, BoundaryRoleId, TierRoleId };
+  const checkResults = {
+    user,
+    UserRoleId: user?.UserRoleId,
+    BoundaryRoleId,
+    TierRoleId,
+    credential,
+  };
   return checkResults;
 }
 
 export async function requireAdmin(event: any) {
-  const checkResult = await userCheck(event);
+  const checkResult = await requireSessionUser(event);
   if (checkResult.UserRoleId !== 1) {
     throw createError({ statusCode: 403, statusMessage: "Administrator role required." });
+  }
+  return checkResult;
+}
+
+export async function requireSessionUser(
+  event: any,
+  systemId?: string,
+  boundaryId?: string | number,
+  tierId?: string,
+) {
+  const checkResult = await userCheck(event, systemId, boundaryId, tierId);
+  if (checkResult.credential !== "session") {
+    logger.warning({
+      service: "Token",
+      message: `${checkResult.user.email} used an API token on a session-only endpoint ${event.path}`,
+      ...requestContext(event),
+    });
+    throw createError({
+      statusCode: 403,
+      statusMessage: "This action requires an interactive login. API tokens are not accepted.",
+    });
   }
   return checkResult;
 }

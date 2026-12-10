@@ -5,7 +5,7 @@ import { audit } from "~/server/audit/audit";
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
   const { firstName, lastName, email, UserRoleId, TimezoneName } = body;
-  const checkResult = await userCheck(event, undefined, undefined, undefined);
+  const checkResult = await requireSessionUser(event, undefined, undefined, undefined);
   if (checkResult.UserRoleId !== 1) {
     throw createError({
       statusCode: 401,

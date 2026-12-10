@@ -7,6 +7,7 @@ import { setAuditActor } from "../../../server/audit/audit";
 import { auditLogger } from "../../../server/audit/auditLogger";
 import { AuditLog } from "../../../db/models/auditLog";
 import { Session } from "../../../db/models/session";
+import { Token } from "../../../db/models/token";
 import { User } from "../../../db/models/user";
 
 const db = await vi.hoisted(async () => {
@@ -46,6 +47,7 @@ const db = await vi.hoisted(async () => {
 vi.mock("~/db/models", async () => ({
   AuditLog: (await import("../../../db/models/auditLog")).AuditLog,
   Session: (await import("../../../db/models/session")).Session,
+  Token: (await import("../../../db/models/token")).Token,
   User: (await import("../../../db/models/user")).User,
   Timezone: db.Timezone,
   UserRole: db.UserRole,
@@ -81,9 +83,9 @@ function requestBy(actor: User, body: Record<string, unknown>) {
     path: "/api/users",
     body,
   } as any;
-  vi.stubGlobal("userCheck", () => {
+  vi.stubGlobal("requireSessionUser", () => {
     setAuditActor(event, actor, { id: "a".repeat(64), authMethod: "local" });
-    return Promise.resolve({ UserRoleId: actor.UserRoleId, user: actor });
+    return Promise.resolve({ UserRoleId: actor.UserRoleId, user: actor, credential: "session" });
   });
   return event;
 }
@@ -112,6 +114,7 @@ beforeAll(async () => {
   User.belongsTo(db.UserRole);
   User.belongsTo(db.Timezone);
   Session.belongsTo(User);
+  Token.belongsTo(User);
   await createAuditLog({ context: db.sequelize });
   await db.sequelize.sync();
   await db.UserRole.bulkCreate([{ name: "Admin" }, { name: "User" }]);

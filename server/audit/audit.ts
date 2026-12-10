@@ -54,6 +54,19 @@ export function setAuditActor(
   });
 }
 
+export function setTokenAuditActor(
+  event: H3Event,
+  user: { id: number; email: string },
+  tokenId: number,
+) {
+  actors.set(event, {
+    userId: user.id,
+    label: user.email,
+    authMethod: "token",
+    sessionRef: `token:${tokenId}`,
+  });
+}
+
 function buildRow(
   source: AuditSource,
   entry: { action: string; outcome: string } & AuditFields,
