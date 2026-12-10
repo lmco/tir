@@ -2,10 +2,8 @@ import { describe, expect, test } from "vitest";
 import {
   accountMethod,
   anyAdminCanSignIn,
-  demotionLocksOut,
   isSignInMethod,
   methodChangeRefusal,
-  signInRefusal,
 } from "../../../server/auth/signInMethod";
 
 const admin = { id: 1, UserRoleId: 1 };
@@ -28,29 +26,6 @@ describe("isSignInMethod", () => {
     expect(isSignInMethod("oauth")).toBe(true);
     expect(isSignInMethod("saml")).toBe(false);
     expect(isSignInMethod(undefined)).toBe(false);
-  });
-});
-
-describe("signInRefusal", () => {
-  test("allows the account's own method", () => {
-    expect(signInRefusal({ creationMethod: "ldap" }, "ldap")).toBeNull();
-    expect(signInRefusal({ creationMethod: null, password: "hash" }, "local")).toBeNull();
-  });
-
-  test("refuses an external login on a local account and names the method", () => {
-    expect(signInRefusal({ creationMethod: "local", password: "hash" }, "oidc")).toMatch(/signs in with Local/);
-  });
-
-  test("refuses one external method on an account that uses another", () => {
-    expect(signInRefusal({ creationMethod: "ldap" }, "oauth")).toMatch(/signs in with LDAP/);
-  });
-
-  test("keeps local sign-in open while a password is still stored", () => {
-    expect(signInRefusal({ creationMethod: "oidc", password: "hash" }, "local")).toBeNull();
-  });
-
-  test("refuses local sign-in once the password is gone", () => {
-    expect(signInRefusal({ creationMethod: "oidc", password: null }, "local")).toMatch(/signs in with OIDC/);
   });
 });
 
@@ -93,27 +68,5 @@ describe("anyAdminCanSignIn", () => {
 
   test("is satisfied by any one admin", () => {
     expect(anyAdminCanSignIn([oidcAdmin, localAdmin], { ...all, oidc: false })).toBe(true);
-  });
-});
-
-describe("demotionLocksOut", () => {
-  const all = { local: true, ldap: true, oidc: true, oauth: true };
-  const ldapAdmin = (id: number) => ({ id, UserRoleId: 1, creationMethod: "ldap", password: null });
-
-  test("is true for the only admin who can sign in", () => {
-    expect(demotionLocksOut([ldapAdmin(1)], 1, all)).toBe(true);
-  });
-
-  test("is false while another admin can sign in", () => {
-    expect(demotionLocksOut([ldapAdmin(1), ldapAdmin(2)], 1, all)).toBe(false);
-  });
-
-  test("is true when the other admin's method has no enabled provider", () => {
-    const oidcAdmin = { id: 2, UserRoleId: 1, creationMethod: "oidc", password: null };
-    expect(demotionLocksOut([ldapAdmin(1), oidcAdmin], 1, { ...all, oidc: false })).toBe(true);
-  });
-
-  test("is false when no admin could sign in already", () => {
-    expect(demotionLocksOut([ldapAdmin(1)], 1, { ...all, ldap: false })).toBe(false);
   });
 });

@@ -2,6 +2,8 @@ import type { AuthConfig } from "~/types/auth";
 
 const ADMIN_ROLE_ID = 1;
 
+export const LOCKOUT_REFUSAL = "This change would leave no administrator able to sign in.";
+
 export interface GuardIdentity {
   id: number;
   kind: string;

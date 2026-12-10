@@ -11,8 +11,7 @@ import {
   AuthConfigValidationError,
 } from "~/server/utils/config/validateAuthConfig";
 import { getAuthServiceManager } from "~/server/auth/authServiceManager";
-import { LOCKOUT_REFUSAL } from "~/server/auth/signInMethod";
-import { signInAvailability } from "~/server/auth/identityGuard";
+import { LOCKOUT_REFUSAL, signInAvailability } from "~/server/auth/identityGuard";
 import { changeLocksOut } from "~/server/auth/identityGuardState";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
 import { audit } from "~/server/audit/audit";
