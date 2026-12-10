@@ -1,5 +1,5 @@
 import { DateTime } from "luxon";
-import { User } from "../../../db/models";
+import { Token, User } from "../../../db/models";
 import { generateSalt, hashPassword } from "~/server/utils/hash";
 import { getPasswordViolations } from "~/server/utils/password";
 import { accountMethod } from "~/server/auth/signInMethod";
@@ -67,6 +67,9 @@ export default defineEventHandler(async (event) => {
 
   await sequelize.transaction(async (transaction) => {
     await user.save({ transaction });
+    if (!isSelf) {
+      await Token.destroy({ where: { UserId: user.id }, transaction });
+    }
     await audit(
       event,
       {
