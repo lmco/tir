@@ -20,6 +20,13 @@ export interface LocalLoginSettings {
 const localIdentityOf = (userId: number, transaction: Transaction) =>
   Identity.findOne({ where: { UserId: userId, kind: "local" }, transaction });
 
+const lockedLocalIdentityOf = (userId: number, transaction: Transaction) =>
+  Identity.findOne({
+    where: { UserId: userId, kind: "local" },
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+
 export async function signInLocal(
   credentials: { email: string; password: string },
   settings: LocalLoginSettings,
@@ -32,7 +39,7 @@ export async function signInLocal(
     ({ outcome: "refused", reason, userId: user.id }) as const;
   if (!settings.available.local) return refused("localSignInOff");
 
-  const identity = await localIdentityOf(user.id, transaction);
+  const identity = await lockedLocalIdentityOf(user.id, transaction);
   if (!identity?.secret) return refused("noPassword");
   if (!verifyLocalSecret(credentials.password, identity.secret, settings.secretKey)) {
     return refused("wrongPassword");
