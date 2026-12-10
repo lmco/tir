@@ -67,7 +67,6 @@ vi.mock("../../../server/audit/settings", () => ({
 }));
 vi.mock("~/server/utils/config/authConfig", () => ({
   loadAuthConfig: () => Promise.resolve({}),
-  availableMethods: () => ({ local: true, ldap: true, oidc: false, oauth: false }),
 }));
 vi.mock("~/server/utils/password", () => ({ getPasswordViolations: () => Promise.resolve([]) }));
 

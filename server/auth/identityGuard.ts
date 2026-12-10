@@ -30,7 +30,7 @@ export function signInAvailability(cfg: Partial<AuthConfig>): SignInAvailability
   const enabledUids = providers.filter((p) => p.enable && p.uid).map((p) => p.uid as string);
   const anyProviderEnabled = providers.some((p) => p.enable);
   return {
-    // The server falls back to local sign-in when nothing is enabled, as availableMethods has it.
+    // The server falls back to local sign-in when nothing is enabled.
     local: cfg.local?.enable === true || !anyProviderEnabled,
     providerUids: new Set(enabledUids),
   };

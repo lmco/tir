@@ -39,7 +39,6 @@ vi.mock("../../../server/utils/logger", () => ({ logger: generalLog }));
 vi.mock("../../../db/models", () => ({ User: {}, Session: {}, UserRole: {} }));
 vi.mock("../../../db/models/identity", () => ({ utcNow: () => new Date().toISOString() }));
 vi.mock("~/server/utils/config/authConfig", () => ({
-  availableMethods: vi.fn(),
   loadAuthConfig: vi.fn(),
 }));
 

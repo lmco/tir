@@ -27,7 +27,6 @@ export const AUDIT_EVENTS = {
   "user.role.change": { success: CHANGED, denied: REFUSED, failure: STOPPED },
   "user.email.change": { success: CHANGED, failure: STOPPED },
   "user.password.set": { success: CHANGED, failure: STOPPED },
-  "user.signInMethod.change": { denied: REFUSED },
   "identity.bind": { success: CHANGED, failure: STOPPED },
   "token.create": { success: CHANGED, failure: STOPPED },
   "token.delete": { success: CHANGED, failure: STOPPED },
