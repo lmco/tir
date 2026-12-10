@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DataTypes, Sequelize, type Transaction } from "sequelize";
 import { vi } from "vitest";
+import { up as createAuditLog } from "../../../db/migrations/2026.12.02T00.00.00.AuditLog.js";
 import { up as createIdentities } from "../../../db/migrations/2026.12.08T00.00.00.Identities.js";
 import type { AuthConfig } from "../../../types/auth";
 
@@ -113,7 +114,7 @@ export async function openIdentityDb() {
   vi.stubGlobal("sequelize", sequelize);
   await migrate(sequelize);
   blankMissingTimestampsLikeTheGlobalHook(sequelize);
-  const { Identity, User } = await import("../../../db/models");
+  const { AuditLog, Identity, Session, User, UserRole } = await import("../../../db/models");
 
   let nextUser = 0;
   const addUser = (fields: { email?: string; UserRoleId?: number } = {}) => {
@@ -131,12 +132,27 @@ export async function openIdentityDb() {
 
   return {
     sequelize,
+    AuditLog,
     Identity,
+    Session,
     User,
+    UserRole,
     dialect: sequelize.getDialect(),
     addUser,
     inTransaction: <T>(work: (transaction: Transaction) => Promise<T>) =>
       sequelize.transaction(work),
+    async addAuditAndSessionTables() {
+      await createAuditLog({ context: sequelize });
+      await Session.sync();
+    },
+    async auditEntries() {
+      const entries = await AuditLog.findAll({ order: [["id", "ASC"]] });
+      return entries.map((entry) => entry.get({ plain: true }));
+    },
+    async clearAuditAndSessions() {
+      await sequelize.query(`DELETE FROM "AuditLogs"`);
+      await Session.destroy({ where: {} });
+    },
     async clear() {
       await Identity.destroy({ where: {} });
       await User.destroy({ where: {} });

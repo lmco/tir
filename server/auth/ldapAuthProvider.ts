@@ -11,7 +11,10 @@ import {
   firstAttr,
   allAttrs,
 } from "./ldapUtils";
+import type { ExternalLoginProfile } from "./externalLogin";
 import type { LDAPProviderConfig } from "~/types/auth";
+
+type DirectoryProfile = Pick<ExternalLoginProfile, "email" | "firstName" | "lastName" | "name">;
 
 const CONNECT_TIMEOUT_MS = 10_000;
 
@@ -102,10 +105,13 @@ export class LDAPAuthProvider extends AuthProvider {
       await client.bind(ldapUser.dn, password);
       stage = "entryRead";
 
-      const firstName = firstAttr(ldapUser.givenName, username);
-      const lastName = firstAttr(ldapUser.sn, "Unknown");
       const mails = allAttrs(ldapUser.mail).filter(Boolean);
-      const email = mails.length ? mails : [fallbackEmail(username, this.config)];
+      const profile = {
+        email: mails.length ? mails : [fallbackEmail(username, this.config)],
+        firstName: firstAttr(ldapUser.givenName, username),
+        lastName: firstAttr(ldapUser.sn, "Unknown"),
+        name: firstAttr(ldapUser.cn) || null,
+      };
 
       const groups = allAttrs(ldapUser[groupAttr]).map((g) => g.toLowerCase());
       const userRoleId = this.resolveGroupRole(groups);
@@ -124,7 +130,7 @@ export class LDAPAuthProvider extends AuthProvider {
         throw new H3Error("Unauthorized: You do not belong to any permitted groups.");
       }
 
-      return this.finalizeLogin(event, { email, firstName, lastName }, "ldap", userRoleId);
+      return this.finalizeLogin(event, this.loginOf(ldapUser.dn, profile, groups, userRoleId), false);
     } catch (error: any) {
       if (error instanceof H3Error) throw error;
       await refused(this.reasonForError(stage, error));
@@ -209,7 +215,7 @@ export class LDAPAuthProvider extends AuthProvider {
       }
 
       const profile = this.extractADProfile(adUser, username);
-      return this.finalizeLogin(event, profile, "ldap", userRoleId);
+      return this.finalizeLogin(event, this.loginOf(adUser.dn, profile, groups, userRoleId), false);
     } catch (error: any) {
       if (error instanceof H3Error) throw error;
       await refused(this.reasonForError(stage, error));
@@ -219,20 +225,35 @@ export class LDAPAuthProvider extends AuthProvider {
     }
   }
 
-  private extractADProfile(
-    adUser: Entry,
-    username: string,
-  ): { email: string; firstName: string; lastName: string } {
+  private loginOf(
+    dn: string,
+    profile: DirectoryProfile,
+    groups: string[],
+    grantedRoleId: number | null,
+  ): ExternalLoginProfile {
+    return {
+      kind: "ldap",
+      providerUid: this.config.uid ?? "",
+      externalKey: dn,
+      groups,
+      grantedRoleId,
+      ...profile,
+    };
+  }
+
+  private extractADProfile(adUser: Entry, username: string): DirectoryProfile {
     const displayName = firstAttr(adUser.displayName);
     const firstName = firstAttr(adUser.givenName) || displayName.split(" ")[0] || username;
     const lastName = firstAttr(adUser.sn) || displayName.split(" ").slice(1).join(" ") || "Unknown";
 
-    let email = firstAttr(adUser.mail) || firstAttr(adUser.userPrincipalName);
-    if (!email?.includes("@")) {
-      email = fallbackEmail(firstAttr(adUser.sAMAccountName) || username, this.config);
+    const mails = allAttrs(adUser.mail).filter((mail) => mail.includes("@"));
+    const principal = firstAttr(adUser.userPrincipalName);
+    if (mails.length === 0 && principal.includes("@")) mails.push(principal);
+    if (mails.length === 0) {
+      mails.push(fallbackEmail(firstAttr(adUser.sAMAccountName) || username, this.config));
     }
 
-    return { email, firstName, lastName };
+    return { email: mails, firstName, lastName, name: displayName || null };
   }
 
   validateToken(_token: string): Promise<any> {

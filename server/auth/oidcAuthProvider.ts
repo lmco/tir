@@ -2,7 +2,7 @@ import { webcrypto } from "crypto";
 import https from "node:https";
 import http from "node:http";
 import { H3Error } from "h3";
-import { AuthProvider, assertEmailVerified } from "./authProvider";
+import { AuthProvider, assertEmailVerified, emailVerifiedClaim } from "./authProvider";
 import type { TestLoginResult } from "./authProvider";
 import { GroupClaimExtractor } from "./groupClaimExtractor";
 import type { AuthEvent, OIDCProviderConfig } from "~/types/auth";
@@ -206,11 +206,12 @@ export class OIDCAuthProvider extends AuthProvider {
     const email = String(idTokenClaims.email ?? "");
     const firstName = String(idTokenClaims.given_name || "Unknown");
     const lastName = String(idTokenClaims.family_name || "Unknown");
+    const name = typeof idTokenClaims.name === "string" ? idTokenClaims.name : null;
+    const emailVerified = emailVerifiedClaim(idTokenClaims);
 
-    if (!email) throw new Error("ID token is missing an email claim.");
     assertEmailVerified(idTokenClaims, config.requireVerifiedEmail);
 
-    return { email, firstName, lastName, groups, userRoleId };
+    return { sub, email, emailVerified, firstName, lastName, name, groups, userRoleId };
   }
 
   async handleCallback(event: AuthEvent) {
@@ -221,14 +222,21 @@ export class OIDCAuthProvider extends AuthProvider {
       });
       throw error;
     });
-    const { email, firstName, lastName, userRoleId } = resolved;
+    const { sub, userRoleId, ...profile } = resolved;
 
     if ((config.groupMappings || "").length > 0 && !userRoleId) {
-      await this.auditRefusedLogin(event, "oidc", "not in a permitted group", email);
+      await this.auditRefusedLogin(event, "oidc", "not in a permitted group", profile.email);
       throw new H3Error("Unauthorized: You do not belong to any permitted groups.");
     }
 
-    return this.finalizeLogin(event, { email, firstName, lastName }, "oidc", userRoleId);
+    const login = {
+      kind: "oidc" as const,
+      providerUid: config.uid ?? "",
+      externalKey: sub,
+      grantedRoleId: userRoleId,
+      ...profile,
+    };
+    return this.finalizeLogin(event, login, config.requireVerifiedEmail);
   }
 
   async handleTestCallback(event: AuthEvent): Promise<TestLoginResult> {

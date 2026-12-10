@@ -1,0 +1,265 @@
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { LDAPAuthProvider } from "../../../server/auth/ldapAuthProvider";
+import { OAuthAuthProvider } from "../../../server/auth/oauthAuthProvider";
+import { OIDCAuthProvider } from "../../../server/auth/oidcAuthProvider";
+
+const directory = vi.hoisted(() => ({ entries: [] as Record<string, unknown>[] }));
+const idToken = vi.hoisted(() => ({ claims: {} as Record<string, unknown> }));
+const userInfo = vi.hoisted(() => ({ body: {} as Record<string, unknown> }));
+const generalLog = vi.hoisted(() => {
+  const logger = { info: vi.fn(), debug: vi.fn(), error: vi.fn(), warning: vi.fn() };
+  Object.assign(globalThis, { logger });
+  return logger;
+});
+
+vi.mock("ldapts", () => ({
+  InvalidCredentialsError: class extends Error {},
+  Client: class {
+    bind = () => Promise.resolve();
+    search = () => Promise.resolve({ searchEntries: directory.entries });
+    unbind = () => Promise.resolve();
+    startTLS = () => Promise.resolve();
+  },
+}));
+vi.mock("openid-client", () => ({
+  authorizationCodeGrant: () => Promise.resolve({ claims: () => idToken.claims }),
+}));
+vi.mock("~/server/audit/audit", () => ({
+  audit: vi.fn(() => Promise.resolve()),
+  SYSTEM: Symbol("system"),
+}));
+vi.mock("../../../server/utils/logger", () => ({ logger: generalLog }));
+vi.mock("../../../db/models", () => ({ User: {}, Session: {}, UserRole: {} }));
+vi.mock("../../../db/models/identity", () => ({ utcNow: () => new Date().toISOString() }));
+vi.mock("~/server/utils/config/authConfig", () => ({ loadAuthConfig: vi.fn() }));
+
+const DN = "uid=fry,ou=people,dc=planetexpress";
+const event = () =>
+  ({
+    node: { req: { headers: {}, url: "/api/auth/callback?code=c&state=S" } },
+    path: "/api/auth/callback?code=c&state=S",
+    context: { auth: { state: "S", nonce: "n", codeVerifier: "v" } },
+  }) as any;
+
+function finalizedLogin(provider: object) {
+  const finalize = vi.spyOn(provider as any, "finalizeLogin").mockResolvedValue({});
+  return () => finalize.mock.calls[0]?.slice(1);
+}
+
+describe("an LDAP login", () => {
+  const ldap = (template: string, overrides: Record<string, unknown> = {}) =>
+    new LDAPAuthProvider({
+      id: "ldap-1",
+      uid: "uid-ldap",
+      label: "Directory",
+      template,
+      url: "ldap://ldap.example.com",
+      bindDn: "cn=admin",
+      password: "bind-password",
+      baseDn: "ou=people",
+      groupMappings: "",
+      ...overrides,
+    } as any);
+
+  test("passes the provider identifier, the DN and every mail value", async () => {
+    directory.entries = [
+      {
+        dn: DN,
+        cn: "Philip J. Fry",
+        givenName: "Philip",
+        sn: "Fry",
+        mail: ["fry@planetexpress.com", "pjf@planetexpress.com"],
+        memberOf: ["CN=Crew"],
+      },
+    ];
+    const provider = ldap("openldap");
+    const login = finalizedLogin(provider);
+
+    await provider.authenticate(event(), { username: "fry", password: "pw" });
+
+    expect(login()).toEqual([
+      {
+        kind: "ldap",
+        providerUid: "uid-ldap",
+        externalKey: DN,
+        email: ["fry@planetexpress.com", "pjf@planetexpress.com"],
+        firstName: "Philip",
+        lastName: "Fry",
+        name: "Philip J. Fry",
+        groups: ["cn=crew"],
+        grantedRoleId: null,
+      },
+      false,
+    ]);
+  });
+
+  test("on Active Directory passes every mail value and the DN", async () => {
+    directory.entries = [
+      {
+        dn: DN,
+        displayName: "Philip Fry",
+        mail: ["fry@planetexpress.com", "pjf@planetexpress.com"],
+        userPrincipalName: "fry@corp.planetexpress.com",
+      },
+    ];
+    const provider = ldap("msad");
+    const login = finalizedLogin(provider);
+
+    await provider.authenticate(event(), { username: "fry", password: "pw" });
+
+    expect(login()?.[0]).toMatchObject({
+      externalKey: DN,
+      email: ["fry@planetexpress.com", "pjf@planetexpress.com"],
+      name: "Philip Fry",
+    });
+  });
+
+  test("on Active Directory with no mail value passes the user principal name", async () => {
+    directory.entries = [{ dn: DN, userPrincipalName: "fry@corp.planetexpress.com" }];
+    const provider = ldap("msad");
+    const login = finalizedLogin(provider);
+
+    await provider.authenticate(event(), { username: "fry", password: "pw" });
+
+    expect(login()?.[0]).toMatchObject({ email: ["fry@corp.planetexpress.com"] });
+  });
+
+  test("outside the mapped groups never reaches the Identity lookup", async () => {
+    directory.entries = [{ dn: DN, mail: "fry@planetexpress.com", memberOf: ["cn=crew"] }];
+    const provider = ldap("openldap", { groupMappings: "cn=admins:1" });
+    const login = finalizedLogin(provider);
+
+    await expect(
+      provider.authenticate(event(), { username: "fry", password: "pw" }),
+    ).rejects.toThrow("permitted groups");
+
+    expect(login()).toBeUndefined();
+  });
+});
+
+describe("an OIDC login", () => {
+  const oidc = (overrides: Record<string, unknown> = {}) => {
+    const provider = new OIDCAuthProvider({
+      id: "oidc-1",
+      uid: "uid-oidc",
+      label: "Keycloak",
+      url: "https://idp.example.com",
+      callback: "https://tir.example.com/api/auth/callback",
+      groupMappings: "",
+      groupClaimType: "claim",
+      groupClaimPath: "groups",
+      requireVerifiedEmail: true,
+      ...overrides,
+    } as any);
+    (provider as any).cachedMetadata = {};
+    return provider;
+  };
+
+  beforeEach(() => {
+    idToken.claims = {
+      sub: "sub-1",
+      email: "fry@planetexpress.com",
+      email_verified: true,
+      given_name: "Philip",
+      family_name: "Fry",
+      name: "Philip J. Fry",
+    };
+  });
+
+  test("passes the provider identifier, the subject and the verified flag", async () => {
+    const provider = oidc();
+    await provider.init();
+    const login = finalizedLogin(provider);
+
+    await provider.handleCallback(event());
+
+    expect(login()).toEqual([
+      {
+        kind: "oidc",
+        providerUid: "uid-oidc",
+        externalKey: "sub-1",
+        email: "fry@planetexpress.com",
+        emailVerified: true,
+        firstName: "Philip",
+        lastName: "Fry",
+        name: "Philip J. Fry",
+        groups: [],
+        grantedRoleId: null,
+      },
+      true,
+    ]);
+  });
+
+  test("with no email claim still reaches the Identity lookup, which decides by the key", async () => {
+    delete idToken.claims.email;
+    const provider = oidc();
+    await provider.init();
+    const login = finalizedLogin(provider);
+
+    await provider.handleCallback(event());
+
+    expect(login()?.[0]).toMatchObject({ externalKey: "sub-1", email: "" });
+  });
+});
+
+describe("a custom OAuth login", () => {
+  beforeEach(() => {
+    userInfo.body = { sub: "acct-7", email: "fry@planetexpress.com", name: "Philip Fry" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify(url.includes("token") ? { access_token: "t" } : userInfo.body),
+          ),
+        ),
+      ),
+    );
+  });
+
+  const oauth = () =>
+    new OAuthAuthProvider({
+      id: "oauth-1",
+      uid: "uid-oauth",
+      label: "Custom",
+      providerType: "custom",
+      tokenUrl: "https://idp.example.com/token",
+      userInfoUrl: "https://idp.example.com/userinfo",
+      groupMappings: "",
+      groupClaimPath: "",
+      requireVerifiedEmail: false,
+    } as any);
+
+  test("passes the account id as the key", async () => {
+    const provider = oauth();
+    const login = finalizedLogin(provider);
+
+    await provider.handleCallback(event());
+
+    expect(login()).toEqual([
+      {
+        kind: "oauth",
+        providerUid: "uid-oauth",
+        externalKey: "acct-7",
+        email: "fry@planetexpress.com",
+        emailVerified: null,
+        firstName: "Philip",
+        lastName: "Fry",
+        name: "Philip Fry",
+        groups: [],
+        grantedRoleId: null,
+      },
+      false,
+    ]);
+  });
+
+  test("with no account id is refused before the Identity lookup", async () => {
+    delete userInfo.body.sub;
+    const provider = oauth();
+    const login = finalizedLogin(provider);
+
+    await expect(provider.handleCallback(event())).rejects.toThrow("no account id");
+
+    expect(login()).toBeUndefined();
+  });
+});

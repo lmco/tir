@@ -1,11 +1,19 @@
 import { H3Error } from "h3";
-import { DateTime } from "luxon";
+import type { Transaction } from "sequelize";
 import { User } from "../../db/models";
+import {
+  loginCanLowerARole,
+  PlaceholderAlreadyBoundError,
+  signInExternal,
+  type ExternalLoginProfile,
+  type ExternalLoginResult,
+} from "./externalLogin";
+import { signInAvailability } from "./identityGuard";
+import { loginAddresses, type ExternalIdentityKind, type LoginRejection } from "./loginDecision";
 import { withLockoutGuardLock } from "./lockoutGuardLock";
 import { SessionService } from "./sessionService";
-import { demotionLocksOut, signInRefusal } from "./signInMethod";
-import { availableMethods, loadAuthConfig } from "~/server/utils/config/authConfig";
-import type { AuthEvent, SignInMethod } from "~/types/auth";
+import { loadAuthConfig } from "~/server/utils/config/authConfig";
+import type { AuthEvent } from "~/types/auth";
 import { audit, SYSTEM } from "~/server/audit/audit";
 
 export interface TestLoginResult {
@@ -29,22 +37,100 @@ export function assertEmailVerified(claims: Record<string, any>, required: boole
   throw new Error("The identity provider has not verified this email address.");
 }
 
-const ADMIN_ROLE_ID = 1;
-const MAX_CAUSE_LENGTH = 512;
-const ROLE_KEPT = "kept";
-
-type ExternalMethod = Exclude<SignInMethod, "local">;
-
-async function demotionWouldLockOut(user: User): Promise<boolean> {
-  const admins = await User.findAll({
-    where: { UserRoleId: ADMIN_ROLE_ID },
-    attributes: ["id", "UserRoleId", "creationMethod", "password"],
-  });
-  return demotionLocksOut(admins, user.id, availableMethods(await loadAuthConfig()));
+export function emailVerifiedClaim(claims: Record<string, any>): boolean | null {
+  const verified = claims?.email_verified;
+  if (verified === undefined || verified === null) return null;
+  return verified === true || verified === "true";
 }
 
-function clearLocalFallback(user: User) {
-  user.set({ password: null, salt: null } as any);
+export const CONNECT_REQUIRED_REFUSAL =
+  "This email address belongs to an existing account. Sign in to that account the way you usually do, or ask an administrator to connect this login to it.";
+export const NO_PROVIDER_UID_REFUSAL =
+  "This sign-in provider has no identifier yet. An administrator has to save the sign-in settings again.";
+export const BIND_RACE_REFUSAL =
+  "Another sign-in completed this login at the same moment. Sign in again.";
+
+const REJECTION_REFUSALS: Record<LoginRejection, { reason: string; message: string }> = {
+  noEmail: {
+    reason: "profile has no email address",
+    message: "The login profile has no email address.",
+  },
+  addressHeldByTwoUsers: {
+    reason: "address held by two accounts",
+    message:
+      "This email address is held by more than one account. Ask an administrator to resolve it.",
+  },
+  accountCreationOff: {
+    reason: "account creation off",
+    message: "No account exists for this login. Ask an administrator to create one.",
+  },
+};
+
+const ADMIN_ROLE_ID = 1;
+const MAX_CAUSE_LENGTH = 512;
+
+type SignedIn = Extract<ExternalLoginResult, { outcome: "known" | "bind" | "create" }>;
+
+const accountTarget = (user: User) => ({
+  type: "User",
+  id: user.id,
+  label: user.email,
+  affectedUserId: user.id,
+});
+
+async function auditLoginChanges(
+  signedIn: SignedIn,
+  login: ExternalLoginProfile,
+  transaction: Transaction,
+): Promise<boolean> {
+  const { user, identity, role } = signedIn;
+  const key = { kind: login.kind, providerUid: login.providerUid, externalKey: login.externalKey };
+  if (signedIn.outcome === "create") {
+    await audit(
+      SYSTEM,
+      {
+        action: "user.create",
+        outcome: "success",
+        target: accountTarget(user),
+        detail: {
+          UserRoleId: user.UserRoleId,
+          identity: { id: identity.id, ...key },
+          appliedBy: "first external login",
+        },
+      },
+      transaction,
+    );
+  }
+  if (signedIn.outcome === "bind") {
+    await audit(
+      SYSTEM,
+      {
+        action: "identity.bind",
+        outcome: "success",
+        target: { type: "Identity", id: identity.id, label: user.email, affectedUserId: user.id },
+        detail: { ...key, placeholderEmail: identity.placeholderEmail },
+      },
+      transaction,
+    );
+  }
+  const roleChanged = role.from !== role.to;
+  if (roleChanged) {
+    await audit(
+      SYSTEM,
+      {
+        action: "user.role.change",
+        outcome: "success",
+        target: accountTarget(user),
+        detail: {
+          from: { UserRoleId: role.from },
+          to: { UserRoleId: role.to },
+          appliedBy: `${login.kind} group mappings`,
+        },
+      },
+      transaction,
+    );
+  }
+  return signedIn.outcome !== "known" || roleChanged;
 }
 
 export abstract class AuthProvider {
@@ -56,7 +142,7 @@ export abstract class AuthProvider {
 
   protected auditRefusedLogin(
     event: AuthEvent,
-    authMethod: ExternalMethod,
+    authMethod: ExternalIdentityKind,
     reason: string,
     triedName: string,
     extra: { userId?: number; cause?: string } = {},
@@ -72,175 +158,96 @@ export abstract class AuthProvider {
 
   protected async finalizeLogin(
     event: AuthEvent,
-    profile: { email: string | string[]; firstName: string; lastName: string },
-    authMethod: ExternalMethod,
-    userRoleId: number | null = null,
-  ): Promise<{ sessionId: string; user: any }> {
-    const { firstName, lastName } = profile;
-    // Only the primary address links to an account: a secondary address equal to another
-    // user's email must not sign in as that user.
-    const email = (Array.isArray(profile.email) ? profile.email.find(Boolean) : profile.email) ?? "";
-    if (!email) {
-      await this.auditRefusedLogin(event, authMethod, "profile has no email address", "");
-      throw new Error("The login profile has no email address.");
+    login: ExternalLoginProfile,
+    requireVerifiedEmail: boolean,
+  ): Promise<{ sessionId: string; user: User }> {
+    const authMethod = login.kind;
+    const triedName = loginAddresses(login.email)[0] ?? "";
+    if (!login.providerUid) {
+      await this.auditRefusedLogin(event, authMethod, "provider has no identifier", triedName);
+      throw new H3Error(NO_PROVIDER_UID_REFUSAL);
     }
-
-    const user = await User.findOne({ where: { email } });
-    const refusal = user && signInRefusal(user, authMethod);
-    if (refusal) {
-      await this.auditRefusedLogin(event, authMethod, "sign-in method mismatch", email, {
-        userId: user!.id,
-      });
-      throw new H3Error(refusal);
-    }
-
     const sessionData = {
       authMethod,
       ipAddress: event.node.req.headers["x-forwarded-for"] || event.node.req.socket?.remoteAddress,
       userAgent: event.node.req.headers["user-agent"],
     };
-    const sequelize = User.sequelize!;
-    const signedIn = (account: User, sessionId: string) => {
-      sessionService.setSessionCookie(event, sessionId);
-      return { sessionId, user: account };
+
+    const signInWithChanges = async () => {
+      const available = signInAvailability(await loadAuthConfig());
+      return User.sequelize!.transaction(async (transaction) => {
+        const settings = { requireVerifiedEmail, createAccounts: true, available };
+        const result = await signInExternal(login, settings, transaction);
+        if (result.outcome === "connectRequired" || result.outcome === "rejected") {
+          return { result, sessionId: null };
+        }
+        if (!(await auditLoginChanges(result, login, transaction))) {
+          return { result, sessionId: null };
+        }
+        const sessionId = await sessionService.openSession(
+          result.user,
+          event,
+          sessionData,
+          transaction,
+        );
+        return { result, sessionId };
+      });
     };
 
-    if (!user) {
-      const now = DateTime.now().toISO();
-      const { created, sessionId } = await sequelize.transaction(async (transaction) => {
-        const created = await User.create(
-          {
-            firstName,
-            lastName,
-            email,
-            UserRoleId: userRoleId ?? 2,
-            TimezoneId: 1,
-            creationMethod: authMethod,
-            creationDate: now,
-            lastUpdate: now,
-          },
-          { transaction },
-        );
-        await audit(
-          SYSTEM,
-          {
-            action: "user.create",
-            outcome: "success",
-            target: { type: "User", id: created.id, label: email, affectedUserId: created.id },
-            detail: {
-              UserRoleId: created.UserRoleId,
-              creationMethod: authMethod,
-              appliedBy: "first external login",
-            },
-          },
-          transaction,
-        );
-        return {
-          created,
-          sessionId: await sessionService.openSession(created, event, sessionData, transaction),
-        };
-      });
-      return signedIn(created, sessionId);
+    let attempt: Awaited<ReturnType<typeof signInWithChanges>>;
+    try {
+      attempt = loginCanLowerARole(login)
+        ? await withLockoutGuardLock(signInWithChanges)
+        : await signInWithChanges();
+    } catch (error) {
+      if (!(error instanceof PlaceholderAlreadyBoundError)) throw error;
+      await this.auditRefusedLogin(
+        event,
+        authMethod,
+        "placeholder bound by another login",
+        triedName,
+      );
+      throw new H3Error(BIND_RACE_REFUSAL);
     }
 
-    const roleTarget = { type: "User", id: user.id, label: email, affectedUserId: user.id };
-    const signInWithChanges = (mappedRoleId?: number) =>
-      sequelize.transaction(async (transaction) => {
-        const account = await User.findByPk(user.id, {
-          transaction,
-          lock: transaction.LOCK.UPDATE,
-        });
-        if (!account) throw new H3Error("This account no longer exists.");
-        const refusalNow = signInRefusal(account, authMethod);
-        if (refusalNow) {
-          await this.auditRefusedLogin(event, authMethod, "sign-in method mismatch", email, {
-            userId: account.id,
-          });
-          throw new H3Error(refusalNow);
-        }
-        const previousRoleId = account.UserRoleId;
-        const roleId = mappedRoleId ?? previousRoleId;
-        const fallbackCleared = Boolean(account.password);
-        if (!fallbackCleared && previousRoleId === roleId) return null;
-        if (fallbackCleared) clearLocalFallback(account);
-        account.UserRoleId = roleId;
-        account.lastUpdate = DateTime.now().toISO();
-        await account.save({ transaction });
-        if (previousRoleId !== roleId) {
-          await audit(
-            SYSTEM,
-            {
-              action: "user.role.change",
-              outcome: "success",
-              target: roleTarget,
-              detail: {
-                from: { UserRoleId: previousRoleId },
-                to: { UserRoleId: roleId },
-                appliedBy: `${authMethod} group mappings`,
-              },
-            },
-            transaction,
-          );
-        }
-        return {
-          account,
-          sessionId: await sessionService.openSession(account, event, sessionData, transaction),
-          fallbackCleared,
-        };
+    const { result } = attempt;
+    if (result.outcome === "connectRequired") {
+      await this.auditRefusedLogin(event, authMethod, "login must be connected", triedName, {
+        userId: result.userId,
       });
-    const logFallbackCleared = () =>
-      logger.info({
-        service: "auth",
-        message: `Local password cleared for ${email} after first ${authMethod} login`,
-      });
-
-    const roleDiffers = Boolean(userRoleId) && user.UserRoleId !== userRoleId;
-    // Group mappings that give every Admin the User role would otherwise leave nobody to fix them.
-    // The role is read under the lock every guarded role change holds, so it cannot become Admin
-    // between this check and the save.
-    const withRole =
-      roleDiffers &&
-      (await withLockoutGuardLock(async () => {
-        const held = await User.findByPk(user.id, { attributes: ["UserRoleId"] });
-        if (held?.UserRoleId === userRoleId) return null;
-        const lowersAnAdmin = held?.UserRoleId === ADMIN_ROLE_ID;
-        if (lowersAnAdmin && (await demotionWouldLockOut(user))) return ROLE_KEPT;
-        return signInWithChanges(userRoleId!);
-      }));
-    if (withRole && withRole !== ROLE_KEPT) {
-      if (withRole.fallbackCleared) logFallbackCleared();
-      return signedIn(withRole.account, withRole.sessionId);
+      throw new H3Error(CONNECT_REQUIRED_REFUSAL);
+    }
+    if (result.outcome === "rejected") {
+      const { reason, message } = REJECTION_REFUSALS[result.reason];
+      await this.auditRefusedLogin(event, authMethod, reason, triedName);
+      throw new H3Error(message);
     }
 
-    if (withRole === ROLE_KEPT) {
-      await audit(SYSTEM, {
-        action: "user.role.change",
-        outcome: "denied",
-        target: roleTarget,
-        detail: {
-          from: { UserRoleId: ADMIN_ROLE_ID },
-          to: { UserRoleId: userRoleId },
-          appliedBy: `${authMethod} group mappings`,
-          reason: "lockout guard",
-        },
-      });
+    if (result.role.demotionKept) await auditKeptDemotion(result.user, login);
+
+    if (attempt.sessionId) {
+      sessionService.setSessionCookie(event, attempt.sessionId);
+      return { sessionId: attempt.sessionId, user: result.user };
     }
-
-    // The switch to this method is now proven, so the local fallback goes.
-    let current = user;
-    if (user.password) {
-      const cleared = await signInWithChanges();
-      if (cleared) {
-        logFallbackCleared();
-        return signedIn(cleared.account, cleared.sessionId);
-      }
-      const reread = await User.findByPk(user.id);
-      if (!reread) throw new H3Error("This account no longer exists.");
-      current = reread;
-    }
-
-    const sessionId = await sessionService.createSession(current, event, sessionData);
-
-    return { sessionId, user: current };
+    const sessionId = await sessionService.createSession(result.user, event, sessionData);
+    return { sessionId, user: result.user };
   }
+}
+
+async function auditKeptDemotion(user: User, login: ExternalLoginProfile) {
+  logger.warning({
+    service: "auth",
+    message: `Kept the Admin role of ${user.email}: the ${login.kind} group mappings would leave no administrator able to sign in`,
+  });
+  await audit(SYSTEM, {
+    action: "user.role.change",
+    outcome: "denied",
+    target: accountTarget(user),
+    detail: {
+      from: { UserRoleId: ADMIN_ROLE_ID },
+      to: { UserRoleId: login.grantedRoleId },
+      appliedBy: `${login.kind} group mappings`,
+      reason: "lockout guard",
+    },
+  });
 }
