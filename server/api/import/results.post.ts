@@ -164,13 +164,21 @@ export default defineEventHandler(async (event) => {
               await updateSystemLastUpdate(nessusMatches[i].map((match) => match.SystemId));
             }
 
-            if (path.extname(baseFilename) === ".ckl") {
-              await importChecklist(fileData, systemId);
-            }
+            const extension = path.extname(baseFilename);
 
-            if (path.extname(baseFilename) === ".cklb") {
-              const checklistData: ChecklistV3 = JSON.parse(fileData);
-              await importChecklistV3(checklistData, systemId);
+            if (extension === ".ckl" || extension === ".cklb") {
+              const result =
+                extension === ".ckl"
+                  ? await importChecklist(fileData, systemId)
+                  : await importChecklistV3(JSON.parse(fileData) as ChecklistV3, systemId);
+
+              if (result.error) {
+                throw createError({
+                  statusCode: result.reason ? 415 : 500,
+                  statusMessage: "Checklist import failed",
+                  message: result.reason ?? "An unexpected error occurred while importing the checklist.",
+                });
+              }
             }
           }
         } finally {
