@@ -7,6 +7,7 @@ import { resolveSourceAddress } from "../audit/sourceAddress";
 
 export const TOKEN_PREFIX = "tir_";
 export const MAX_TOKEN_LIFETIME_DAYS = 365;
+export const MAX_TOKENS_PER_USER = 20;
 const PREFIX_VISIBLE_CHARS = 8;
 const LAST_USED_WRITE_INTERVAL_SECONDS = 60;
 const BEARER = /^Bearer\s+(\S+)$/i;

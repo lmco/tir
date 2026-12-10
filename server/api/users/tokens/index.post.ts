@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { Token } from "~/db/models";
-import { parseOrThrow } from "~/server/utils/apiValidation";
+import { Token, User } from "~/db/models";
+import { createApiError, parseOrThrow } from "~/server/utils/apiValidation";
 import { requireSessionUser } from "~/server/utils/permissionCheck";
 import {
   MAX_TOKEN_LIFETIME_DAYS,
+  MAX_TOKENS_PER_USER,
   generateToken,
   parseExpiration,
   requestContext,
@@ -38,12 +39,25 @@ export default defineEventHandler(async (event) => {
   });
 
   const { token, tokenHash, prefix } = generateToken();
-  const created = await Token.create({
-    name,
-    prefix,
-    tokenHash,
-    expiresAt: expiresAt.toISO() as string,
-    UserId: user.id,
+  const created = await sequelize.transaction(async (transaction) => {
+    await User.findByPk(user.id, {
+      attributes: ["id"],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    const tokensHeld = await Token.count({ where: { UserId: user.id }, transaction });
+    if (tokensHeld >= MAX_TOKENS_PER_USER) {
+      throw createApiError({
+        statusCode: 409,
+        code: "CONFLICT",
+        message: `An account can hold ${MAX_TOKENS_PER_USER} API tokens, expired ones included. Delete one before creating another.`,
+        requestId: event.context.requestId,
+      });
+    }
+    return Token.create(
+      { name, prefix, tokenHash, expiresAt: expiresAt.toISO() as string, UserId: user.id },
+      { transaction },
+    );
   });
 
   logger.notice({
