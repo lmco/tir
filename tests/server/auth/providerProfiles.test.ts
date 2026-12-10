@@ -202,6 +202,63 @@ describe("an OIDC login", () => {
   });
 });
 
+describe("an address the provider reports as unverified, with the setting on", () => {
+  beforeEach(() => {
+    idToken.claims = { sub: "sub-1", email: "fry@planetexpress.com", email_verified: false };
+    userInfo.body = { sub: "acct-7", email: "fry@planetexpress.com", email_verified: false };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify(url.includes("token") ? { access_token: "t" } : userInfo.body),
+          ),
+        ),
+      ),
+    );
+  });
+
+  test("rejects an OIDC login before the Identity lookup, so a known key does not sign in", async () => {
+    const provider = new OIDCAuthProvider({
+      id: "oidc-1",
+      uid: "uid-oidc",
+      label: "Keycloak",
+      url: "https://idp.example.com",
+      callback: "https://tir.example.com/api/auth/callback",
+      groupMappings: "",
+      groupClaimType: "claim",
+      groupClaimPath: "groups",
+      requireVerifiedEmail: true,
+    } as any);
+    (provider as any).cachedMetadata = {};
+    await provider.init();
+    const login = finalizedLogin(provider);
+
+    await expect(provider.handleCallback(event())).rejects.toThrow("not verified");
+
+    expect(login()).toBeUndefined();
+  });
+
+  test("rejects a custom OAuth login before the Identity lookup", async () => {
+    const provider = new OAuthAuthProvider({
+      id: "oauth-1",
+      uid: "uid-oauth",
+      label: "Custom",
+      providerType: "custom",
+      tokenUrl: "https://idp.example.com/token",
+      userInfoUrl: "https://idp.example.com/userinfo",
+      groupMappings: "",
+      groupClaimPath: "",
+      requireVerifiedEmail: true,
+    } as any);
+    const login = finalizedLogin(provider);
+
+    await expect(provider.handleCallback(event())).rejects.toThrow("not verified");
+
+    expect(login()).toBeUndefined();
+  });
+});
+
 describe("a custom OAuth login", () => {
   beforeEach(() => {
     userInfo.body = { sub: "acct-7", email: "fry@planetexpress.com", name: "Philip Fry" };
