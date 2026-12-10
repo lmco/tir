@@ -15,184 +15,210 @@ import { importNessus, NessusMatch } from "~/server/utils/nessus";
 
 export default defineEventHandler(async (event) => {
   const body = await proccessNodeRequest(event.node.req);
-  if (!body.BoundaryId) {
-    throw createError({
-      statusCode: 401,
-      statusMessage: "Assign system to import.",
-    });
-  }
-  const checkResult = await userCheck(event, undefined, body.BoundaryId[0], undefined);
-
-  if (checkResult.BoundaryRoleId) {
-    if (checkResult.BoundaryRoleId === 4) {
+  try {
+    if (!body.BoundaryId) {
       throw createError({
         statusCode: 401,
-        statusMessage: "Reviewers are unable to edit Boundaries",
+        statusMessage: "Assign system to import.",
       });
-    } else {
-      const config = useRuntimeConfig();
-
-      console.log("Starting Upload");
-
-      const boundaryId = Number(body.BoundaryId[0]);
-
-      const boundarySystems = await System.findAll({
-        where: { BoundaryId: boundaryId },
-        attributes: ["id"],
-      });
-
-      const validSystemIds = new Set(boundarySystems.map((system) => system.id));
-
-      const validateSystemId = (value: unknown): number => {
-        const id = Number(value);
-
-        if (!Number.isSafeInteger(id) || !validSystemIds.has(id)) {
-          throw createError({
-            statusCode: 403,
-            statusMessage: "System does not belong to this Boundary.",
-          });
-        }
-
-        return id;
-      };
-
-      const updateSystemLastUpdate = async (systemIds: number[]) => {
-        if (!systemIds.length) return;
-
-        await System.update(
-          { lastUpdate: new Date().toISOString() },
-          {
-            where: {
-              id: [...new Set(systemIds)],
-              BoundaryId: boundaryId,
-            },
-          },
-        );
-      };
-
-      const requestedSystemIds = (body.SystemId ?? []).map(validateSystemId);
-
-      const nessusMatches = (body.systemsMatchArray ?? []).map((raw: string) => {
-        let matches: NessusMatch[];
-
-        try {
-          matches = JSON.parse(raw);
-        } catch {
-          throw createError({
-            statusCode: 400,
-            statusMessage: "Invalid Nessus system assignments.",
-          });
-        }
-
-        if (!Array.isArray(matches)) {
-          throw createError({
-            statusCode: 400,
-            statusMessage: "Invalid Nessus system assignments.",
-          });
-        }
-
-        return matches.map((match) => ({
-          ...match,
-          SystemId: validateSystemId(match.SystemId),
-        }));
-      });
-
-      const uploadedFiles = body.files;
-
-      for (let i = 0; i < uploadedFiles.length; i++) {
-        const tempDir = fs.mkdtempSync(path.join(config.temp_folder, "results-"));
-
-        try {
-          let fileList: string[];
-
-          const newFileName = path.join(tempDir, path.basename(uploadedFiles[i].originalFilename));
-
-          fs.renameSync(uploadedFiles[i].filepath, newFileName);
-
-          if (path.extname(newFileName).toLowerCase() === ".zip") {
-            fileList = await processZip(newFileName, tempDir);
-          } else {
-            fileList = [newFileName];
-          }
-
-          for (let j = 0; j < fileList.length; j++) {
-            const baseFilename = path.basename(fileList[j]);
-            let systemId;
-
-            if (requestedSystemIds.length) {
-              systemId = requestedSystemIds[j] ?? requestedSystemIds[0];
-            } else if (body.SystemName) {
-              systemId = await createOrFindSystem(
-                body.SystemName[i] || body.SystemName[0],
-                boundaryId,
-              );
-            } else if (path.extname(baseFilename) !== ".nessus") {
-              const parentDir = path.dirname(fileList[j]);
-              const systemName =
-                parentDir === tempDir
-                  ? uploadFolderName(uploadedFiles[i].originalFilename)
-                  : path.basename(parentDir);
-
-              if (!systemName) {
-                throw createError({
-                  statusCode: 400,
-                  statusMessage: `A system is required to import ${baseFilename}.`,
-                });
-              }
-
-              systemId = await createOrFindSystem(systemName, boundaryId);
-            }
-
-            const fileData = fs.readFileSync(fileList[j], "utf-8");
-
-            if (path.extname(baseFilename) === ".xml") {
-              if (verifyXccdf(fileData)) {
-                await importXccdf(fileData, systemId);
-                await updateSystemLastUpdate([systemId]);
-              }
-            }
-
-            if (path.extname(baseFilename) === ".nessus") {
-              if (!nessusMatches[i]?.length) {
-                throw createError({
-                  statusCode: 400,
-                  statusMessage: "Missing Nessus system assignments.",
-                });
-              }
-
-              await importNessus(fileData, nessusMatches[i]);
-              await updateSystemLastUpdate(nessusMatches[i].map((match) => match.SystemId));
-            }
-
-            const extension = path.extname(baseFilename);
-
-            if (extension === ".ckl" || extension === ".cklb") {
-              const result =
-                extension === ".ckl"
-                  ? await importChecklist(fileData, systemId)
-                  : await importChecklistV3(JSON.parse(fileData) as ChecklistV3, systemId);
-
-              if (result.error) {
-                throw createError({
-                  statusCode: result.reason ? 415 : 500,
-                  statusMessage: "Checklist import failed",
-                  message: result.reason ?? "An unexpected error occurred while importing the checklist.",
-                });
-              }
-            }
-          }
-        } finally {
-          fs.rmSync(tempDir, { recursive: true, force: true });
-        }
-      }
-
-      return { success: true };
     }
-  } else {
-    throw createError({
-      statusCode: 401,
-      statusMessage: "Not a Member of this Boundary",
-    });
+    const checkResult = await userCheck(event, undefined, body.BoundaryId[0], undefined);
+
+    if (checkResult.BoundaryRoleId) {
+      if (checkResult.BoundaryRoleId === 4) {
+        throw createError({
+          statusCode: 401,
+          statusMessage: "Reviewers are unable to edit Boundaries",
+        });
+      } else {
+        const config = useRuntimeConfig();
+
+        console.log("Starting Upload");
+
+        const boundaryId = Number(body.BoundaryId[0]);
+
+        const boundarySystems = await System.findAll({
+          where: { BoundaryId: boundaryId },
+          attributes: ["id"],
+        });
+
+        const validSystemIds = new Set(boundarySystems.map((system) => system.id));
+
+        const validateSystemId = (value: unknown): number => {
+          const id = Number(value);
+
+          if (!Number.isSafeInteger(id) || !validSystemIds.has(id)) {
+            throw createError({
+              statusCode: 403,
+              statusMessage: "System does not belong to this Boundary.",
+            });
+          }
+
+          return id;
+        };
+
+        const updateSystemLastUpdate = async (systemIds: number[]) => {
+          if (!systemIds.length) return;
+
+          await System.update(
+            { lastUpdate: new Date().toISOString() },
+            {
+              where: {
+                id: [...new Set(systemIds)],
+                BoundaryId: boundaryId,
+              },
+            },
+          );
+        };
+
+        const requestedSystemIds = (body.SystemId ?? []).map(validateSystemId);
+
+        const nessusMatches = (body.systemsMatchArray ?? []).map((raw: string) => {
+          let matches: NessusMatch[];
+
+          try {
+            matches = JSON.parse(raw);
+          } catch {
+            throw createError({
+              statusCode: 400,
+              statusMessage: "Invalid Nessus system assignments.",
+            });
+          }
+
+          if (!Array.isArray(matches)) {
+            throw createError({
+              statusCode: 400,
+              statusMessage: "Invalid Nessus system assignments.",
+            });
+          }
+
+          return matches.map((match) => ({
+            ...match,
+            SystemId: validateSystemId(match.SystemId),
+          }));
+        });
+
+        const uploadedFiles = body.files;
+        const rejectedChecklists: string[] = [];
+
+        for (let i = 0; i < uploadedFiles.length; i++) {
+          const tempDir = fs.mkdtempSync(path.join(config.temp_folder, "results-"));
+
+          try {
+            let fileList: string[];
+
+            const newFileName = path.join(
+              tempDir,
+              path.basename(uploadedFiles[i].originalFilename),
+            );
+
+            fs.renameSync(uploadedFiles[i].filepath, newFileName);
+
+            if (path.extname(newFileName).toLowerCase() === ".zip") {
+              fileList = await processZip(newFileName, tempDir);
+            } else {
+              fileList = [newFileName];
+            }
+
+            for (let j = 0; j < fileList.length; j++) {
+              const baseFilename = path.basename(fileList[j]);
+              let systemId;
+
+              if (requestedSystemIds.length) {
+                systemId = requestedSystemIds[j] ?? requestedSystemIds[0];
+              } else if (body.SystemName) {
+                systemId = await createOrFindSystem(
+                  body.SystemName[i] || body.SystemName[0],
+                  boundaryId,
+                );
+              } else if (path.extname(baseFilename) !== ".nessus") {
+                const parentDir = path.dirname(fileList[j]);
+                const systemName =
+                  parentDir === tempDir
+                    ? uploadFolderName(uploadedFiles[i].originalFilename)
+                    : path.basename(parentDir);
+
+                if (!systemName) {
+                  throw createError({
+                    statusCode: 400,
+                    statusMessage: `A system is required to import ${baseFilename}.`,
+                  });
+                }
+
+                systemId = await createOrFindSystem(systemName, boundaryId);
+              }
+
+              const fileData = fs.readFileSync(fileList[j], "utf-8");
+
+              if (path.extname(baseFilename) === ".xml") {
+                if (verifyXccdf(fileData)) {
+                  await importXccdf(fileData, systemId);
+                  await updateSystemLastUpdate([systemId]);
+                }
+              }
+
+              if (path.extname(baseFilename) === ".nessus") {
+                if (!nessusMatches[i]?.length) {
+                  throw createError({
+                    statusCode: 400,
+                    statusMessage: "Missing Nessus system assignments.",
+                  });
+                }
+
+                await importNessus(fileData, nessusMatches[i]);
+                await updateSystemLastUpdate(nessusMatches[i].map((match) => match.SystemId));
+              }
+
+              const extension = path.extname(baseFilename);
+
+              if (extension === ".ckl" || extension === ".cklb") {
+                const result =
+                  extension === ".ckl"
+                    ? await importChecklist(fileData, systemId)
+                    : await importChecklistV3(JSON.parse(fileData) as ChecklistV3, systemId);
+
+                if (result.error) {
+                  if (result.reason) {
+                    const filename = path.relative(tempDir, fileList[j]);
+                    rejectedChecklists.push(`${filename}: ${result.reason}`);
+                    continue;
+                  }
+
+                  throw createError({
+                    statusCode: 500,
+                    statusMessage: "Checklist import failed",
+                    message: `An unexpected error occurred while importing ${baseFilename}.`,
+                  });
+                }
+              }
+            }
+          } finally {
+            fs.rmSync(tempDir, { recursive: true, force: true });
+          }
+        }
+        if (rejectedChecklists.length) {
+          throw createError({
+            statusCode: 415,
+            statusMessage: "Checklist import failed",
+            message: rejectedChecklists.join("\n"),
+          });
+        }
+        return { success: true };
+      }
+    } else {
+      throw createError({
+        statusCode: 401,
+        statusMessage: "Not a Member of this Boundary",
+      });
+    }
+  } finally {
+    for (const file of body.files ?? []) {
+      try {
+        await fs.promises.rm(file.filepath, { force: true });
+      } catch (error) {
+        logger.error(error);
+      }
+    }
   }
 });
 
