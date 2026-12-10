@@ -53,5 +53,8 @@ describe("parseXmlStig", () => {
     expect(transaction.commit).not.toHaveBeenCalled();
     expect(results).toEqual({ newStig: false, newCheckCount: 0, errorCheckCount: 1 });
     expect(stigLibrary.addStig).not.toHaveBeenCalled();
+    await vi.waitFor(() => {
+      expect(fs.existsSync(path.join(dir, "ErrorLibraryID7", "U_Test_STIG.xml"))).toBe(true);
+    });
   });
 });
