@@ -5,6 +5,7 @@ import { getPasswordViolations } from "~/server/utils/password";
 import { accountMethod } from "~/server/auth/signInMethod";
 import { SIGN_IN_METHOD_LABELS } from "~/types/auth";
 import { audit } from "~/server/audit/audit";
+import { tokenAuditTarget } from "~/server/utils/token";
 
 const config = useRuntimeConfig();
 
@@ -67,7 +68,10 @@ export default defineEventHandler(async (event) => {
 
   await sequelize.transaction(async (transaction) => {
     await user.save({ transaction });
-    if (!isSelf) {
+    const revokedTokens = isSelf
+      ? []
+      : await Token.findAll({ where: { UserId: user.id }, transaction });
+    if (revokedTokens.length > 0) {
       await Token.destroy({ where: { UserId: user.id }, transaction });
     }
     await audit(
@@ -79,6 +83,18 @@ export default defineEventHandler(async (event) => {
       },
       transaction,
     );
+    for (const token of revokedTokens) {
+      await audit(
+        event,
+        {
+          action: "token.delete",
+          outcome: "success",
+          target: tokenAuditTarget(token),
+          detail: { reason: "password set by an Admin" },
+        },
+        transaction,
+      );
+    }
   });
 
   return { success: true };

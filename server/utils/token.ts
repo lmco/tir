@@ -24,6 +24,13 @@ export const generateToken = () => {
   };
 };
 
+export const tokenAuditTarget = (token: Token) => ({
+  type: "Token",
+  id: token.id,
+  label: `${token.name} (${token.prefix})`,
+  affectedUserId: token.UserId,
+});
+
 export const requestContext = (event: H3Event) => {
   const { req } = event.node;
   const { sourceIp } = resolveSourceAddress(

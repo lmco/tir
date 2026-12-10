@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Token, User } from "~/db/models";
+import { audit } from "~/server/audit/audit";
 import { createApiError, parseOrThrow } from "~/server/utils/apiValidation";
 import { requireSessionUser } from "~/server/utils/permissionCheck";
 import {
@@ -7,7 +8,7 @@ import {
   MAX_TOKENS_PER_USER,
   generateToken,
   parseExpiration,
-  requestContext,
+  tokenAuditTarget,
 } from "~/server/utils/token";
 
 const MAX_NAME_LENGTH = 100;
@@ -38,7 +39,7 @@ export default defineEventHandler(async (event) => {
     root: "body",
   });
 
-  const { token, tokenHash, prefix } = generateToken();
+  const { token: plaintext, tokenHash, prefix } = generateToken();
   const created = await sequelize.transaction(async (transaction) => {
     await User.findByPk(user.id, {
       attributes: ["id"],
@@ -54,17 +55,21 @@ export default defineEventHandler(async (event) => {
         requestId: event.context.requestId,
       });
     }
-    return Token.create(
+    const token = await Token.create(
       { name, prefix, tokenHash, expiresAt: expiresAt.toISO() as string, UserId: user.id },
       { transaction },
     );
-  });
-
-  logger.notice({
-    service: "Token",
-    message: `${user.email} created token ${created.name} (${created.prefix})`,
-    expiresAt: created.expiresAt,
-    ...requestContext(event),
+    await audit(
+      event,
+      {
+        action: "token.create",
+        outcome: "success",
+        target: tokenAuditTarget(token),
+        detail: { expiresAt: token.expiresAt },
+      },
+      transaction,
+    );
+    return token;
   });
 
   return {
@@ -72,6 +77,6 @@ export default defineEventHandler(async (event) => {
     name: created.name,
     prefix: created.prefix,
     expiresAt: created.expiresAt,
-    token,
+    token: plaintext,
   };
 });
