@@ -147,8 +147,6 @@ const account = (email: string, UserRoleId: number) =>
     firstName: "A",
     lastName: "B",
     UserRoleId,
-    password: "stored-hash",
-    salt: "s",
   } as any);
 const entries = async () =>
   (await AuditLog.findAll({ order: [["id", "ASC"]] })).map((entry) => entry.get({ plain: true }));
@@ -192,6 +190,7 @@ beforeEach(async () => {
   await db.sequelize.query(`DELETE FROM "AuditLogs"`);
   await Token.destroy({ where: {} });
   await Session.destroy({ where: {} });
+  await Identity.destroy({ where: {} });
   await User.destroy({ where: {} });
   admin = await account("admin@example.com", ADMIN);
   leela = await account("leela@example.com", USER);
@@ -556,6 +555,8 @@ describe("a session-only endpoint", () => {
 describe("setting a password", () => {
   const passwordSet = (actor: User, email: string, revokeAccess?: boolean) =>
     signedIn(actor, { body: { email, password: NEW_PASSWORD, revokeAccess } }).then(setPassword);
+
+  beforeEach(() => Identity.create({ UserId: leela.id, kind: "local", secret: "old" }));
 
   test.each([
     ["the owner", () => leela],

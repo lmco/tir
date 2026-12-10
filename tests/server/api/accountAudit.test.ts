@@ -1,78 +1,46 @@
-import { rmSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { createError } from "h3";
-import { Op, type Sequelize } from "sequelize";
-import { up as createAuditLog } from "../../../db/migrations/2026.12.02T00.00.00.AuditLog.js";
-import { setAuditActor } from "../../../server/audit/audit";
-import { auditLogger } from "../../../server/audit/auditLogger";
-import { AuditLog } from "../../../db/models/auditLog";
-import { Session } from "../../../db/models/session";
-import { Token } from "../../../db/models/token";
-import { User } from "../../../db/models/user";
+import { Op } from "sequelize";
+import { hashLocalSecret, verifyLocalSecret } from "../../../server/auth/localSecret";
+import { ADMIN, USER, openIdentityDb, type IdentityDb } from "../helpers/identityDb";
 
-const db = await vi.hoisted(async () => {
-  const { Sequelize, DataTypes } = await import("sequelize");
-  const { mkdtempSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
-  const { join } = await import("node:path");
-  const dir = mkdtempSync(join(tmpdir(), "tir-account-audit-"));
-  const oneConnectionLikeTheAppSqlitePool = { max: 1, min: 0, acquire: 2000, idle: 0 };
-  const sequelize = new Sequelize({
-    dialect: "sqlite",
-    storage: join(dir, "accounts.sqlite"),
-    logging: false,
-    pool: oneConnectionLikeTheAppSqlitePool,
-  });
-  const stampLikeTheAppHooks = (row: any) => {
-    row.lastUpdate ??= "2026-12-08T00:00:00.000Z";
-    row.creationDate ??= "2026-12-08T00:00:00.000Z";
-  };
-  sequelize.addHook("beforeValidate", stampLikeTheAppHooks);
-  const Timezone = sequelize.define("Timezone", { name: DataTypes.TEXT }, { timestamps: false });
-  const UserRole = sequelize.define("UserRole", { name: DataTypes.TEXT }, { timestamps: false });
+const SECRET_KEY = "test-secret";
+const OLD_PASSWORD = "Old-Horse-Battery-1!";
+const NEW_PASSWORD = "Correct-Horse-Battery-9!";
+
+const logger = vi.hoisted(() => {
   const logger = { info: vi.fn(), notice: vi.fn(), error: vi.fn() };
   Object.assign(globalThis, {
-    sequelize,
     logger,
     defineEventHandler: (handler: unknown) => handler,
     readBody: (event: any) => Promise.resolve(event.body),
     useRuntimeConfig: () => ({ secret_key: "test-secret" }),
     getPasswordViolations: () => Promise.resolve([]),
-    generateSalt: () => "salt-value",
-    hashPassword: (password: string) => `hash-of-${password}`,
   });
-  return { dir, sequelize: sequelize as Sequelize, Timezone, UserRole, logger };
+  return logger;
 });
 
-vi.mock("~/db/models", async () => ({
-  AuditLog: (await import("../../../db/models/auditLog")).AuditLog,
-  Session: (await import("../../../db/models/session")).Session,
-  Token: (await import("../../../db/models/token")).Token,
-  User: (await import("../../../db/models/user")).User,
-  Timezone: db.Timezone,
-  UserRole: db.UserRole,
-}));
 vi.mock("../../../server/audit/settings", () => ({
   auditSettings: () => ({ failurePolicy: "strict", trustedProxyDepth: 0, problems: [] }),
 }));
 vi.mock("~/server/utils/config/authConfig", () => ({
   loadAuthConfig: () => Promise.resolve({}),
-  availableMethods: () => ({ local: true, ldap: true, oidc: false, oauth: false }),
-}));
-vi.mock("~/server/utils/hash", () => ({
-  generateSalt: () => "salt-value",
-  hashPassword: (password: string) => `hash-of-${password}`,
 }));
 vi.mock("~/server/utils/password", () => ({ getPasswordViolations: () => Promise.resolve([]) }));
 
-const createUser = (await import("../../../server/api/users/create.post")).default as any;
-const deleteUser = (await import("../../../server/api/users/delete.post")).default as any;
-const editUser = (await import("../../../server/api/users/edit.put")).default as any;
-const setPassword = (await import("../../../server/api/auth/setPW.post")).default as any;
+type User = import("../../../db/models").User;
 
-const ADMIN = 1;
-const USER = 2;
-const NEW_PASSWORD = "Correct-Horse-Battery-9!";
+let db: IdentityDb;
+let AuditLog: IdentityDb["AuditLog"];
+let Session: IdentityDb["Session"];
+let User: IdentityDb["User"];
+let setAuditActor: typeof import("../../../server/audit/audit").setAuditActor;
+let auditLogger: typeof import("../../../server/audit/auditLogger").auditLogger;
+let createUser: any;
+let deleteUser: any;
+let editUser: any;
+let setPassword: any;
+let oldSecret: string;
 
 let admin: User;
 let leela: User;
@@ -90,17 +58,19 @@ function requestBy(actor: User, body: Record<string, unknown>) {
   return event;
 }
 
-const account = (email: string, UserRoleId: number, extra: Record<string, unknown> = {}) =>
-  User.create({ email, firstName: "A", lastName: "B", UserRoleId, ...extra } as any);
-const entries = async () =>
-  (await AuditLog.findAll({ order: [["id", "ASC"]] })).map((entry) => entry.get({ plain: true }));
+async function account(email: string, UserRoleId: number) {
+  const user = await db.addUser({ email, UserRoleId });
+  await db.Identity.create({ UserId: user.id, kind: "local", secret: oldSecret });
+  return user;
+}
+const localSecretOf = async (userId: number) =>
+  (await db.Identity.findOne({ where: { UserId: userId, kind: "local" } }))?.secret ?? null;
+const entries = () => db.auditEntries();
 const named = async () => (await entries()).map((entry) => `${entry.action} ${entry.outcome}`);
 const entryCannotBeWritten = () =>
   vi.spyOn(AuditLog, "create").mockRejectedValue(new Error("disk full"));
 const generalLogLines = () =>
-  [...db.logger.info.mock.calls, ...db.logger.notice.mock.calls].map(
-    ([line]) => line.message ?? line,
-  );
+  [...logger.info.mock.calls, ...logger.notice.mock.calls].map(([line]) => line.message ?? line);
 const afterTheRouteReadsTheAccount = (change: () => Promise<unknown>) => {
   const findByPk = User.findByPk.bind(User) as (...args: unknown[]) => Promise<User | null>;
   vi.spyOn(User, "findByPk").mockImplementationOnce(async (...args: unknown[]) => {
@@ -111,14 +81,23 @@ const afterTheRouteReadsTheAccount = (change: () => Promise<unknown>) => {
 };
 
 beforeAll(async () => {
-  User.belongsTo(db.UserRole);
-  User.belongsTo(db.Timezone);
-  Session.belongsTo(User);
-  Token.belongsTo(User);
-  await createAuditLog({ context: db.sequelize });
-  await db.sequelize.sync();
-  await db.UserRole.bulkCreate([{ name: "Admin" }, { name: "User" }]);
-  await db.Timezone.create({ name: "Etc/UTC" });
+  db = await openIdentityDb();
+  await db.addAuditAndSessionTables();
+  ({ AuditLog, Session, User } = db);
+  const { Timezone, Token, UserRole } = await import("../../../db/models");
+  await UserRole.sync();
+  await UserRole.create({ id: ADMIN, name: "Admin" } as any);
+  await UserRole.create({ id: USER, name: "User" } as any);
+  await Timezone.sync();
+  await Timezone.create({ id: 1, name: "Etc/UTC" } as any);
+  await Token.sync();
+  ({ setAuditActor } = await import("../../../server/audit/audit"));
+  ({ auditLogger } = await import("../../../server/audit/auditLogger"));
+  createUser = (await import("../../../server/api/users/create.post")).default;
+  deleteUser = (await import("../../../server/api/users/delete.post")).default;
+  editUser = (await import("../../../server/api/users/edit.put")).default;
+  setPassword = (await import("../../../server/api/auth/setPW.post")).default;
+  oldSecret = hashLocalSecret(OLD_PASSWORD, SECRET_KEY);
   vi.stubGlobal("createError", createError);
 });
 
@@ -126,18 +105,14 @@ beforeEach(async () => {
   vi.restoreAllMocks();
   vi.spyOn(auditLogger, "info").mockImplementation(() => auditLogger);
   vi.spyOn(auditLogger, "error").mockImplementation(() => auditLogger);
-  Object.values(db.logger).forEach((line) => line.mockClear());
-  await db.sequelize.query(`DELETE FROM "AuditLogs"`);
-  await Session.destroy({ where: {} });
-  await User.destroy({ where: {} });
-  admin = await account("admin@example.com", ADMIN, { password: "stored-hash", salt: "s" });
-  leela = await account("leela@example.com", USER, { password: "stored-hash", salt: "s" });
+  Object.values(logger).forEach((line) => line.mockClear());
+  await db.clearAuditAndSessions();
+  await db.clear();
+  admin = await account("admin@example.com", ADMIN);
+  leela = await account("leela@example.com", USER);
 });
 
-afterAll(async () => {
-  await db.sequelize.close();
-  rmSync(db.dir, { recursive: true, force: true });
-});
+afterAll(() => db.close());
 
 describe("creating an account", () => {
   const newAccount = {
@@ -391,6 +366,7 @@ describe("setting a password", () => {
         outcome: "success",
         actorUserId: leela.id,
         targetUserId: leela.id,
+        detail: { localIdentityCreated: false },
       },
     ]);
     expect(generalLogLines()).toEqual([]);
@@ -404,13 +380,74 @@ describe("setting a password", () => {
     ]);
   });
 
+  test("by an Admin on an account with no local Identity gives it one that verifies", async () => {
+    const fry = await db.addUser({ email: "fry@example.com" });
+    await db.Identity.create({
+      UserId: fry.id,
+      kind: "oidc",
+      placeholder: true,
+      placeholderEmail: "fry@example.com",
+      pinnedProviderUids: ["uid-oidc"],
+    });
+
+    await setPassword(requestBy(admin, { email: "fry@example.com", password: NEW_PASSWORD }));
+
+    expect(verifyLocalSecret(NEW_PASSWORD, (await localSecretOf(fry.id))!, SECRET_KEY)).toBe(true);
+    expect(await db.Identity.count({ where: { UserId: fry.id } })).toBe(2);
+    expect(await entries()).toMatchObject([
+      { action: "user.password.set", detail: { localIdentityCreated: true } },
+    ]);
+  });
+
+  test("by an Admin on their own account with no local Identity gives them one", async () => {
+    const hermes = await db.addUser({ email: "hermes@example.com", UserRoleId: ADMIN });
+
+    await setPassword(requestBy(hermes, { email: "hermes@example.com", password: NEW_PASSWORD }));
+
+    const secret = (await localSecretOf(hermes.id))!;
+    expect(verifyLocalSecret(NEW_PASSWORD, secret, SECRET_KEY)).toBe(true);
+    expect(await entries()).toMatchObject([
+      { action: "user.password.set", detail: { localIdentityCreated: true } },
+    ]);
+  });
+
+  test("by the owner who has a local Identity replaces the password", async () => {
+    await setPassword(requestBy(leela, { email: "leela@example.com", password: NEW_PASSWORD }));
+
+    const secret = (await localSecretOf(leela.id))!;
+    expect(verifyLocalSecret(NEW_PASSWORD, secret, SECRET_KEY)).toBe(true);
+    expect(await db.Identity.count({ where: { UserId: leela.id } })).toBe(1);
+  });
+
+  test("by a non-Admin owner with no local Identity is refused and gets none", async () => {
+    const fry = await db.addUser({ email: "fry@example.com" });
+    await db.Identity.create({
+      UserId: fry.id,
+      kind: "oidc",
+      placeholder: true,
+      placeholderEmail: "fry@example.com",
+      pinnedProviderUids: ["uid-oidc"],
+    });
+
+    await expect(
+      setPassword(requestBy(fry, { email: "fry@example.com", password: NEW_PASSWORD })),
+    ).rejects.toMatchObject({ statusCode: 401 });
+
+    expect(await localSecretOf(fry.id)).toBeNull();
+    expect(await db.Identity.count({ where: { UserId: fry.id } })).toBe(1);
+    expect(await entries()).toEqual([]);
+  });
+
   test("never puts the password, its hash or the salt in the entry or its log line", async () => {
     await setPassword(requestBy(admin, { email: "leela@example.com", password: NEW_PASSWORD }));
 
+    const secret = (await localSecretOf(leela.id))!;
     const written = JSON.stringify([await entries(), vi.mocked(auditLogger.info).mock.calls]);
-    expect((await User.findByPk(leela.id))!.password).toBe(`hash-of-${NEW_PASSWORD}`);
+    expect(verifyLocalSecret(NEW_PASSWORD, secret, SECRET_KEY)).toBe(true);
     expect(written).not.toContain(NEW_PASSWORD);
-    expect(written).not.toContain("salt");
+    for (const part of secret.split("$").filter((piece) => piece.length > 20)) {
+      expect(written).not.toContain(part);
+    }
   });
 
   test("is refused, and keeps the old password, when its entry cannot be written", async () => {
@@ -420,7 +457,7 @@ describe("setting a password", () => {
       setPassword(requestBy(leela, { email: "leela@example.com", password: NEW_PASSWORD })),
     ).rejects.toMatchObject({ statusCode: 503 });
 
-    expect((await User.findByPk(leela.id))!.password).toBe("stored-hash");
+    expect(await localSecretOf(leela.id)).toBe(oldSecret);
   });
 });
 
