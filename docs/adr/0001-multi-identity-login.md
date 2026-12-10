@@ -52,11 +52,13 @@ around it.
 A User may hold several login Identities, of which at most one is a local
 Identity, so there is one password per User as today. Credentials and external
 keys move off the User row onto a one-to-many Identity table. The external key
-is the email for the local credential, the subject for OIDC, the DN for LDAP,
-and the provider's own account id for OAuth. The local key is always the User's
-`primaryEmail` and follows it when it changes, as the login email does today.
-Login resolves `provider + external key -> Identity -> User`, replacing today's
-`User.findOne({ where: { email } })`.
+is the subject for OIDC, the DN for LDAP, and the provider's own account id
+for OAuth. A local Identity stores no key of its own and is found through its
+User's `primaryEmail`, so it follows that address when it changes, as the
+login email does today. A login through an external provider resolves
+`provider + external key -> Identity -> User`, replacing today's
+`User.findOne({ where: { email } })` there. A local login finds the User by
+`primaryEmail` and verifies the password against that User's local Identity.
 
 Each provider has a unique identifier, assigned when it is created and never
 reused or changed. An Identity records that identifier and not the provider's
@@ -78,13 +80,18 @@ the delete warns of that. A User left without a working login, an Admin
 included, is helped by an Admin attaching a new one. The delete is refused
 only when it would leave TIR with no Admin who can sign in, which is the
 lockout guard below. The Identities of a deleted provider stay on their
-accounts and no longer resolve.
+accounts and no longer resolve. Disabling a provider, or switching Local
+sign-in off, is held to the same guard. Its Identities stay on their accounts
+and do not count as working until it is enabled again, apart from the Local
+sign-in fallback described with the working test below.
 
 The User keeps a single `primaryEmail` for display and notifications, which is
-today's `email` column under the name this ADR uses for it. It stays unique
-across Users, as email is today. An address held by another User's placeholder
-Identity (ADR 0003) is reserved in the same way for as long as that Identity
-exists, bound or not, and cannot be taken as a `primaryEmail`.
+today's `email` column under the name this ADR uses for it. The column keeps
+the name `email`. `primaryEmail` in these ADRs always means `Users.email`. It
+stays unique across Users, as email is today. An address held by another
+User's placeholder Identity (ADR 0003) is reserved in the same way for as long
+as that Identity exists, bound or not, and cannot be taken as a
+`primaryEmail`.
 
 Phase 1 lands as one change: a single migration introduces Identity and moves
 the credentials onto it, and all four providers switch to it together, rather
@@ -143,17 +150,22 @@ other's accounts, as they already are through password reset and provider
 configuration. Every attach and removal writes an audit entry that names who
 made it and on which account, and that entry is what makes a takeover visible.
 A User's last working Identity cannot be removed. A working Identity is a
-local one or one at a provider that still exists. Whether its owner can sign
-in through it today is the provider's to decide, by its group mappings for
-example, and is not part of this test. ADR 0003 names two Identities that do
-not count: a local one whose password a reset cleared, and an unbound
-placeholder that a merge moved. The one exception is a merge source, which ADR
-0002 retires with no Identities. Re-sync still applies to an attached
-Identity, under the role rules below. If its provider claims map to Admin, the
-User is promoted at the next login, exactly as that identity would receive
-Admin on a new account, because the provider is the authority for claim-mapped
-roles. The promotion waits when another of the User's Identities grants a
-different role, as it does for any User whose Identities disagree.
+local one that has a password, while Local sign-in is on, or one at a provider
+that exists and is enabled. Local sign-in also counts as on while it is
+switched off and no external provider is enabled, because the server then
+falls back to local sign-in so that a misconfigured install stays reachable.
+The lockout guard below uses the same test. Whether its owner can sign in
+through it today is otherwise the provider's to decide, by its group mappings
+for example, and is not part of this test. A local Identity whose password a
+reset cleared (ADR 0003) has none and so does not count. ADR 0003 names one
+more that does not count: an unbound placeholder that a merge moved. The one
+exception is a merge source, which ADR 0002 retires with no Identities.
+Re-sync still applies to an attached Identity, under the role rules below. If
+its provider claims map to Admin, the User is promoted at the next login,
+exactly as that identity would receive Admin on a new account, because the
+provider is the authority for claim-mapped roles. The promotion waits when
+another of the User's Identities grants a different role, as it does for any
+User whose Identities disagree.
 
 An Admin attaches an external Identity by choosing a provider and entering the
 person's email there, which creates a placeholder that binds at the person's
@@ -168,20 +180,20 @@ ways.
 One guard applies to every action under this ADR, ADR 0002 and ADR 0003, and
 to the role a login would apply. An action is refused when it would leave TIR
 with no Admin who can sign in, meaning no User with the Admin role who holds a
-working Identity. Deleting the provider that holds every working Identity of
-the last such Admin is refused, and so is a merge that would retire that Admin
-(ADR 0002). Lowering that Admin's role and deleting that Admin's account are
-refused in the same way. Removing that Admin's last working Identity is
-already refused by the rule above. This is a lockout guard and not a trust
-rule. It does not limit which Admin may change whose logins. The guard also
-holds at login. Provider claims stay the authority on roles, except that a
-login which would lower the last Admin who can sign in keeps the Admin role
-and writes a warning to the log. Mappings that give every Admin the User role,
-such as an Admin group next to a broad User group that every Admin is also in,
-would otherwise leave nobody able to correct them. The cost is that a last
-Admin who has left keeps the role for as long as any of their logins still
-works, so ending that access means closing the login, at the provider or in
-TIR.
+working Identity. Deleting or disabling a provider is refused when the change
+would leave no Admin with a working Identity, and so is a merge that would
+retire the last such Admin (ADR 0002). Lowering that Admin's role and deleting
+that Admin's account are refused in the same way. Removing that Admin's last
+working Identity is already refused by the rule above. This is a lockout guard
+and not a trust rule. It does not limit which Admin may change whose logins.
+The guard also holds at login. Provider claims stay the authority on roles,
+except that a login which would lower the last Admin who can sign in keeps the
+Admin role and writes a warning to the log. Mappings that give every Admin the
+User role, such as an Admin group next to a broad User group that every Admin
+is also in, would otherwise leave nobody able to correct them. The cost is
+that a last Admin who has left keeps the role for as long as any of their
+logins still works, so ending that access means closing the login, at the
+provider or in TIR.
 
 Provider claims are authoritative for the Identity they come from and are
 re-synced on every login, not only when the account is created. Each login
@@ -216,10 +228,10 @@ Identities disagree changes no role.
   control and sign in as anyone who uses it, Admins included. That is true of
   provider configuration today, and the secret prompt and the audit entry are
   what make it visible.
-- Bad, because a provider cannot be deleted while it holds every working
-  Identity of the last Admin who can sign in, so retiring it waits until that
-  Admin or another holds a working Identity elsewhere.
-- Bad, because all four providers must be rewired to resolve via Identity; this
+- Bad, because a provider cannot be deleted or disabled when the change would
+  leave no Admin with a working Identity, so retiring it waits until an Admin
+  would still hold one afterwards.
+- Bad, because all four providers must be rewired onto Identity; this
   is a prerequisite phase (Phase 1) before user-merge.
 - Bad, because a role granted inside TIR to a user of a provider with group
   mappings is undone at their next login through it when the claims grant a
@@ -243,18 +255,20 @@ Identities disagree changes no role.
 - Bad, because with the switch off every new person needs an Admin to create
   their account before their first login.
 - Neutral, because the password scheme is unchanged when the credential moves
-  onto Identity: still PBKDF2-HMAC-SHA256 (600k iterations) with a per-user salt
-  and a `SECRET_KEY` pepper; only its storage location and encoding change.
-  PBKDF2 stays the default because TIR must remain FIPS-capable. The PHC field
-  names its algorithm, so a scheme such as Argon2id can be offered later as a
-  selectable option for deployments that do not require FIPS, hard-gated to
-  PBKDF2 when a FIPS flag is set.
+  onto Identity: still PBKDF2-HMAC-SHA256 (600k iterations) with a per-user
+  salt and a `SECRET_KEY` pepper; only its storage location and encoding
+  change. PBKDF2 stays the default because TIR must remain FIPS-capable. The
+  PHC field names its algorithm and declares the pepper step as a parameter,
+  so a scheme such as Argon2id can be offered later as a selectable option for
+  deployments that do not require FIPS, hard-gated to PBKDF2 when a FIPS flag
+  is set.
 
 ### Confirmation
 
-- All four `server/auth/*AuthProvider.ts` resolve login through Identity with
-  no remaining `User.findOne({ where: { email } })` login path. The local
-  password verifies against the PHC field stored on the Identity.
+- The LDAP, OIDC and OAuth providers in `server/auth` resolve login through
+  Identity with no remaining `User.findOne({ where: { email } })` login path.
+  A local login finds the User by `primaryEmail`, and the password verifies
+  against the PHC field stored on that User's local Identity.
 - An account an Admin creates holds at least one Identity.
 - Editing a provider's address keeps its identifier, logins through it resolve
   to the same Identities, and the edit writes an audit entry. A provider added
@@ -262,8 +276,8 @@ Identities disagree changes no role.
   Identities, also when it reuses the config id.
 - Deleting a provider warns that its Users lose that login. It is refused only
   when it would leave no User with the Admin role holding a working Identity.
-  An Identity at a provider that was deleted earlier does not count as
-  working.
+  Disabling a provider is refused on the same condition. An Identity at a
+  provider that was deleted or is disabled does not count as working.
 - An unknown identity is attached to a User only after the person signs in
   with one of that User's existing credentials, or when an Admin attaches it,
   and never because the email addresses match, apart from the placeholder
@@ -291,10 +305,11 @@ Identities disagree changes no role.
   0002), lowering that Admin's role, or deleting that Admin's account. A login
   whose claims would lower that Admin's role leaves it unchanged.
 - Removing a User's last working Identity is rejected, and an Identity at a
-  deleted provider does not count as working. A signed-in user, Admin or not,
-  can remove one of their own Identities from the profile page, but not the
-  last working one and not one that began as a placeholder (ADR 0003). Giving
-  a User a second local Identity is rejected by every route.
+  provider that was deleted or is disabled does not count as working. A
+  signed-in user, Admin or not, can remove one of their own Identities from
+  the profile page, but not the last working one and not one that began as a
+  placeholder (ADR 0003). Giving a User a second local Identity is rejected by
+  every route.
 - With a provider's create switch off, a first-time login with no matching
   User creates no account.
 - On a provider with group mappings, a login in no mapped group is rejected

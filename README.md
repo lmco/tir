@@ -59,6 +59,15 @@ DATABASE_PASSWORD= # Required: Postgres User Password
 DATABASE_NAME= # Required: Database Name for TIR
 ```
 
+#### `.env` for the audit record
+
+```ini
+AUDIT_FAILURE_POLICY= # Optional: strict (default) or available
+TRUSTED_PROXY_DEPTH= # Optional: Number of trusted reverse proxies in front of TIR. Defaults to 0
+```
+
+Both are optional and read once when TIR starts. `.env.example` describes each value and where audit events are written.
+
 > **Note:** If passwords (`INIT_PASSWORD`, `DATABASE_PASSWORD`) or keys contain special characters like `$` or `#`, enclose the value in single quotes (e.g., `INIT_PASSWORD='my$ecurePassword'`). This prevents Docker Compose and most environment loaders from misinterpreting `$` as a variable substitution. The Nuxt dev server still evaluates `$` within quotes, so avoid `$` and `${` followed by a letter or `_` in these values.
 
 #### Initialize Database

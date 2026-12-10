@@ -22,7 +22,7 @@
       ></div>
 
       <!-- Breadcrumb -->
-      <nav class="flex pb-5" aria-label="Breadcrumb">
+      <nav class="flex pb-5" aria-label="Breadcrumb" :inert="openingFavoriteTier">
         <ol role="list" class="flex items-center space-x-4">
           <li>
             <div>
@@ -71,6 +71,7 @@
             type="button"
             class="inline-flex items-center gap-x-1.5 rounded-md border border-indigo-500 px-3 py-1.5 text-sm font-semibold text-indigo-600 shadow-sm hover:bg-indigo-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-white"
             @click="[(addCompany = true), (edit = false), (companyName = null)]"
+            :disabled="openingFavoriteTier"
           >
             <PlusIcon class="-ml-0.5 size-5 rounded-md" aria-hidden="true" />
             {{ companyTerm }}
@@ -79,6 +80,7 @@
             type="button"
             class="ml-3 inline-flex items-center gap-x-1.5 rounded-md border border-green-500 px-3 py-1.5 text-sm font-semibold text-green-600 shadow-sm hover:bg-green-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-white"
             @click="[(addBoundary = true), (edit = false)]"
+            :disabled="openingFavoriteTier"
           >
             <PlusIcon class="-ml-0.5 size-5 rounded-md" aria-hidden="true" />
             {{ boundaryTerm }}
@@ -90,7 +92,11 @@
         <div class="flow-root">
           <div class="-mx-4 -my-2 sm:-mx-6 lg:-mx-8">
             <div class="inline-block min-w-full py-2 align-middle sm:px-6 lg:px-8">
-              <table class="min-w-full divide-y divide-gray-400/20 dark:divide-gray-200/10">
+              <table
+                class="min-w-full divide-y divide-gray-400/20 dark:divide-gray-200/10"
+                :inert="openingFavoriteTier"
+                :aria-busy="openingFavoriteTier"
+              >
                 <thead>
                   <tr class="hover:bg-gray-300 dark:hover:bg-gray-900/50">
                     <th
@@ -152,6 +158,9 @@
                         </span>
                       </a>
                     </th>
+                    <th scope="col" class="px-2 py-3.5">
+                      <span class="sr-only">Favorite</span>
+                    </th>
                     <th scope="col" class="relative py-3.5 pl-3 pr-0">
                       <span class="sr-only">Edit</span>
                     </th>
@@ -198,6 +207,20 @@
                     </td>
                     <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500 dark:text-white">
                       {{ formatDate(item.lastUpdate) }}
+                    </td>
+                    <td class="whitespace-nowrap px-2 py-4">
+                      <button
+                        type="button"
+                        :aria-pressed="isFavorite(item)"
+                        :aria-label="
+                          isFavorite(item) ? `Remove ${item.name} from favorites` : `Add ${item.name} to favorites`
+                        "
+                        class="text-gray-400 hover:text-yellow-400"
+                        @click.stop="toggleFavorite(item)"
+                      >
+                        <StarIcon v-if="isFavorite(item)" class="h-5 w-5 fill-yellow-400 text-yellow-400" />
+                        <StarIcon v-else class="h-5 w-5" />
+                      </button>
                     </td>
                     <td class="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm sm:pr-0">
                       <Menu as="div" class="relative ml-auto">
@@ -767,7 +790,9 @@
                                     class="relative w-full cursor-default rounded-md bg-white py-1.5 pl-3 pr-10 text-left text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:text-sm sm:leading-6"
                                   >
                                     <span class="inline-flex w-full truncate">
-                                      <span class="truncate text-xs">{{ editPolicyDoc?.title ?? "Select an RMF version" }}</span>
+                                      <span class="truncate text-xs">{{
+                                        editPolicyDoc?.title ?? "Select an RMF version"
+                                      }}</span>
                                       <!-- <span class="text-xs truncate"> Classified </span> -->
                                       <!-- <span class="ml-2 truncate text-gray-500">{{ base.date }}</span> -->
                                     </span>
@@ -1194,6 +1219,7 @@ import {
   HomeIcon,
   CheckIcon,
   ChevronUpDownIcon,
+  StarIcon,
 } from "@heroicons/vue/20/solid";
 import {
   Dialog,
@@ -1224,7 +1250,10 @@ import { DateTime } from "luxon";
 import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
 import { useAliasStore } from "~/stores/AliasStorage";
 const aliasStore = useAliasStore();
-
+const route = useRoute();
+const router = useRouter();
+const favoriteTierId = route.query.favoriteTierId;
+const openingFavoriteTier = ref(Boolean(favoriteTierId));
 const showErrorNotification = ref(false);
 const errorObject = ref();
 const errorName = ref("");
@@ -1253,6 +1282,65 @@ const companyDetails = {
 
 const boundaryTerm = aliasStore.BoundaryAlias;
 const companyTerm = aliasStore.CompanyAlias;
+const favorites = ref();
+
+let isUnmounted = false;
+
+onBeforeUnmount(() => {
+  isUnmounted = true;
+});
+
+let isLeavingRoute = false;
+
+onBeforeRouteLeave(() => {
+  isLeavingRoute = true;
+});
+
+let latestFavoritesRequest = 0;
+const loadFavorites = async () => {
+  const request = ++latestFavoritesRequest;
+  const response = await $fetch("/api/favorites/list");
+  if (request === latestFavoritesRequest) {
+    favorites.value = response;
+  }
+};
+
+onMounted(async () => {
+  try {
+    await loadFavorites();
+  } catch (err) {
+    errorObject.value = err;
+    showErrorNotification.value = true;
+    setTimeout(() => (showErrorNotification.value = false), 6000);
+  }
+
+  if (favoriteTierId) {
+    try {
+      const opened = await loadFavoriteTier(Number(favoriteTierId));
+
+      if (opened && !isUnmounted && !isLeavingRoute && route.query.favoriteTierId === favoriteTierId) {
+        const query = { ...route.query };
+        delete query.favoriteTierId;
+
+        await router.replace({ path: route.path, query, hash: route.hash });
+      }
+    } finally {
+      openingFavoriteTier.value = false;
+    }
+  }
+});
+
+const isFavorite = (item) => {
+  if (!favorites.value) {
+    return false;
+  }
+
+  if (item.type === "Company") {
+    return favorites.value.FavoriteTiers.some((tier) => tier.id === item.id);
+  }
+
+  return favorites.value.FavoriteBoundaries.some((boundary) => boundary.id === item.id);
+};
 
 const warnings = ref([]);
 const showWarnings = ref(false);
@@ -1281,6 +1369,39 @@ for (let i = 0; i < boundaryList.value.length; i++) {
   boundaryList.value[i].type = "Boundary";
   tierList.value.push(boundaryList.value[i]);
 }
+
+const toggleFavorite = async (item) => {
+  try {
+    if (isFavorite(item)) {
+      if (item.type === "Company") {
+        await $fetch(`/api/favorites/tiers/${item.id}`, {
+          method: "DELETE",
+        });
+      } else {
+        await $fetch(`/api/favorites/boundaries/${item.id}`, {
+          method: "DELETE",
+        });
+      }
+    } else if (item.type === "Company") {
+      await $fetch(`/api/favorites/tiers/${item.id}`, {
+        method: "POST",
+      });
+    } else {
+      await $fetch(`/api/favorites/boundaries/${item.id}`, {
+        method: "POST",
+      });
+    }
+
+    await loadFavorites();
+  } catch (error) {
+    errorObject.value = error;
+    showErrorNotification.value = true;
+
+    setTimeout(() => {
+      showErrorNotification.value = false;
+    }, 6000);
+  }
+};
 
 const { data: get } = await useFetch("/api/tiers/get", {
   method: "POST",
@@ -1327,6 +1448,55 @@ async function checkTier(id, companyName, parentId) {
     errorObject.value = error;
     showErrorNotification.value = true;
     setTimeout(() => (showErrorNotification.value = false), 6000);
+  }
+}
+
+async function loadFavoriteTier(id) {
+  try {
+    const breadcrumbPages = [];
+    let currentTierId = id;
+
+    while (currentTierId !== null) {
+      const tier = await $fetch("/api/tiers/get", {
+        method: "POST",
+        body: {
+          id: currentTierId,
+        },
+      });
+
+      if (!tier?.length) {
+        throw new Error("This favorite or one of its parent companies no longer exists.");
+      }
+
+      const company = tier[0];
+
+      breadcrumbPages.unshift({
+        name: company.name,
+        tierId: company.id,
+        parentId: company.parentId,
+      });
+
+      currentTierId = company.parentId;
+    }
+    if (isUnmounted) return false;
+
+    await updateList(id);
+
+    if (isUnmounted) return false;
+
+    pages.value.length = 0;
+    for (const page of breadcrumbPages) {
+      addBreadcrumb(page);
+    }
+    tierId.value = id;
+    return true;
+  } catch (error) {
+    if (isUnmounted) return false;
+
+    errorObject.value = error;
+    showErrorNotification.value = true;
+    setTimeout(() => (showErrorNotification.value = false), 6000);
+    return false;
   }
 }
 

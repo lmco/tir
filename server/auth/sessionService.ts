@@ -1,29 +1,47 @@
 import { randomBytes } from "crypto";
 import { H3Event, setCookie, getCookie } from "h3";
 import { DateTime } from "luxon";
+import type { Transaction } from "sequelize";
 import { Session, User, UserRole } from "../../db/models";
+import { auditSessionStart } from "../audit/audit";
 
 const SESSION_COOKIE_NAME = "tirsession";
 const SESSION_EXPIRY_HOURS = 2;
 const SESSION_EXTEND_THRESHOLD_HOURS = SESSION_EXPIRY_HOURS / 2;
 
 export class SessionService {
-  async createSession(UserId: number, event: H3Event, data: Record<string, any> = {}) {
-    await this.deleteSessionsForUser(UserId);
+  async createSession(
+    user: { id: number; email: string },
+    event: H3Event,
+    data: Record<string, any> = {},
+  ) {
+    const id = await this.openSession(user, event, data);
+    this.setSessionCookie(event, id);
+    return id;
+  }
 
-    const id = randomBytes(32).toString("hex");
-    const expiresAt = DateTime.now().plus({ hours: SESSION_EXPIRY_HOURS }).toISO();
+  openSession(
+    user: { id: number; email: string },
+    event: H3Event,
+    data: Record<string, any> = {},
+    changeTransaction?: Transaction,
+  ) {
+    const authMethod = data.authMethod || "local";
+    return auditSessionStart(
+      event,
+      {
+        action: "auth.login",
+        outcome: "success",
+        actor: user,
+        authMethod,
+        target: { type: "User", id: user.id, label: user.email, affectedUserId: user.id },
+      },
+      (transaction) => this.insertSession(user.id, { ...data, authMethod }, transaction),
+      changeTransaction,
+    );
+  }
 
-    await Session.create({
-      id,
-      UserId,
-      expiresAt,
-      authMethod: data.authMethod || "local",
-      ipAddress: data.ipAddress,
-      userAgent: data.userAgent,
-      loginTime: DateTime.now().toISO(),
-    });
-
+  setSessionCookie(event: H3Event, id: string) {
     // A session cookie with no maxAge: the Session row is the only clock, so an
     // extension written during server-side rendering needs no cookie to reach the browser.
     setCookie(event, SESSION_COOKIE_NAME, id, {
@@ -32,7 +50,28 @@ export class SessionService {
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
     });
+  }
 
+  private async insertSession(
+    UserId: number,
+    data: Record<string, any>,
+    transaction?: Transaction,
+  ) {
+    await Session.destroy({ where: { UserId }, transaction });
+
+    const id = randomBytes(32).toString("hex");
+    await Session.create(
+      {
+        id,
+        UserId,
+        expiresAt: DateTime.now().plus({ hours: SESSION_EXPIRY_HOURS }).toISO(),
+        authMethod: data.authMethod,
+        ipAddress: data.ipAddress,
+        userAgent: data.userAgent,
+        loginTime: DateTime.now().toISO(),
+      },
+      { transaction },
+    );
     return id;
   }
 
@@ -64,7 +103,7 @@ export class SessionService {
     await Session.destroy({ where: { id } });
   }
 
-  async deleteSessionsForUser(userId: number) {
-    await Session.destroy({ where: { UserId: userId } });
+  async deleteSessionsForUser(userId: number, transaction?: Transaction) {
+    await Session.destroy({ where: { UserId: userId }, transaction });
   }
 }

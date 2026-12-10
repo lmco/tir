@@ -9,6 +9,8 @@ import {
   Association,
   type HasManyAddAssociationMixin,
   type ForeignKey,
+  type BelongsToManyAddAssociationMixin,
+  type BelongsToManyRemoveAssociationMixin,
 } from "sequelize";
 import type {
   Boundary,
@@ -16,6 +18,7 @@ import type {
   Identity,
   Milestone,
   Theme,
+  Tier,
   Timezone,
   UserRole,
 } from ".";
@@ -39,6 +42,12 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
   declare Milestones?: NonAttribute<Milestone[]>;
   declare Identities?: NonAttribute<Identity[]>;
   declare addEvaluationItem: HasManyAddAssociationMixin<EvaluationItem, number>;
+  
+  declare addFavoriteTier: BelongsToManyAddAssociationMixin<Tier, number>;
+  declare removeFavoriteTier: BelongsToManyRemoveAssociationMixin<Tier, number>;
+
+  declare addFavoriteBoundary: BelongsToManyAddAssociationMixin<Boundary, number>;
+  declare removeFavoriteBoundary: BelongsToManyRemoveAssociationMixin<Boundary, number>;
 
   declare UserRole: NonAttribute<UserRole>;
 

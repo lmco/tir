@@ -136,8 +136,20 @@ export class OAuthAuthProvider extends AuthProvider {
   }
 
   async handleCallback(event: H3Event) {
-    const { profile, userGroups } = await this.resolveFromCode(event);
-    const userRoleId = resolveRole(userGroups, this.groupMappings, this.config.groupMappings);
+    const resolved = await this.resolveFromCode(event).catch(async (error) => {
+      await this.auditRefusedLogin(event, "oauth", "callback rejected", "", {
+        cause: error.message,
+      });
+      throw error;
+    });
+    const { profile, userGroups } = resolved;
+    let userRoleId: number | null;
+    try {
+      userRoleId = resolveRole(userGroups, this.groupMappings, this.config.groupMappings);
+    } catch (error) {
+      await this.auditRefusedLogin(event, "oauth", "not in a permitted group", profile.email);
+      throw error;
+    }
     return this.finalizeLogin(event, profile, "oauth", userRoleId);
   }
 

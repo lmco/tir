@@ -27,9 +27,7 @@ export default defineEventHandler(async (event) => {
     const ldapProvider = authService.getProvider(`ldap:${providerId}`);
     const result = await ldapProvider.authenticate(event, credentials);
 
-    if (!result) {
-      throw new H3Error("Invalid LDAP credentials");
-    }
+    if (!result) return { success: false, message: "Invalid LDAP credentials" };
 
     return { success: true, message: "Authenticated via LDAP", sessionId: result.sessionId, userId: result.user.id };
   } catch (error) {

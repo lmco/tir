@@ -8,15 +8,15 @@ decision-makers: Mark Rivera
 
 ## Context and Problem Statement
 
-ADR 0001 moves login onto an Identity table resolved by provider and external
-key. Like ADR 0001, this ADR takes as its starting point main after
+ADR 0001 moves external login onto an Identity table resolved by provider and
+external key. Like ADR 0001, this ADR takes as its starting point main after
 lmco/tir#14.
 
 The external keys are not stored today. OIDC checks the subject and discards
 it, LDAP binds with the DN, OAuth keeps no account id, and each then finds the
-User by email. No release separates lmco/tir#14 from Phase 1, so no deployment
-has a period in which the keys could be collected first. So the Phase 1
-migration cannot fill the keys in, and without a bridge every existing
+User by email. No deployed release separates lmco/tir#14 from Phase 1, so no
+deployment has a period in which the keys could be collected first. So the
+Phase 1 migration cannot fill the keys in, and without a bridge every existing
 external user would arrive after the cutover as an unrecognised identity. ADR
 0001 would then ask each of them to sign in with an existing credential, which
 an account with only an external login does not have. The same gap exists
@@ -49,16 +49,19 @@ because it carries every working login across the cutover, trusts an email
 match for a single login instead of indefinitely, and leaves a recovery that
 does not depend on the person being able to sign in.
 
-The migration creates a local Identity for each User with a stored password
-and, for each User whose sign-in method is an external one, a placeholder
-Identity for that method holding the User's email at migration and no key. The
-sign-in method is the account's single method under ADR 0004, which keeps it
-in the `creationMethod` column, changes it only through the method switch, and
+The migration creates a local Identity for each User with a readable stored
+password and, for each User whose sign-in method is an external one, a
+placeholder Identity for that method holding the User's email at migration and
+no key. A stored password the migration cannot read, one with no salt or one
+that is not a hash TIR writes, does not sign in today either. It is not
+carried over, and the migration logs and flags the account. The sign-in method
+is the account's single method under ADR 0004, which keeps it in the
+`creationMethod` column, changes it only through the method switch, and
 refuses a login through any other method. Without that rule the column would
 only say how the account was created. ADR 0004 also keeps a stored password
 working as a local fallback after a switch away from Local, until the first
-login through the new method clears it, so a local Identity for every stored
-password carries over what works at the cutover.
+login through the new method clears it, so a local Identity for every readable
+stored password carries over what works at the cutover.
 
 Nothing records which provider an account uses, so a placeholder is pinned to
 the providers of its method that are enabled when the migration runs, a single
@@ -77,24 +80,25 @@ differs. Addresses are compared exactly, case included, as today's lookup and
 the unique `email` column do, here and for the reservation below. Where the
 provider's verified-email setting from lmco/tir#14 is on, an address the
 provider reports as unverified binds nothing. An address the provider says
-nothing about is accepted, as it is at sign-in today. This is the one place a
-login is tied to a User by email. When no provider of an account's method is
-enabled at migration, no placeholder is created. The migration logs and flags
-every account it leaves without an Identity, so the operator can see who will
-need help signing in. That is an account with no stored password whose method
-either has no enabled provider or is Local, which ADR 0004 allows after a
-switch to Local until a password is set. An Admin attaches an Identity to such
-an account as to any User (ADR 0001), an Admin's account included.
+nothing about is accepted, as it is at sign-in today. This is the one place an
+external login is tied to a User by email. When no provider of an account's
+method is enabled at migration, no placeholder is created. The migration logs
+and flags every account it leaves without an Identity, so the operator can see
+who will need help signing in. That is an account with no readable stored
+password whose method either has no enabled provider or is Local, which ADR
+0004 allows after a switch to Local until a password is set. An Admin attaches
+an Identity to such an account as to any User (ADR 0001), an Admin's account
+included.
 
 The migration also logs and flags every provider it pins a placeholder to
 whose verified-email setting is off, and every LDAP provider it pins one to,
 because a placeholder at such a provider binds on an address the provider has
 not verified. The flag arrives with the cutover and not ahead of it, because
-the verified-email setting comes in the same upgrade and no earlier release
-exists in which to set it. Acting on it is the operator's first step after the
-upgrade: turn the setting on, or confirm that users of the directory cannot
-edit their own mail attribute. Until then a placeholder at a flagged provider
-can be bound on an unverified address.
+the verified-email setting comes in the same upgrade and no earlier release is
+deployed in which to set it. Acting on it is the operator's first step after
+the upgrade: turn the setting on, or confirm that users of the directory
+cannot edit their own mail attribute. Until then a placeholder at a flagged
+provider can be bound on an unverified address.
 
 An email must never name two accounts at a login. An address held by a
 placeholder is reserved for as long as the placeholder exists, bound or not,
@@ -177,10 +181,11 @@ included. With the create switch off, this is how the person's first login
 through their provider reaches the account the Admin made.
 
 For the lockout guard and the last-working-Identity rule in ADR 0001, an
-unbound placeholder counts as a working Identity at every provider in its pin,
-and a retired merge source is not a live account. An unbound placeholder that
-a merge moved does not count, since it binds only after a sign-in with another
-of the target's credentials and so cannot be the account's only way in.
+unbound placeholder counts as a working Identity at every provider in its pin
+that exists and is enabled, and a retired merge source is not a live account.
+An unbound placeholder that a merge moved does not count, since it binds only
+after a sign-in with another of the target's credentials and so cannot be the
+account's only way in.
 
 ### Consequences
 
@@ -260,11 +265,12 @@ of the target's credentials and so cannot be the account's only way in.
   placeholder is pinned to it.
 - The migration log names every provider that has a placeholder pinned to it
   and either has its verified-email setting off or is an LDAP provider.
-- Every User with a stored password holds a local Identity after the
-  migration.
+- Every User with a readable stored password holds a local Identity after the
+  migration. An unreadable one is not carried over, and the migration logs and
+  flags the account.
 - No placeholder is created for an account whose method had no enabled
   provider at migration. The migration logs every account it leaves with no
-  Identity, including a Local account with no stored password.
+  Identity, including a Local account with no readable stored password.
 - An Admin resetting a bound placeholder clears its key, bound provider and
   stored claims and writes an audit entry, on an Admin's account as on any
   other. It does not change the global role, and it changes no password except
@@ -308,7 +314,7 @@ of the target's credentials and so cannot be the account's only way in.
   have one attached by an Admin.
 - For the lockout guard and the last-working-Identity rule in ADR 0001, an
   unbound placeholder counts as a working Identity at every provider in its
-  pin, unless a merge moved it.
+  pin that exists and is enabled, unless a merge moved it.
 
 ## Pros and Cons of the Options
 
@@ -339,5 +345,5 @@ Bridge for Phase 1 of ADR 0001. Reads the sign-in method that ADR 0004 defines.
 
 Recording the external key at each login ahead of Phase 1 would let the
 migration fill in real keys and leave placeholders only for accounts that did
-not sign in. It was left out because no release separates lmco/tir#14 from
-Phase 1, so no deployment would collect any.
+not sign in. It was left out because no deployed release separates lmco/tir#14
+from Phase 1, so no deployment would collect any.
