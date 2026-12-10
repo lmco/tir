@@ -1,4 +1,5 @@
 import { useNotificationStore } from "~/stores/NotificationStore";
+import type { ApiErrorData } from "~/types/apiError";
 const NOT_AUTHENTICATED = 401;
 
 export const useAlertsStore = defineStore("alerts", {
@@ -15,11 +16,16 @@ export const useAlertsStore = defineStore("alerts", {
     
     reportError(title: string, error: unknown) {
       const requestError = error as {
-        data?: { statusMessage?: string };
+        data?: { statusMessage?: string; data?: ApiErrorData };
         message?: string;
       };
+      const apiError = requestError?.data?.data;
       const message =
-        requestError?.data?.statusMessage || requestError?.message || "The request failed.";
+        apiError?.issues?.[0]?.message ||
+        apiError?.message ||
+        requestError?.data?.statusMessage ||
+        requestError?.message ||
+        "The request failed.";
 
       useNotificationStore().addNotification({ type: "error", title, message });
     },

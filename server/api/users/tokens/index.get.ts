@@ -1,5 +1,5 @@
-import { Token } from "../../../../db/models";
-import { requireSessionUser } from "../../../utils/permissionCheck";
+import { Token } from "~/db/models";
+import { requireSessionUser } from "~/server/utils/permissionCheck";
 
 export default defineEventHandler(async (event) => {
   const { user } = await requireSessionUser(event);

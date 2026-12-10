@@ -222,6 +222,7 @@
                   </button>
                   <button
                     type="submit"
+                    :disabled="creatingToken"
                     class="rounded-md bg-indigo-500 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
                   >
                     Generate
@@ -474,29 +475,32 @@ const {
   data: currentToken,
   refresh: refreshTokens,
   error: tokenListError,
-} = await useFetch("/api/users/token");
+} = await useFetch("/api/users/tokens");
 
 onMounted(() => {
   if (tokenListError.value) alertsStore.reportError("Could not load API tokens", tokenListError.value);
 });
 
+const deletedTokenIds = ref([]);
 const sortedTokens = computed(() => {
   if (!currentToken.value) {
     return [];
   }
   return currentToken.value
-    .slice()
+    .filter((token) => !deletedTokenIds.value.includes(token.id))
     .sort((a, b) => DateTime.fromISO(b.creationDate).toMillis() - DateTime.fromISO(a.creationDate).toMillis());
 });
 
 const formatTokenDate = (iso) => DateTime.fromISO(iso).toLocaleString(DateTime.DATE_MED);
 
+const creatingToken = ref(false);
 async function generateToken() {
-  if (!tokenName.value.trim() || !expirationDate.value) {
+  if (creatingToken.value || !tokenName.value.trim() || !expirationDate.value) {
     return;
   }
+  creatingToken.value = true;
   try {
-    myTokenName.value = await $fetch("/api/users/token/create", {
+    myTokenName.value = await $fetch("/api/users/tokens", {
       method: "POST",
       body: {
         name: tokenName.value,
@@ -507,9 +511,20 @@ async function generateToken() {
     tokenEdit.value = false;
     tokenName.value = "";
     expirationDate.value = "";
+    const { token: _secret, ...created } = myTokenName.value;
+    const listBeforeRefresh = [
+      { ...created, creationDate: DateTime.now().toISO(), lastUsedAt: null },
+      ...(currentToken.value ?? []),
+    ];
     await refreshTokens();
+    if (tokenListError.value) {
+      currentToken.value = listBeforeRefresh;
+      alertsStore.reportError("Could not refresh the API token list", tokenListError.value);
+    }
   } catch (error) {
     alertsStore.reportError("Token creation failed", error);
+  } finally {
+    creatingToken.value = false;
   }
 }
 
@@ -530,12 +545,11 @@ const copyToClipboard = async (text) => {
 
 // Logic for the delete method in the Tokens
 const deleteTheToken = async (tokenId) => {
-  const prevToken = [...currentToken.value];
-  currentToken.value = currentToken.value.filter((token) => token.id !== tokenId);
+  deletedTokenIds.value = [...deletedTokenIds.value, tokenId];
   try {
-    await $fetch("/api/users/token/token", { method: "DELETE", body: { id: tokenId } });
+    await $fetch(`/api/users/tokens/${tokenId}`, { method: "DELETE" });
   } catch (error) {
-    currentToken.value = prevToken;
+    deletedTokenIds.value = deletedTokenIds.value.filter((id) => id !== tokenId);
     alertsStore.reportError("Token deletion failed", error);
   }
 };
