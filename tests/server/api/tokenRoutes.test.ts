@@ -624,6 +624,47 @@ describe("setting a password", () => {
   });
 });
 
+describe("deleting an account", () => {
+  test("writes one token.delete for each of its tokens, after the account entry", async () => {
+    const first = await tokenFor(leela, "first");
+    const second = await tokenFor(leela, "second");
+    const frys = await tokenFor(fry, "fry-ci");
+
+    await deleteUser(await signedIn(admin, { body: { id: leela.id } }));
+
+    expect(await Token.count({ where: { UserId: leela.id } })).toBe(0);
+    expect(await Token.findByPk(frys.row.id)).not.toBeNull();
+    expect(await entries()).toMatchObject([
+      { action: "user.delete", actorUserId: admin.id, targetUserId: leela.id },
+      {
+        action: "token.delete",
+        actorUserId: admin.id,
+        targetUserId: leela.id,
+        targetId: String(first.row.id),
+        detail: { reason: "account deleted" },
+      },
+      { action: "token.delete", targetId: String(second.row.id) },
+    ]);
+  });
+
+  test("writes only the account entry when the account has no tokens", async () => {
+    await deleteUser(await signedIn(admin, { body: { id: leela.id } }));
+
+    expect(await entries()).toMatchObject([{ action: "user.delete" }]);
+  });
+
+  test("keeps the account and its tokens when an entry cannot be written", async () => {
+    const { plaintext } = await tokenFor(leela);
+    entryCannotBeWritten();
+
+    await expect(
+      deleteUser(await signedIn(admin, { body: { id: leela.id } })),
+    ).rejects.toMatchObject({ statusCode: 503 });
+
+    await expect(listUsers(withToken(plaintext))).resolves.toHaveLength(3);
+  });
+});
+
 test("the token and its hash appear in no log line and no audit entry", async () => {
   const created = await createToken(
     await signedIn(leela, { body: { name: "ci", expiresAt: NEXT_MONTH } }),

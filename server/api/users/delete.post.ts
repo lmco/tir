@@ -1,9 +1,11 @@
 import { User } from "../../../db/models/user";
+import { Token } from "../../../db/models/token";
 import { SessionService } from "~/server/auth/sessionService";
 import { anyAdminCanSignIn, LOCKOUT_REFUSAL } from "~/server/auth/signInMethod";
 import { availableMethods, loadAuthConfig } from "~/server/utils/config/authConfig";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
 import { audit } from "~/server/audit/audit";
+import { tokenAuditTarget } from "~/server/utils/token";
 
 const sessionService = new SessionService();
 
@@ -38,6 +40,14 @@ export default defineEventHandler(async (event) => {
       const account = await User.findByPk(user.id, { transaction, lock: transaction.LOCK.UPDATE });
       if (!account) throw createError({ statusCode: 404, statusMessage: "User not found." });
       await sessionService.deleteSessionsForUser(user.id, transaction);
+      const deletedTokens = await Token.findAll({
+        where: { UserId: user.id },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (deletedTokens.length > 0) {
+        await Token.destroy({ where: { UserId: user.id }, transaction });
+      }
       await account.destroy({ transaction });
       await audit(
         event,
@@ -49,6 +59,18 @@ export default defineEventHandler(async (event) => {
         },
         transaction,
       );
+      for (const token of deletedTokens) {
+        await audit(
+          event,
+          {
+            action: "token.delete",
+            outcome: "success",
+            target: tokenAuditTarget(token),
+            detail: { reason: "account deleted" },
+          },
+          transaction,
+        );
+      }
     });
   });
   return { success: 1 };
