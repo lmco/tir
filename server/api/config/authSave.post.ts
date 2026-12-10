@@ -2,7 +2,6 @@ import {
   saveAuthConfig,
   loadAuthConfig,
   hasEnabledProvider,
-  availableMethods,
   providersNeedingSecretReentry,
   providerChanges,
   providerUid,
@@ -12,10 +11,16 @@ import {
   AuthConfigValidationError,
 } from "~/server/utils/config/validateAuthConfig";
 import { getAuthServiceManager } from "~/server/auth/authServiceManager";
-import { anyAdminCanSignIn, LOCKOUT_REFUSAL } from "~/server/auth/signInMethod";
+import { LOCKOUT_REFUSAL } from "~/server/auth/signInMethod";
+import { signInAvailability } from "~/server/auth/identityGuard";
+import { changeLocksOut } from "~/server/auth/identityGuardState";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
-import { User } from "~/db/models";
 import { audit } from "~/server/audit/audit";
+
+function availabilityDetail(config: Parameters<typeof signInAvailability>[0]) {
+  const { local, providerUids } = signInAvailability(config);
+  return { local, providerUids: [...providerUids].sort() };
+}
 
 export default defineEventHandler(async (event) => {
   await requireAdmin(event);
@@ -50,21 +55,19 @@ export default defineEventHandler(async (event) => {
       });
     }
 
-    // Only a change that takes the last way in away is refused, so a broken setup can still be repaired.
-    const admins = await User.findAll({
-      where: { UserRoleId: 1 },
-      attributes: ["UserRoleId", "creationMethod", "password"],
-    });
-    const couldBefore = anyAdminCanSignIn(admins, availableMethods(current));
-    if (couldBefore && !anyAdminCanSignIn(admins, availableMethods(resulting))) {
+    const change = { type: "signInSettingsSaved", config: resulting } as const;
+    const locksOut = await sequelize.transaction((transaction) =>
+      changeLocksOut(change, current, transaction),
+    );
+    if (locksOut) {
       await audit(event, {
         action: "provider.update",
         outcome: "denied",
         target: { type: "AuthProvider" },
         detail: {
           reason: "lockout guard",
-          from: availableMethods(current),
-          to: availableMethods(resulting),
+          from: availabilityDetail(current),
+          to: availabilityDetail(resulting),
         },
       });
       throw createError({ statusCode: 400, message: LOCKOUT_REFUSAL });

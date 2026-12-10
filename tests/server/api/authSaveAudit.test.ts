@@ -1,45 +1,15 @@
-import { rmSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { createError } from "h3";
-import { DataTypes, type Sequelize } from "sequelize";
-import { up as createAuditLog } from "../../../db/migrations/2026.12.02T00.00.00.AuditLog.js";
-import { setAuditActor } from "../../../server/audit/audit";
-import { auditLogger } from "../../../server/audit/auditLogger";
-import { loadAuthConfig } from "../../../server/utils/config/authConfig";
-import { AuditLog } from "../../../db/models/auditLog";
-import { TirConfig } from "../../../db/models/tirConfig";
-import { User } from "../../../db/models/user";
+import { hashLocalSecret } from "../../../server/auth/localSecret";
+import { ADMIN as ADMIN_ROLE, openIdentityDb, type IdentityDb } from "../helpers/identityDb";
 
-const db = await vi.hoisted(async () => {
-  const { Sequelize } = await import("sequelize");
-  const { mkdtempSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
-  const { join } = await import("node:path");
-  const dir = mkdtempSync(join(tmpdir(), "tir-provider-audit-"));
-  const oneConnectionLikeTheAppSqlitePool = { max: 1, min: 0, acquire: 2000, idle: 0 };
-  const sequelize = new Sequelize({
-    dialect: "sqlite",
-    storage: join(dir, "providers.sqlite"),
-    logging: false,
-    pool: oneConnectionLikeTheAppSqlitePool,
-  });
-  const stampLikeTheAppHooks = (row: any) => {
-    row.lastUpdate ??= "2026-12-08T00:00:00.000Z";
-    row.creationDate ??= "2026-12-08T00:00:00.000Z";
-  };
-  sequelize.addHook("beforeValidate", stampLikeTheAppHooks);
+vi.hoisted(() => {
   Object.assign(globalThis, {
-    sequelize,
     defineEventHandler: (handler: unknown) => handler,
     readBody: (event: any) => Promise.resolve(event.body),
   });
-  return { dir, sequelize: sequelize as Sequelize };
 });
 
-vi.mock("~/db/models", async () => ({
-  AuditLog: (await import("../../../db/models/auditLog")).AuditLog,
-  User: (await import("../../../db/models/user")).User,
-}));
 vi.mock("../../../server/audit/settings", () => ({
   auditSettings: () => ({ failurePolicy: "strict", trustedProxyDepth: 0, problems: [] }),
 }));
@@ -47,11 +17,36 @@ vi.mock("~/server/auth/authServiceManager", () => ({
   getAuthServiceManager: () => ({ reload: () => Promise.resolve() }),
 }));
 
-const saveAuthSettings = (await import("../../../server/api/config/authSave.post")).default as any;
-
 const CLIENT_SECRET = "keycloak-client-secret-value";
 const BIND_PASSWORD = "GoodNewsEveryone";
-const ADMIN = { id: 1, email: "admin@example.com" };
+const ADMIN = { id: 0, email: "admin@example.com" };
+
+let db: IdentityDb;
+let saveAuthSettings: any;
+let setAuditActor: typeof import("../../../server/audit/audit").setAuditActor;
+let auditLogger: typeof import("../../../server/audit/auditLogger").auditLogger;
+let loadAuthConfig: typeof import("../../../server/utils/config/authConfig").loadAuthConfig;
+let TirConfig: typeof import("../../../db/models/tirConfig").TirConfig;
+let AuditLog: typeof import("../../../db/models").AuditLog;
+
+beforeAll(async () => {
+  db = await openIdentityDb();
+  await db.addAuditAndSessionTables();
+  ({ AuditLog } = await import("../../../db/models"));
+  ({ TirConfig } = await import("../../../db/models/tirConfig"));
+  ({ setAuditActor } = await import("../../../server/audit/audit"));
+  ({ auditLogger } = await import("../../../server/audit/auditLogger"));
+  ({ loadAuthConfig } = await import("../../../server/utils/config/authConfig"));
+  saveAuthSettings = (await import("../../../server/api/config/authSave.post")).default;
+  const admin = await db.addUser({ email: ADMIN.email, UserRoleId: ADMIN_ROLE });
+  ADMIN.id = admin.id;
+  await db.Identity.create({
+    UserId: admin.id,
+    kind: "local",
+    secret: hashLocalSecret("Correct-Horse-1!", "pepper"),
+  });
+  vi.stubGlobal("createError", createError);
+});
 
 function save(body: Record<string, unknown>) {
   const event = {
@@ -75,47 +70,27 @@ const oidc = (overrides: Record<string, unknown> = {}) => ({
   sslInsecure: false,
   ...overrides,
 });
-const entries = async () =>
-  (await AuditLog.findAll({ order: [["id", "ASC"]] })).map((entry) => entry.get({ plain: true }));
+const entries = () => db.auditEntries();
 const everythingWritten = async () =>
   JSON.stringify([await entries(), vi.mocked(auditLogger.info).mock.calls]);
 const entryCannotBeWritten = () =>
   vi.spyOn(AuditLog, "create").mockRejectedValue(new Error("disk full"));
 
-beforeAll(async () => {
-  const UserRole = db.sequelize.define("UserRole", { name: DataTypes.TEXT }, { timestamps: false });
-  User.belongsTo(UserRole);
-  await createAuditLog({ context: db.sequelize });
-  await db.sequelize.sync();
-  await UserRole.bulkCreate([{ name: "Admin" }, { name: "User" }]);
-  await User.create({
-    ...ADMIN,
-    firstName: "A",
-    lastName: "B",
-    UserRoleId: 1,
-    password: "hash",
-  } as any);
-  vi.stubGlobal("createError", createError);
-});
-
 beforeEach(async () => {
   vi.restoreAllMocks();
   vi.spyOn(auditLogger, "info").mockImplementation(() => auditLogger);
   vi.spyOn(auditLogger, "error").mockImplementation(() => auditLogger);
-  await db.sequelize.query(`DELETE FROM "AuditLogs"`);
+  await db.clearAuditAndSessions();
   await TirConfig.destroy({ where: {} });
 });
 
-afterAll(async () => {
-  await db.sequelize.close();
-  rmSync(db.dir, { recursive: true, force: true });
-});
+afterAll(() => db.close());
 
 describe("saving the sign-in settings", () => {
   test("writes provider.create under the uid the save assigned, and never the secret", async () => {
     await save({ oidc: [oidc({ secret: CLIENT_SECRET })] });
 
-    const { uid } = (await loadAuthConfig()).oidc[0];
+    const { uid } = (await loadAuthConfig()).oidc[0]!;
     expect(await entries()).toMatchObject([
       {
         action: "provider.create",
@@ -137,7 +112,7 @@ describe("saving the sign-in settings", () => {
 
   test("writes provider.update with the old and new values and notes a secret entered again", async () => {
     await save({ oidc: [oidc({ secret: CLIENT_SECRET })] });
-    const { uid } = (await loadAuthConfig()).oidc[0];
+    const { uid } = (await loadAuthConfig()).oidc[0]!;
 
     await save({
       oidc: [oidc({ url: "https://other.example.com", secret: `${CLIENT_SECRET}-2` })],
@@ -166,7 +141,7 @@ describe("saving the sign-in settings", () => {
 
   test("writes provider.delete under the uid the provider had", async () => {
     await save({ oidc: [oidc({ secret: CLIENT_SECRET })] });
-    const { uid } = (await loadAuthConfig()).oidc[0];
+    const { uid } = (await loadAuthConfig()).oidc[0]!;
 
     await save({ oidc: [] });
 
@@ -233,5 +208,59 @@ describe("saving the sign-in settings", () => {
       actorUserId: ADMIN.id,
       detail: { reason: "lockout guard", from: { local: true }, to: { local: false } },
     });
+  });
+
+  test("switches Local sign-in off when an Admin has a working Identity at an enabled provider", async () => {
+    await save({ oidc: [oidc({ secret: CLIENT_SECRET })] });
+    const { uid } = (await loadAuthConfig()).oidc[0]!;
+    const identity = await db.Identity.create({
+      UserId: ADMIN.id,
+      kind: "oidc",
+      providerUid: uid,
+      externalKey: "sub-admin",
+    });
+
+    await save({ local: { enable: false } });
+
+    expect((await loadAuthConfig()).local.enable).toBe(false);
+    await identity.destroy();
+  });
+
+  test("refuses to disable the only provider an Admin can sign in through", async () => {
+    const ldap = {
+      id: "ldap-1",
+      label: "Directory",
+      enable: true,
+      url: "ldaps://ldap.example.com",
+      bindDn: "cn=admin",
+      password: BIND_PASSWORD,
+    };
+    await save({ oidc: [oidc({ secret: CLIENT_SECRET })], ldap: [ldap] });
+    const stored = await loadAuthConfig();
+    const [uid, ldapUid] = [stored.oidc[0]!.uid, stored.ldap[0]!.uid];
+    const identity = await db.Identity.create({
+      UserId: ADMIN.id,
+      kind: "oidc",
+      providerUid: uid,
+      externalKey: "sub-admin",
+    });
+    await save({ local: { enable: false } });
+
+    await expect(save({ oidc: [oidc({ enable: false, secretSet: true })] })).rejects.toMatchObject({
+      statusCode: 400,
+      message: "This change would leave no administrator able to sign in.",
+    });
+
+    expect((await loadAuthConfig()).oidc[0]!.enable).toBe(true);
+    expect((await entries()).at(-1)).toMatchObject({
+      action: "provider.update",
+      outcome: "denied",
+      detail: {
+        reason: "lockout guard",
+        from: { providerUids: [ldapUid, uid].sort() },
+        to: { providerUids: [ldapUid] },
+      },
+    });
+    await identity.destroy();
   });
 });
