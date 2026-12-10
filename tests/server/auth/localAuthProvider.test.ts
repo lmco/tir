@@ -83,6 +83,12 @@ const signIn = (email = FRY, password = PASSWORD) =>
 const setPassword = (userId: number, password = PASSWORD) =>
   db.inTransaction((transaction) => setLocalPassword(userId, password, SECRET_KEY, transaction));
 
+const resetEndingSessions = (userId: number) =>
+  db.inTransaction(async (transaction) => {
+    await setLocalPassword(userId, "Reset-By-Admin-2!", SECRET_KEY, transaction);
+    await db.Session.destroy({ where: { UserId: userId }, transaction });
+  });
+
 const accountWithPassword = async (UserRoleId = USER) => {
   const user = await db.addUser({ email: FRY, UserRoleId });
   await setPassword(user.id);
@@ -139,24 +145,36 @@ describe("a password login", () => {
     expect(await sessions()).toBe(1);
   });
 
-  test("under available is refused, and leaves no session, when the password changed before the session was saved", async () => {
+  test("under available writes its entry once the session is saved", async () => {
     settings.failurePolicy = "available";
-    const fry = await accountWithPassword();
-    const { Session } = db;
-    const create = Session.create.bind(Session);
-    vi.spyOn(Session, "create").mockImplementationOnce(async (...args: any[]) => {
-      await setPassword(fry.id, "Reset-By-Admin-2!");
-      return create(...args);
-    });
+    await accountWithPassword();
 
-    await expect(signIn()).rejects.toMatchObject({
-      statusCode: 401,
-      statusMessage: LOCAL_LOGIN_REFUSAL,
-    });
+    await signIn();
 
-    expect(await sessions()).toBe(0);
-    refusedWith("password changed during login", fry.id);
+    expect(await sessions()).toBe(1);
+    expect(await db.auditEntries()).toMatchObject([{ action: "auth.login", outcome: "success" }]);
   });
+
+  test.runIf(ON_POSTGRES).each(["strict", "available"])(
+    "under %s leaves no session when a reset that ends sessions runs between the check and the session",
+    async (policy) => {
+      settings.failurePolicy = policy;
+      const fry = await accountWithPassword();
+      const { Session } = db;
+      const create = Session.create.bind(Session);
+      let reset: Promise<unknown> = Promise.resolve();
+      vi.spyOn(Session, "create").mockImplementationOnce(async (...args: any[]) => {
+        reset = resetEndingSessions(fry.id);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return create(...args);
+      });
+
+      await expect(signIn()).resolves.toMatchObject({ userId: fry.id });
+      await reset;
+
+      expect(await sessions()).toBe(0);
+    },
+  );
 
   test.runIf(ON_POSTGRES)(
     "under strict holds a concurrent password reset until its session is saved",
