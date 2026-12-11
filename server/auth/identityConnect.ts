@@ -1,0 +1,197 @@
+import { createHash, randomBytes } from "node:crypto";
+import { Op, type Transaction } from "sequelize";
+import { Identity, PendingConnect } from "../../db/models";
+import { utcNow } from "../../db/models/identity";
+import { findProvider, holdsProvider } from "./accountCreation";
+import {
+  decidePendingConnect,
+  decideSignedInConnect,
+  pendingConnectExpiry,
+  type PendingConnectRefusal,
+  type ProviderState,
+  type SignedInConnectRefusal,
+} from "./connectDecision";
+import {
+  bindPlaceholder,
+  BindNeedsLockError,
+  loadLoginFacts,
+  loginClaims,
+  type ExternalLoginProfile,
+} from "./externalLogin";
+import type { SignInAvailability } from "./identityGuard";
+import { loginAddresses, type ExternalIdentityKind } from "./loginDecision";
+import type { AuthConfig } from "~/types/auth";
+
+export interface HeldLogin {
+  UserId: number;
+  kind: string;
+  providerUid: string;
+  externalKey: string;
+  email: string;
+  expiresAt: string;
+}
+
+export type PendingConnectResult =
+  | { outcome: "none" }
+  | { outcome: "connected"; identity: Identity; pending: HeldLogin }
+  | { outcome: "alreadyConnected"; pending: HeldLogin }
+  | { outcome: "refused"; reason: PendingConnectRefusal; pending: HeldLogin };
+
+export interface SignedInConnectSettings {
+  requireVerifiedEmail: boolean;
+  available: SignInAvailability;
+  underLockoutGuardLock: boolean;
+}
+
+export type SignedInConnectResult =
+  | { outcome: "connected" | "bound"; identity: Identity }
+  | { outcome: "alreadyConnected" }
+  | { outcome: "refused"; reason: SignedInConnectRefusal };
+
+const tokenId = (token: string) => createHash("sha256").update(token).digest("hex");
+
+function heldLogin(pending: PendingConnect): HeldLogin {
+  return {
+    UserId: pending.UserId,
+    kind: pending.kind,
+    providerUid: pending.providerUid,
+    externalKey: pending.externalKey,
+    email: pending.email,
+    expiresAt: pending.expiresAt,
+  };
+}
+
+function dropExpired(now: Date, transaction: Transaction) {
+  return PendingConnect.destroy({
+    where: { expiresAt: { [Op.lte]: now.toISOString() } },
+    transaction,
+  });
+}
+
+export async function holdPendingConnect(
+  login: ExternalLoginProfile,
+  userId: number,
+  transaction: Transaction,
+  now = new Date(),
+): Promise<{ token: string; expiresAt: string }> {
+  await dropExpired(now, transaction);
+  const token = randomBytes(32).toString("hex");
+  const expiresAt = pendingConnectExpiry(now);
+  await PendingConnect.create(
+    {
+      id: tokenId(token),
+      UserId: userId,
+      kind: login.kind,
+      providerUid: login.providerUid,
+      externalKey: login.externalKey,
+      email: loginAddresses(login.email)[0] ?? "",
+      ...loginClaims(login),
+      expiresAt,
+    },
+    { transaction },
+  );
+  return { token, expiresAt };
+}
+
+export async function heldLoginFor(
+  token: string | undefined,
+  transaction: Transaction,
+  now = new Date(),
+): Promise<HeldLogin | null> {
+  if (!token) return null;
+  const pending = await PendingConnect.findByPk(tokenId(token), { transaction });
+  if (!pending || Date.parse(pending.expiresAt) <= now.getTime()) return null;
+  return heldLogin(pending);
+}
+
+export async function dropPendingConnect(token: string | undefined, transaction: Transaction) {
+  if (!token) return;
+  await PendingConnect.destroy({ where: { id: tokenId(token) }, transaction });
+}
+
+export async function connectPendingLogin(
+  token: string | undefined,
+  userId: number,
+  config: Partial<AuthConfig>,
+  transaction: Transaction,
+  now = new Date(),
+): Promise<PendingConnectResult> {
+  if (!token) return { outcome: "none" };
+  const pending = await PendingConnect.findByPk(tokenId(token), { transaction });
+  if (!pending) return { outcome: "none" };
+  const taken = await PendingConnect.destroy({ where: { id: pending.id }, transaction });
+  if (taken !== 1) return { outcome: "none" };
+
+  const keyHolder = await Identity.findOne({
+    where: { providerUid: pending.providerUid, externalKey: pending.externalKey },
+    attributes: ["UserId"],
+    transaction,
+  });
+  const facts = {
+    keyHolderUserId: keyHolder?.UserId ?? null,
+    provider: providerState(config, pending.providerUid),
+    accountHoldsProvider: await holdsProvider(userId, pending.providerUid, transaction),
+  };
+  const decision = decidePendingConnect(pending, userId, facts, now);
+  const held = heldLogin(pending);
+  if (decision.outcome !== "attach") return { ...decision, pending: held };
+
+  const identity = await Identity.create(
+    {
+      UserId: userId,
+      kind: pending.kind as ExternalIdentityKind,
+      providerUid: pending.providerUid,
+      externalKey: pending.externalKey,
+      boundAt: utcNow(),
+      claimName: pending.claimName,
+      claimGroups: pending.claimGroups,
+      grantedRoleId: pending.grantedRoleId,
+    },
+    { transaction },
+  );
+  return { outcome: "connected", identity, pending: held };
+}
+
+function providerState(config: Partial<AuthConfig>, providerUid: string): ProviderState {
+  const provider = findProvider(config, providerUid);
+  if (!provider) return "gone";
+  return provider.enabled ? "enabled" : "disabled";
+}
+
+export async function connectSignedInLogin(
+  userId: number,
+  login: ExternalLoginProfile,
+  settings: SignedInConnectSettings,
+  transaction: Transaction,
+): Promise<SignedInConnectResult> {
+  if (!settings.available.enabledProviderUids.has(login.providerUid)) {
+    return { outcome: "refused", reason: "providerDisabled" };
+  }
+  const facts = await loadLoginFacts(
+    login,
+    { requireVerifiedEmail: settings.requireVerifiedEmail, createAccounts: true },
+    transaction,
+  );
+  const holdsIt = await holdsProvider(userId, login.providerUid, transaction);
+  const decision = decideSignedInConnect(userId, login, facts, holdsIt);
+  if (decision.outcome === "alreadyConnected" || decision.outcome === "refused") return decision;
+
+  if (decision.outcome === "bindOwn") {
+    if (!settings.underLockoutGuardLock) throw new BindNeedsLockError();
+    const bound = await bindPlaceholder(decision.identityId, login, transaction);
+    return { outcome: "bound", identity: await bound.update(loginClaims(login), { transaction }) };
+  }
+
+  const identity = await Identity.create(
+    {
+      UserId: userId,
+      kind: login.kind,
+      providerUid: login.providerUid,
+      externalKey: login.externalKey,
+      boundAt: utcNow(),
+      ...loginClaims(login),
+    },
+    { transaction },
+  );
+  return { outcome: "connected", identity };
+}

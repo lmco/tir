@@ -1,0 +1,532 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { signInAvailability } from "../../../server/auth/identityGuard";
+import { USER, UTC_ISO, authConfig, openIdentityDb, type IdentityDb } from "../helpers/identityDb";
+
+type ConnectModule = typeof import("../../../server/auth/identityConnect");
+type ExternalLoginModule = typeof import("../../../server/auth/externalLogin");
+type LocalLoginModule = typeof import("../../../server/auth/localLogin");
+type Profile = import("../../../server/auth/externalLogin").ExternalLoginProfile;
+
+const OIDC = { kind: "oidc" as const, uid: "uid-oidc" };
+const LDAP = { kind: "ldap" as const, uid: "uid-ldap" };
+const CONFIG = authConfig([OIDC, LDAP]);
+const AVAILABLE = signInAvailability(CONFIG);
+const SECRET_KEY = "unit-test-pepper";
+const PASSWORD = "Correct-Horse-1!";
+const HELD_AT = new Date("2026-12-11T10:00:00.000Z");
+const WITHIN = new Date("2026-12-11T10:09:59.999Z");
+const AFTER = new Date("2026-12-11T10:10:00.000Z");
+
+let db: IdentityDb;
+let connect: ConnectModule;
+let externalLogin: ExternalLoginModule;
+let localLogin: LocalLoginModule;
+
+beforeAll(async () => {
+  db = await openIdentityDb();
+  await db.addPendingConnectTable();
+  connect = await import("../../../server/auth/identityConnect");
+  externalLogin = await import("../../../server/auth/externalLogin");
+  localLogin = await import("../../../server/auth/localLogin");
+});
+
+beforeEach(async () => {
+  await db.PendingConnect.destroy({ where: {} });
+  await db.clear();
+});
+
+afterAll(() => db.close());
+
+const oidcLogin = (fields: Partial<Profile> = {}): Profile => ({
+  kind: "oidc",
+  providerUid: OIDC.uid,
+  externalKey: "sub-ann",
+  email: "ann@test",
+  firstName: "Ann",
+  lastName: "Example",
+  groups: ["staff"],
+  grantedRoleId: USER,
+  ...fields,
+});
+
+const ldapLogin = (fields: Partial<Profile> = {}): Profile => ({
+  kind: "ldap",
+  providerUid: LDAP.uid,
+  externalKey: "6f1c2a7e-0d43-4b8e-9a35-1f2e3d4c5b6a",
+  email: ["ann.ldap@test", "ann@test"],
+  firstName: "Ann",
+  lastName: "Example",
+  ...fields,
+});
+
+const withPassword = async (email: string) => {
+  const user = await db.addUser({ email });
+  await db.inTransaction((t) => localLogin.setLocalPassword(user.id, PASSWORD, SECRET_KEY, t));
+  return user;
+};
+
+const signInExternal = (login: Profile) =>
+  db.inTransaction((t) =>
+    externalLogin.signInExternal(
+      login,
+      {
+        requireVerifiedEmail: true,
+        createAccounts: true,
+        available: AVAILABLE,
+        underLockoutGuardLock: true,
+      },
+      t,
+    ),
+  );
+
+const signInLocal = (email: string) =>
+  db.inTransaction((t) =>
+    localLogin.signInLocal(
+      { email, password: PASSWORD },
+      { secretKey: SECRET_KEY, available: AVAILABLE },
+      t,
+    ),
+  );
+
+const hold = (login: Profile, userId: number, now = HELD_AT) =>
+  db.inTransaction((t) => connect.holdPendingConnect(login, userId, t, now));
+
+const consume = (token: string | undefined, userId: number, now = WITHIN, config = CONFIG) =>
+  db.inTransaction((t) => connect.connectPendingLogin(token, userId, config, t, now));
+
+const identitiesOf = (userId: number) =>
+  db.Identity.findAll({ where: { UserId: userId }, order: [["id", "ASC"]] });
+
+describe("holdPendingConnect", () => {
+  test("stores the login under the hash of a fresh token, ten minutes in UTC", async () => {
+    const ann = await withPassword("ann@test");
+    const { token, expiresAt } = await hold(oidcLogin(), ann.id);
+
+    expect(token).toMatch(/^[0-9a-f]{64}$/);
+    expect(expiresAt).toBe("2026-12-11T10:10:00.000Z");
+    const rows = await db.PendingConnect.findAll();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).not.toBe(token);
+    expect(rows[0]).toMatchObject({
+      UserId: ann.id,
+      kind: "oidc",
+      providerUid: OIDC.uid,
+      externalKey: "sub-ann",
+      email: "ann@test",
+      claimName: "Ann Example",
+      claimGroups: ["staff"],
+      grantedRoleId: USER,
+      expiresAt,
+    });
+    expect(rows[0].creationDate).toMatch(UTC_ISO);
+  });
+
+  test("keeps the first LDAP mail value as the login's address", async () => {
+    const ann = await withPassword("ann@test");
+    await hold(ldapLogin(), ann.id);
+    expect((await db.PendingConnect.findOne())?.email).toBe("ann.ldap@test");
+  });
+
+  test("drops held logins that have run out", async () => {
+    const ann = await withPassword("ann@test");
+    await hold(oidcLogin({ externalKey: "sub-old" }), ann.id, HELD_AT);
+    await hold(oidcLogin(), ann.id, AFTER);
+    const rows = await db.PendingConnect.findAll();
+    expect(rows.map((row) => row.externalKey)).toEqual(["sub-ann"]);
+  });
+
+  test("goes with the account it names", async () => {
+    const ann = await withPassword("ann@test");
+    await hold(oidcLogin(), ann.id);
+    await db.clear();
+    expect(await db.PendingConnect.count()).toBe(0);
+  });
+});
+
+describe("heldLoginFor and dropPendingConnect", () => {
+  test("show a held login until it runs out, and drop it", async () => {
+    const ann = await withPassword("ann@test");
+    const { token } = await hold(oidcLogin(), ann.id);
+
+    const seen = await db.inTransaction((t) => connect.heldLoginFor(token, t, WITHIN));
+    expect(seen).toMatchObject({ UserId: ann.id, providerUid: OIDC.uid, email: "ann@test" });
+    expect(await db.inTransaction((t) => connect.heldLoginFor(token, t, AFTER))).toBeNull();
+    expect(await db.inTransaction((t) => connect.heldLoginFor("other", t, WITHIN))).toBeNull();
+    expect(await db.inTransaction((t) => connect.heldLoginFor(undefined, t))).toBeNull();
+
+    await db.inTransaction((t) => connect.dropPendingConnect(token, t));
+    expect(await db.PendingConnect.count()).toBe(0);
+  });
+});
+
+describe("connectPendingLogin", () => {
+  test("attaches the held login to the named account and uses the hold up", async () => {
+    const ann = await withPassword("ann@test");
+    const { token } = await hold(oidcLogin(), ann.id);
+
+    const result = await consume(token, ann.id);
+
+    expect(result).toMatchObject({ outcome: "connected", pending: { UserId: ann.id } });
+    const identities = await identitiesOf(ann.id);
+    expect(identities.map((i) => i.kind)).toEqual(["local", "oidc"]);
+    expect(identities[1]).toMatchObject({
+      providerUid: OIDC.uid,
+      externalKey: "sub-ann",
+      placeholder: false,
+      claimName: "Ann Example",
+      claimGroups: ["staff"],
+      grantedRoleId: USER,
+      lastLogin: null,
+    });
+    expect(identities[1].boundAt).toMatch(UTC_ISO);
+    expect(await db.PendingConnect.count()).toBe(0);
+    expect(await consume(token, ann.id)).toEqual({ outcome: "none" });
+  });
+
+  test("attaches nothing for another account, and the hold is gone", async () => {
+    const ann = await withPassword("ann@test");
+    const bob = await withPassword("bob@test");
+    const { token } = await hold(oidcLogin(), ann.id);
+
+    expect(await consume(token, bob.id)).toMatchObject({
+      outcome: "refused",
+      reason: "otherAccount",
+    });
+    expect(await identitiesOf(bob.id)).toHaveLength(1);
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+    expect(await consume(token, ann.id)).toEqual({ outcome: "none" });
+  });
+
+  test("attaches nothing after ten minutes", async () => {
+    const ann = await withPassword("ann@test");
+    const { token } = await hold(oidcLogin(), ann.id);
+    expect(await consume(token, ann.id, AFTER)).toMatchObject({ reason: "expired" });
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+  });
+
+  test("does nothing without a token or with an unknown one", async () => {
+    const ann = await withPassword("ann@test");
+    expect(await consume(undefined, ann.id)).toEqual({ outcome: "none" });
+    expect(await consume("f".repeat(64), ann.id)).toEqual({ outcome: "none" });
+  });
+
+  test("attaches nothing when the key reached another account meanwhile", async () => {
+    const ann = await withPassword("ann@test");
+    const bob = await withPassword("bob@test");
+    const { token } = await hold(oidcLogin(), ann.id);
+    await db.Identity.create({
+      UserId: bob.id,
+      kind: "oidc",
+      providerUid: OIDC.uid,
+      externalKey: "sub-ann",
+    });
+
+    expect(await consume(token, ann.id)).toMatchObject({ reason: "keyHeldByAnotherAccount" });
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+  });
+
+  test("does nothing when the key is on the account already", async () => {
+    const ann = await withPassword("ann@test");
+    const { token } = await hold(oidcLogin(), ann.id);
+    await db.Identity.create({
+      UserId: ann.id,
+      kind: "oidc",
+      providerUid: OIDC.uid,
+      externalKey: "sub-ann",
+    });
+    expect(await consume(token, ann.id)).toMatchObject({ outcome: "alreadyConnected" });
+    expect(await identitiesOf(ann.id)).toHaveLength(2);
+  });
+
+  test("attaches nothing when the provider was deleted meanwhile", async () => {
+    const ann = await withPassword("ann@test");
+    const { token } = await hold(oidcLogin(), ann.id);
+    const result = await consume(token, ann.id, WITHIN, authConfig([LDAP]));
+    expect(result).toMatchObject({ reason: "providerGone" });
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+  });
+
+  test("attaches nothing when the provider was turned off meanwhile", async () => {
+    const ann = await withPassword("ann@test");
+    const { token } = await hold(oidcLogin(), ann.id);
+    const disabled = authConfig([{ ...OIDC, enable: false }, LDAP]);
+    expect(await consume(token, ann.id, WITHIN, disabled)).toMatchObject({
+      outcome: "refused",
+      reason: "providerDisabled",
+    });
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+    expect(await db.PendingConnect.count()).toBe(0);
+  });
+
+  test("attaches nothing through a provider the account already holds", async () => {
+    const ann = await withPassword("ann@test");
+    await db.Identity.create({
+      UserId: ann.id,
+      kind: "oidc",
+      providerUid: OIDC.uid,
+      externalKey: "sub-ann-first",
+    });
+    const { token } = await hold(oidcLogin(), ann.id);
+    expect(await consume(token, ann.id)).toMatchObject({
+      outcome: "refused",
+      reason: "providerAlreadyHeld",
+    });
+    expect(await identitiesOf(ann.id)).toHaveLength(2);
+  });
+
+  test("an LDAP login is attached by its key, whatever form the key has", async () => {
+    const ann = await withPassword("ann@test");
+    const { token } = await hold(ldapLogin(), ann.id);
+    await consume(token, ann.id);
+    const ldap = (await identitiesOf(ann.id)).find((i) => i.kind === "ldap");
+    expect(ldap).toMatchObject({
+      providerUid: LDAP.uid,
+      externalKey: "6f1c2a7e-0d43-4b8e-9a35-1f2e3d4c5b6a",
+    });
+  });
+});
+
+describe("the connect prompt from login to login", () => {
+  test("a refused login, a password sign-in, then the same login lands on the account", async () => {
+    const ann = await withPassword("ann@test");
+
+    const first = await signInExternal(oidcLogin());
+    expect(first).toEqual({ outcome: "connectRequired", userId: ann.id });
+    if (first.outcome !== "connectRequired") throw new Error("unreachable");
+    const { token } = await hold(oidcLogin(), first.userId, new Date());
+
+    const local = await signInLocal("ann@test");
+    expect(local.outcome).toBe("signedIn");
+    if (local.outcome !== "signedIn") throw new Error("unreachable");
+    expect(await consume(token, local.user.id, new Date())).toMatchObject({
+      outcome: "connected",
+    });
+
+    const again = await signInExternal(oidcLogin());
+    expect(again).toMatchObject({ outcome: "known", user: { id: ann.id } });
+  });
+
+  test("an address a placeholder holds that the login cannot bind names that account", async () => {
+    const ann = await withPassword("ann@test");
+    await db.Identity.create({
+      UserId: ann.id,
+      kind: "oidc",
+      placeholder: true,
+      placeholderEmail: "ann.sso@test",
+      pinnedProviderUids: [LDAP.uid],
+    });
+
+    const first = await signInExternal(oidcLogin({ email: "ann.sso@test" }));
+    expect(first).toEqual({ outcome: "connectRequired", userId: ann.id });
+    if (first.outcome !== "connectRequired") throw new Error("unreachable");
+    const { token } = await hold(oidcLogin({ email: "ann.sso@test" }), first.userId, new Date());
+
+    const signedInThroughAnotherIdentity = await signInLocal("ann@test");
+    if (signedInThroughAnotherIdentity.outcome !== "signedIn") throw new Error("unreachable");
+    await consume(token, ann.id, new Date());
+    expect(await signInExternal(oidcLogin({ email: "ann.sso@test" }))).toMatchObject({
+      outcome: "known",
+      user: { id: ann.id },
+    });
+  });
+
+  test("the named account can be reached through an external Identity too", async () => {
+    const ann = await withPassword("ann@test");
+    await db.Identity.create({
+      UserId: ann.id,
+      kind: "ldap",
+      providerUid: LDAP.uid,
+      externalKey: "ldap-key-ann",
+    });
+    const first = await signInExternal(oidcLogin());
+    if (first.outcome !== "connectRequired") throw new Error("unreachable");
+    const { token } = await hold(oidcLogin(), first.userId, new Date());
+
+    const throughLdap = await signInExternal(
+      ldapLogin({ externalKey: "ldap-key-ann", email: "whatever@test" }),
+    );
+    expect(throughLdap).toMatchObject({ outcome: "known", user: { id: ann.id } });
+    expect(await consume(token, ann.id, new Date())).toMatchObject({ outcome: "connected" });
+  });
+});
+
+describe("connectSignedInLogin", () => {
+  const settings = {
+    requireVerifiedEmail: true,
+    available: AVAILABLE,
+    underLockoutGuardLock: true,
+  };
+  const connectAs = (userId: number, login: Profile, overrides: Partial<typeof settings> = {}) =>
+    db.inTransaction((t) =>
+      connect.connectSignedInLogin(userId, login, { ...settings, ...overrides }, t),
+    );
+
+  test("connects a login with a different email, and it then signs in to the account", async () => {
+    const ann = await withPassword("ann@test");
+    const login = oidcLogin({ email: "someone.else@test", externalKey: "sub-other" });
+
+    const result = await connectAs(ann.id, login);
+
+    expect(result).toMatchObject({ outcome: "connected", identity: { UserId: ann.id } });
+    expect(await signInExternal(login)).toMatchObject({ outcome: "known", user: { id: ann.id } });
+  });
+
+  test("connects a login whose email is another account's email: the key decides", async () => {
+    const ann = await withPassword("ann@test");
+    await withPassword("bob@test");
+    const login = oidcLogin({ email: "bob@test", externalKey: "sub-ann-2" });
+    expect(await connectAs(ann.id, login)).toMatchObject({ outcome: "connected" });
+    expect(await signInExternal(login)).toMatchObject({ user: { id: ann.id } });
+  });
+
+  test("does nothing for a key the account holds, refuses one another account holds", async () => {
+    const ann = await withPassword("ann@test");
+    const bob = await withPassword("bob@test");
+    await db.Identity.create({
+      UserId: bob.id,
+      kind: "oidc",
+      providerUid: OIDC.uid,
+      externalKey: "sub-bob",
+    });
+    await db.Identity.create({
+      UserId: ann.id,
+      kind: "oidc",
+      providerUid: OIDC.uid,
+      externalKey: "sub-ann",
+    });
+
+    expect(await connectAs(ann.id, oidcLogin())).toEqual({ outcome: "alreadyConnected" });
+    expect(await connectAs(ann.id, oidcLogin({ externalKey: "sub-bob" }))).toEqual({
+      outcome: "refused",
+      reason: "keyHeldByAnotherAccount",
+    });
+    expect(await identitiesOf(ann.id)).toHaveLength(2);
+  });
+
+  test("refuses a login another account's placeholder is waiting for", async () => {
+    const ann = await withPassword("ann@test");
+    const bob = await db.addUser({ email: "bob@test" });
+    await db.Identity.create({
+      UserId: bob.id,
+      kind: "oidc",
+      placeholder: true,
+      placeholderEmail: "bob@test",
+      pinnedProviderUids: [OIDC.uid],
+    });
+    const result = await connectAs(
+      ann.id,
+      oidcLogin({ email: "bob@test", externalKey: "sub-bob" }),
+    );
+    expect(result).toEqual({ outcome: "refused", reason: "preparedForAnotherAccount" });
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+  });
+
+  test("binds the account's own placeholder, which stays one that began as a placeholder", async () => {
+    const ann = await withPassword("ann@test");
+    const own = await db.Identity.create({
+      UserId: ann.id,
+      kind: "oidc",
+      placeholder: true,
+      placeholderEmail: "ann@test",
+      pinnedProviderUids: [OIDC.uid],
+    });
+
+    const result = await connectAs(ann.id, oidcLogin());
+
+    expect(result).toMatchObject({ outcome: "bound", identity: { id: own.id } });
+    await own.reload();
+    expect(own).toMatchObject({ placeholder: true, providerUid: OIDC.uid, externalKey: "sub-ann" });
+    expect(own.boundAt).toMatch(UTC_ISO);
+    expect(await identitiesOf(ann.id)).toHaveLength(2);
+  });
+
+  test("a bind needs the lockout guard lock and an enabled provider", async () => {
+    const ann = await withPassword("ann@test");
+    await db.Identity.create({
+      UserId: ann.id,
+      kind: "oidc",
+      placeholder: true,
+      placeholderEmail: "ann@test",
+      pinnedProviderUids: [OIDC.uid],
+    });
+
+    await expect(connectAs(ann.id, oidcLogin(), { underLockoutGuardLock: false })).rejects.toThrow(
+      externalLogin.BindNeedsLockError,
+    );
+    const ldapOnly = signInAvailability(authConfig([{ ...OIDC, enable: false }, LDAP]));
+    expect(await connectAs(ann.id, oidcLogin(), { available: ldapOnly })).toEqual({
+      outcome: "refused",
+      reason: "providerDisabled",
+    });
+    const own = await db.Identity.findOne({ where: { UserId: ann.id, kind: "oidc" } });
+    expect(own?.externalKey).toBeNull();
+  });
+
+  test("refuses a new sign-in through a provider the account already holds", async () => {
+    const ann = await withPassword("ann@test");
+    await db.Identity.create({
+      UserId: ann.id,
+      kind: "oidc",
+      providerUid: OIDC.uid,
+      externalKey: "sub-ann",
+    });
+    const second = oidcLogin({ email: "ann.two@test", externalKey: "sub-ann-two" });
+    expect(await connectAs(ann.id, second)).toEqual({
+      outcome: "refused",
+      reason: "providerAlreadyHeld",
+    });
+    expect(await identitiesOf(ann.id)).toHaveLength(2);
+  });
+
+  test("refuses a placeholder the account holds at the provider under another address", async () => {
+    const ann = await withPassword("ann@test");
+    await db.Identity.create({
+      UserId: ann.id,
+      kind: "oidc",
+      placeholder: true,
+      placeholderEmail: "ann@test",
+      pinnedProviderUids: [OIDC.uid],
+    });
+    const other = oidcLogin({ email: "ann.two@test", externalKey: "sub-ann-two" });
+    expect(await connectAs(ann.id, other)).toMatchObject({ reason: "providerAlreadyHeld" });
+  });
+
+  test("refuses any login through a turned-off provider, not only a bind", async () => {
+    const ann = await withPassword("ann@test");
+    const ldapOnly = signInAvailability(authConfig([{ ...OIDC, enable: false }, LDAP]));
+    const login = oidcLogin({ email: "x@test", externalKey: "sub-x" });
+    expect(await connectAs(ann.id, login, { available: ldapOnly })).toEqual({
+      outcome: "refused",
+      reason: "providerDisabled",
+    });
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+  });
+
+  test("a connect never writes a second local Identity", async () => {
+    const ann = await withPassword("ann@test");
+    await connectAs(ann.id, oidcLogin({ email: "x@test", externalKey: "sub-x" }));
+    expect(await db.Identity.count({ where: { UserId: ann.id, kind: "local" } })).toBe(1);
+  });
+
+  test("a held login cannot become a second local Identity, the table refuses one", async () => {
+    const ann = await withPassword("ann@test");
+    await expect(db.Identity.create({ UserId: ann.id, kind: "local" })).rejects.toThrow();
+  });
+});
+
+describe("one hold used by two sign-ins at once", () => {
+  test.skipIf(!process.env.IDENTITY_TEST_POSTGRES_URL)(
+    "attaches once, the other sign-in finds nothing",
+    async () => {
+      const ann = await withPassword("ann@test");
+      const { token } = await hold(oidcLogin(), ann.id, new Date());
+      const results = await Promise.allSettled([
+        consume(token, ann.id, new Date()),
+        consume(token, ann.id, new Date()),
+      ]);
+      const outcomes = results.map((r) => (r.status === "fulfilled" ? r.value.outcome : "error"));
+      expect(outcomes.sort()).toEqual(["connected", "none"]);
+      expect(await identitiesOf(ann.id)).toHaveLength(2);
+    },
+  );
+});

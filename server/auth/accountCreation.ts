@@ -63,7 +63,7 @@ export async function addressRefusal(
   return placeholder ? "heldByAPlaceholder" : null;
 }
 
-function findProvider(config: Partial<AuthConfig>, providerUid: string) {
+export function findProvider(config: Partial<AuthConfig>, providerUid: string) {
   for (const kind of EXTERNAL_KINDS) {
     const provider = (config[kind] ?? []).find((candidate) => candidate.uid === providerUid);
     if (provider) return { kind, enabled: provider.enable };
@@ -89,7 +89,7 @@ function addPlaceholder(
   );
 }
 
-async function holdsProvider(userId: number, providerUid: string, transaction: Transaction) {
+export async function holdsProvider(userId: number, providerUid: string, transaction: Transaction) {
   const identities = await Identity.findAll({
     where: { UserId: userId },
     attributes: ["providerUid", "pinnedProviderUids"],

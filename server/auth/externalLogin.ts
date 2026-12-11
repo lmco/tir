@@ -141,7 +141,7 @@ async function createAccount(
   );
 }
 
-async function bindPlaceholder(
+export async function bindPlaceholder(
   identityId: number,
   login: ExternalLogin,
   transaction: Transaction,
@@ -154,17 +154,17 @@ async function bindPlaceholder(
   return Identity.findByPk(identityId, { transaction, rejectOnEmpty: true });
 }
 
-function recordLogin(identity: Identity, login: ExternalLoginProfile, transaction: Transaction) {
+export function loginClaims(login: ExternalLoginProfile) {
   const reportedName = login.name || `${login.firstName} ${login.lastName}`.trim();
-  return identity.update(
-    {
-      claimName: reportedName || null,
-      claimGroups: login.groups ?? [],
-      grantedRoleId: login.grantedRoleId ?? null,
-      lastLogin: utcNow(),
-    },
-    { transaction },
-  );
+  return {
+    claimName: reportedName || null,
+    claimGroups: login.groups ?? [],
+    grantedRoleId: login.grantedRoleId ?? null,
+  };
+}
+
+function recordLogin(identity: Identity, login: ExternalLoginProfile, transaction: Transaction) {
+  return identity.update({ ...loginClaims(login), lastLogin: utcNow() }, { transaction });
 }
 
 async function syncRole(
