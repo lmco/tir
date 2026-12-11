@@ -130,9 +130,15 @@ test("neither the person nor an Admin can remove an account's last working sign-
 });
 
 test("the login page shows no connect notice when no login is held", async ({ page }) => {
+  const lookedUp = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/auth/connect/pending" &&
+      response.request().method() === "GET",
+  );
   await page.goto("/?connect=pending");
   await waitForHydration(page);
   await expect(page.getByRole("heading", { name: "Welcome to TIR" })).toBeVisible();
+  expect(await (await lookedUp).json()).toEqual({ pending: null });
   await expect(page.getByTestId("connect-notice")).toHaveCount(0);
 });
 
