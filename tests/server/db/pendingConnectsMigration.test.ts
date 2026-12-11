@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { down } from "../../../db/migrations/2026.12.11T00.00.00.PendingConnects.js";
 import { down as downIntents } from "../../../db/migrations/2026.12.11T12.00.00.ConnectIntents.js";
 import { openIdentityDb, type IdentityDb } from "../helpers/identityDb";
@@ -7,6 +7,12 @@ let db: IdentityDb;
 
 beforeAll(async () => {
   db = await openIdentityDb();
+});
+
+beforeEach(async () => {
+  const tables = db.sequelize.getQueryInterface();
+  await tables.dropTable("ConnectIntents");
+  await tables.dropTable("PendingConnects");
 });
 
 afterAll(() => db.close());
@@ -51,6 +57,7 @@ test("up creates both tables with TEXT columns, down removes them, up runs again
 });
 
 test("a hold written before the profile connect existed is a sign-in hold", async () => {
+  await db.addConnectTables();
   const ann = await db.addUser({ email: "ann@test" });
   await db.sequelize.query(
     `INSERT INTO "PendingConnects" ("id", "UserId", "kind", "providerUid", "externalKey", "email",
