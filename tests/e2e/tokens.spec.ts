@@ -43,6 +43,15 @@ test("a token made on the profile page works until it is deleted", async ({
     });
     expect((await api.get("/api/users/roles")).status()).toBe(200);
     expect((await api.get("/api/users/tokens")).status()).toBe(403);
+    const connectRoutes = [
+      api.post("/api/auth/connect/start", { data: { kind: "oidc" } }),
+      api.get("/api/auth/connect/confirm"),
+      api.post("/api/auth/connect/confirm"),
+      api.post("/api/auth/connect/ldap", {
+        data: { credentials: { username: "someone", password: "secret" } },
+      }),
+    ];
+    for (const answer of await Promise.all(connectRoutes)) expect(answer.status()).toBe(403);
 
     await row.getByRole("button").click();
     await expect(row).toHaveCount(0);

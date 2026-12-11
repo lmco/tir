@@ -13,9 +13,40 @@ async function confirmRemoval(page: Page) {
   await expect(title).toBeHidden();
 }
 
-test("a person sees their sign-ins", async ({ userPage }) => {
+function connectAnswers(page: Page) {
+  return page.evaluate(async () => {
+    const post = (body: unknown) =>
+      fetch("/api/auth/connect/start", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const legacy = await fetch("/api/auth/login/oidc?connect=true&provider=absent");
+    const unknownProvider = await post({ kind: "oidc", provider: "absent" });
+    const wrongKind = await post({ kind: "ldap" });
+    const held = await fetch("/api/auth/connect/confirm");
+    const confirmed = await fetch("/api/auth/connect/confirm", { method: "POST" });
+    return {
+      legacy: await legacy.json(),
+      unknownProvider: unknownProvider.status,
+      wrongKind: wrongKind.status,
+      held: await held.json(),
+      confirmed: await confirmed.json(),
+    };
+  });
+}
+
+test("a person sees their sign-ins and has nothing to confirm", async ({ userPage }) => {
   await userPage.goto(`/profile/${accounts.user.email}`);
   await waitForHydration(userPage);
+  await expect(userPage.getByTestId("connect-confirm")).toHaveCount(0);
+
+  const answers = await connectAnswers(userPage);
+  expect(answers.legacy).toMatchObject({ success: false });
+  expect(answers.unknownProvider).toBe(400);
+  expect(answers.wrongKind).toBe(400);
+  expect(answers.held).toEqual({ pending: null });
+  expect(answers.confirmed).toMatchObject({ success: false, outcome: "expired" });
 
   const password = userPage
     .getByTestId("sign-ins")
@@ -103,4 +134,12 @@ test("the login page shows no connect notice when no login is held", async ({ pa
   await waitForHydration(page);
   await expect(page.getByRole("heading", { name: "Welcome to TIR" })).toBeVisible();
   await expect(page.getByTestId("connect-notice")).toHaveCount(0);
+});
+
+test("a profile connect cannot start without a session", async ({ playwright, baseURL }) => {
+  const anonymous = await playwright.request.newContext({ baseURL });
+  const started = await anonymous.post("/api/auth/connect/start", { data: { kind: "oidc" } });
+  expect(started.status()).toBe(401);
+  expect((await anonymous.get("/api/auth/connect/confirm")).status()).toBe(401);
+  await anonymous.dispose();
 });
