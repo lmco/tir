@@ -18,3 +18,7 @@ export const TokenIdSchema = H3String.pipe(digitsOnly)
 export const UserIdSchema = H3String.pipe(digitsOnly)
   .transform(Number)
   .pipe(positiveInt.max(MAX_POSTGRES_INTEGER));
+
+export const IdentityIdSchema = H3String.pipe(digitsOnly)
+  .transform(Number)
+  .pipe(positiveInt.max(MAX_POSTGRES_INTEGER));
