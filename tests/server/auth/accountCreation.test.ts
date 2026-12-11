@@ -170,6 +170,150 @@ describe("createAccountWithPlaceholder", () => {
   });
 });
 
+describe("attachPlaceholder", () => {
+  const OAUTH = { kind: "oauth" as const, uid: "uid-oauth" };
+  const ATTACH_CONFIG = authConfig([OIDC, LDAP_OFF, OAUTH]);
+  const attach = (userId: number, placeholder = { providerUid: OIDC.uid, email: "ann@test" }) =>
+    db.inTransaction((transaction) =>
+      accounts.attachPlaceholder(userId, placeholder, ATTACH_CONFIG, transaction),
+    );
+  const identitiesOf = async (userId: number) =>
+    (await db.Identity.findAll({ where: { UserId: userId }, order: [["id", "ASC"]] })).map(
+      (identity) => identity.get({ plain: true }),
+    );
+
+  test("gives an existing account an unbound placeholder pinned to the chosen provider", async () => {
+    const ann = await db.addUser({ email: "ann@test" });
+    await db.Identity.create({ UserId: ann.id, kind: "local", secret: "phc" });
+
+    const result = await attach(ann.id);
+
+    expect(result).toMatchObject({ outcome: "attached", identity: { kind: "oidc" } });
+    const identities = await identitiesOf(ann.id);
+    expect(identities).toHaveLength(2);
+    expect(identities[1]).toMatchObject({
+      kind: "oidc",
+      placeholder: true,
+      placeholderEmail: "ann@test",
+      pinnedProviderUids: [OIDC.uid],
+      providerUid: null,
+      externalKey: null,
+      boundAt: null,
+    });
+    expect(identities[1]?.creationDate).toMatch(UTC_ISO);
+  });
+
+  test("lets the placeholder hold an address other than the account's email", async () => {
+    const ann = await db.addUser({ email: "ann@test" });
+
+    expect(await attach(ann.id, { providerUid: OAUTH.uid, email: "ann@corp.test" })).toMatchObject({
+      outcome: "attached",
+      identity: { kind: "oauth", placeholderEmail: "ann@corp.test" },
+    });
+  });
+
+  test("refuses a provider that does not exist or is disabled, and writes nothing", async () => {
+    const ann = await db.addUser({ email: "ann@test" });
+
+    expect(await attach(ann.id, { providerUid: "uid-deleted", email: "ann@test" })).toEqual({
+      outcome: "refused",
+      reason: "unknownProvider",
+    });
+    expect(await attach(ann.id, { providerUid: LDAP_OFF.uid, email: "ann@test" })).toEqual({
+      outcome: "refused",
+      reason: "providerDisabled",
+    });
+    expect(await identitiesOf(ann.id)).toEqual([]);
+  });
+
+  test("refuses a provider the account already holds a placeholder at, bound or not", async () => {
+    const ann = await db.addUser({ email: "ann@test" });
+    await db.Identity.create({
+      UserId: ann.id,
+      kind: "oidc",
+      placeholder: true,
+      placeholderEmail: "ann@test",
+      pinnedProviderUids: [OIDC.uid],
+    });
+    const bea = await db.addUser({ email: "bea@test" });
+    await db.Identity.create({
+      UserId: bea.id,
+      kind: "oauth",
+      placeholder: true,
+      placeholderEmail: "bea@test",
+      pinnedProviderUids: [OAUTH.uid],
+      providerUid: OAUTH.uid,
+      externalKey: "acct-7",
+    });
+
+    expect(await attach(ann.id)).toEqual({ outcome: "refused", reason: "providerAlreadyHeld" });
+    expect(await attach(bea.id, { providerUid: OAUTH.uid, email: "bea@corp.test" })).toEqual({
+      outcome: "refused",
+      reason: "providerAlreadyHeld",
+    });
+  });
+
+  test("refuses a provider the account signed in through at its first login", async () => {
+    const ann = await db.addUser({ email: "ann@test" });
+    await db.Identity.create({
+      UserId: ann.id,
+      kind: "oidc",
+      providerUid: OIDC.uid,
+      externalKey: "sub-1",
+    });
+
+    expect(await attach(ann.id)).toEqual({ outcome: "refused", reason: "providerAlreadyHeld" });
+  });
+
+  test("allows a provider a placeholder was pinned to but bound elsewhere", async () => {
+    const ann = await db.addUser({ email: "ann@test" });
+    await db.Identity.create({
+      UserId: ann.id,
+      kind: "oidc",
+      placeholder: true,
+      placeholderEmail: "ann@test",
+      pinnedProviderUids: [OIDC.uid, "uid-oidc-2"],
+      providerUid: "uid-oidc-2",
+      externalKey: "sub-1",
+    });
+
+    expect(await attach(ann.id)).toMatchObject({ outcome: "attached" });
+  });
+
+  test("refuses an address another account holds as its email or by a placeholder, bound or not", async () => {
+    const ann = await db.addUser({ email: "ann@test" });
+    await db.addUser({ email: "taken@test" });
+    await holderOf("reserved@test");
+
+    expect(await attach(ann.id, { providerUid: OIDC.uid, email: "taken@test" })).toEqual({
+      outcome: "refused",
+      reason: "heldByAnAccount",
+      address: "taken@test",
+    });
+    expect(await attach(ann.id, { providerUid: OIDC.uid, email: "reserved@test" })).toEqual({
+      outcome: "refused",
+      reason: "heldByAPlaceholder",
+      address: "reserved@test",
+    });
+    expect(await identitiesOf(ann.id)).toEqual([]);
+  });
+
+  test("allows an address the account's own placeholder at another provider holds", async () => {
+    const ann = await db.addUser({ email: "ann@test" });
+    await db.Identity.create({
+      UserId: ann.id,
+      kind: "oauth",
+      placeholder: true,
+      placeholderEmail: "ann@corp.test",
+      pinnedProviderUids: [OAUTH.uid],
+    });
+
+    expect(await attach(ann.id, { providerUid: OIDC.uid, email: "ann@corp.test" })).toMatchObject({
+      outcome: "attached",
+    });
+  });
+});
+
 describe("createAccountWithPassword", () => {
   test("creates the account with a local Identity that verifies the password", async () => {
     const result = await withPassword();

@@ -14,3 +14,7 @@ export const BoundaryIdOptionalSchema = H3OptionalString.pipe(digitsOnly.optiona
 export const TokenIdSchema = H3String.pipe(digitsOnly)
   .transform(Number)
   .pipe(positiveInt.max(MAX_POSTGRES_INTEGER));
+
+export const UserIdSchema = H3String.pipe(digitsOnly)
+  .transform(Number)
+  .pipe(positiveInt.max(MAX_POSTGRES_INTEGER));

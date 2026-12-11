@@ -41,21 +41,28 @@ let createUser: any;
 let deleteUser: any;
 let editUser: any;
 let setPassword: any;
+let attachSignIn: any;
 let signInLocal: typeof import("../../../server/auth/localLogin").signInLocal;
 let oldSecret: string;
 
 let admin: User;
 let leela: User;
 
-function requestBy(actor: User, body: Record<string, unknown>) {
+function requestBy(actor: User, body: Record<string, unknown>, params?: Record<string, string>) {
   const event = {
     node: { req: { headers: {}, method: "POST", socket: { remoteAddress: "10.0.0.9" } } },
     path: "/api/users",
+    context: { params },
     body,
   } as any;
-  vi.stubGlobal("requireSessionUser", () => {
+  const signedIn = () => {
     setAuditActor(event, actor, { id: "a".repeat(64), authMethod: "local" });
     return Promise.resolve({ UserRoleId: actor.UserRoleId, user: actor, credential: "session" });
+  };
+  vi.stubGlobal("requireSessionUser", signedIn);
+  vi.stubGlobal("requireAdmin", () => {
+    if (actor.UserRoleId !== ADMIN) throw createError({ statusCode: 403 });
+    return signedIn();
   });
   return event;
 }
@@ -107,6 +114,7 @@ beforeAll(async () => {
   deleteUser = (await import("../../../server/api/users/delete.post")).default;
   editUser = (await import("../../../server/api/users/edit.put")).default;
   setPassword = (await import("../../../server/api/auth/setPW.post")).default;
+  attachSignIn = (await import("../../../server/api/users/[id]/identities.post")).default;
   ({ signInLocal } = await import("../../../server/auth/localLogin"));
   oldSecret = hashLocalSecret(OLD_PASSWORD, SECRET_KEY);
   vi.stubGlobal("createError", createError);
@@ -523,6 +531,155 @@ describe("editing an account", () => {
       email: "turanga@example.com",
       firstName: "Turanga",
     });
+  });
+});
+
+describe("attaching a sign-in to an account", () => {
+  const OIDC_OFF = { kind: "oidc" as const, uid: "uid-oidc-off", enable: false };
+  const attach = (user: User, body: Record<string, unknown>) =>
+    attachSignIn(requestBy(admin, body, { id: String(user.id) }));
+  const placeholdersOf = async (user: User) =>
+    (await db.Identity.findAll({ where: { UserId: user.id, placeholder: true } })).map((identity) =>
+      identity.get({ plain: true }),
+    );
+
+  beforeEach(() => {
+    stored.config = authConfig([{ kind: "oidc", uid: "uid-oidc" }, OIDC_OFF]) as Record<
+      string,
+      unknown
+    >;
+  });
+
+  test("gives it a placeholder at the provider holding its email and writes identity.attach", async () => {
+    const attached = await attach(leela, { providerUid: "uid-oidc" });
+
+    expect(attached).toEqual({
+      id: expect.any(Number),
+      kind: "oidc",
+      placeholderEmail: "leela@example.com",
+      pinnedProviderUids: ["uid-oidc"],
+    });
+    expect(await placeholdersOf(leela)).toMatchObject([
+      { id: attached.id, placeholderEmail: "leela@example.com", externalKey: null },
+    ]);
+    expect(await entries()).toMatchObject([
+      {
+        action: "identity.attach",
+        outcome: "success",
+        actorUserId: admin.id,
+        targetType: "Identity",
+        targetId: String(attached.id),
+        targetLabel: "leela@example.com",
+        targetUserId: leela.id,
+        detail: {
+          kind: "oidc",
+          providerUid: "uid-oidc",
+          placeholderEmail: "leela@example.com",
+        },
+      },
+    ]);
+  });
+
+  test("holds the email the Admin entered", async () => {
+    await attach(leela, { providerUid: "uid-oidc", email: "turanga@example.com" });
+
+    expect(await placeholdersOf(leela)).toMatchObject([
+      { placeholderEmail: "turanga@example.com" },
+    ]);
+  });
+
+  test("lets the person's first login through that provider sign in to the account", async () => {
+    await attach(leela, { providerUid: "uid-oidc" });
+    const { signInExternal } = await import("../../../server/auth/externalLogin");
+    const { signInAvailability } = await import("../../../server/auth/identityGuard");
+    const login = {
+      kind: "oidc" as const,
+      providerUid: "uid-oidc",
+      externalKey: "sub-leela",
+      email: "leela@example.com",
+      firstName: "Turanga",
+      lastName: "Leela",
+    };
+    const settings = {
+      requireVerifiedEmail: false,
+      createAccounts: true,
+      available: signInAvailability(stored.config),
+      underLockoutGuardLock: true,
+    };
+
+    const result = await db.inTransaction((t) => signInExternal(login, settings, t));
+
+    expect(result).toMatchObject({ outcome: "bind", user: { id: leela.id } });
+  });
+
+  test.each([
+    [
+      "an address another account holds",
+      { email: "admin@example.com" },
+      409,
+      "Sorry, this email is taken",
+    ],
+    [
+      "a provider that does not exist",
+      { providerUid: "uid-deleted" },
+      400,
+      "Unknown sign-in provider.",
+    ],
+    [
+      "a provider that is turned off",
+      { providerUid: OIDC_OFF.uid },
+      400,
+      "This sign-in provider is turned off.",
+    ],
+  ])(
+    "with %s is refused with no Identity and no entry",
+    async (_case, change, statusCode, statusMessage) => {
+      await expect(attach(leela, { providerUid: "uid-oidc", ...change })).rejects.toMatchObject({
+        statusCode,
+        statusMessage,
+      });
+
+      expect(await placeholdersOf(leela)).toEqual([]);
+      expect(await entries()).toEqual([]);
+    },
+  );
+
+  test("at a provider the account already has a sign-in through is refused", async () => {
+    await attach(leela, { providerUid: "uid-oidc" });
+
+    await expect(
+      attach(leela, { providerUid: "uid-oidc", email: "turanga@example.com" }),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      statusMessage: "This account already has a sign-in through this provider.",
+    });
+    expect(await placeholdersOf(leela)).toHaveLength(1);
+  });
+
+  test("to an unknown account is a 404", async () => {
+    await expect(
+      attachSignIn(requestBy(admin, { providerUid: "uid-oidc" }, { id: "999999" })),
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  test.each([
+    ["an id that is not a number", { id: "abc" }, { providerUid: "uid-oidc" }],
+    ["no provider", { id: "1" }, { email: "x@example.com" }],
+    ["a field the route does not know", { id: "1" }, { providerUid: "uid-oidc", role: 1 }],
+  ])("with %s is a 400", async (_case, params, body) => {
+    await expect(attachSignIn(requestBy(admin, body, params))).rejects.toMatchObject({
+      statusCode: 400,
+    });
+  });
+
+  test("is refused, and attaches nothing, when its entry cannot be written", async () => {
+    entryCannotBeWritten();
+
+    await expect(attach(leela, { providerUid: "uid-oidc" })).rejects.toMatchObject({
+      statusCode: 503,
+    });
+
+    expect(await placeholdersOf(leela)).toEqual([]);
   });
 });
 

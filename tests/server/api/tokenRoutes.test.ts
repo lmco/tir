@@ -78,6 +78,8 @@ const createUser = (await import("../../../server/api/users/create.post")).defau
 const deleteUser = (await import("../../../server/api/users/delete.post")).default as any;
 const editUser = (await import("../../../server/api/users/edit.put")).default as any;
 const setPassword = (await import("../../../server/api/auth/setPW.post")).default as any;
+const attachSignIn = (await import("../../../server/api/users/[id]/identities.post"))
+  .default as any;
 
 const ADMIN = 1;
 const USER = 2;
@@ -514,6 +516,7 @@ describe("a session-only endpoint", () => {
     ["user create", (event) => createUser(event), { body: { email: "new@example.com" } }],
     ["user edit", (event) => editUser(event), { body: { id: 1, firstName: "Z" } }],
     ["user delete", (event) => deleteUser(event), { body: { id: 1 } }],
+    ["sign-in attach", (event) => attachSignIn(event), { params: { id: "1" }, body: {} }],
     ["requireAdmin route", (event) => requireAdmin(event), {}],
   ];
 
@@ -542,6 +545,16 @@ describe("a session-only endpoint", () => {
       credential: "session",
     });
     await expect(requireAdmin(await signedIn(leela))).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  test("sign-in attach refuses a User session with 403 and attaches nothing", async () => {
+    const parts = { params: { id: String(fry.id) }, body: { providerUid: "uid-oidc" } };
+
+    await expect(attachSignIn(await signedIn(leela, parts))).rejects.toMatchObject({
+      statusCode: 403,
+    });
+
+    expect(await Identity.count()).toBe(0);
   });
 });
 

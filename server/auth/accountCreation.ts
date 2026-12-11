@@ -25,6 +25,19 @@ export type AccountCreation =
   | { outcome: "created"; user: User; identity: Identity }
   | ({ outcome: "refused" } & AccountCreationRefusal);
 
+export interface NewPlaceholder {
+  providerUid: string;
+  email: string;
+}
+
+export type AttachRefusal =
+  | { reason: AddressRefusal; address: string }
+  | { reason: "unknownProvider" | "providerDisabled" | "providerAlreadyHeld" };
+
+export type PlaceholderAttach =
+  | { outcome: "attached"; identity: Identity }
+  | ({ outcome: "refused" } & AttachRefusal);
+
 export async function addressRefusal(
   address: string,
   transaction: Transaction,
@@ -50,13 +63,50 @@ export async function addressRefusal(
   return placeholder ? "heldByAPlaceholder" : null;
 }
 
+function findProvider(config: Partial<AuthConfig>, providerUid: string) {
+  for (const kind of EXTERNAL_KINDS) {
+    const provider = (config[kind] ?? []).find((candidate) => candidate.uid === providerUid);
+    if (provider) return { kind, enabled: provider.enable };
+  }
+  return null;
+}
+
 export function providerKind(
   config: Partial<AuthConfig>,
   providerUid: string,
 ): ExternalIdentityKind | null {
-  const holds = (kind: ExternalIdentityKind) =>
-    (config[kind] ?? []).some((provider) => provider.uid === providerUid);
-  return EXTERNAL_KINDS.find(holds) ?? null;
+  return findProvider(config, providerUid)?.kind ?? null;
+}
+
+function addPlaceholder(
+  userId: number,
+  kind: ExternalIdentityKind,
+  placeholder: NewPlaceholder,
+  transaction: Transaction,
+) {
+  return Identity.create(
+    {
+      UserId: userId,
+      kind,
+      placeholder: true,
+      placeholderEmail: placeholder.email,
+      pinnedProviderUids: [placeholder.providerUid],
+    },
+    { transaction },
+  );
+}
+
+async function holdsProvider(userId: number, providerUid: string, transaction: Transaction) {
+  const identities = await Identity.findAll({
+    where: { UserId: userId },
+    attributes: ["providerUid", "pinnedProviderUids"],
+    transaction,
+  });
+  return identities.some((identity) =>
+    identity.providerUid
+      ? identity.providerUid === providerUid
+      : identity.pinnedProviderUids.includes(providerUid),
+  );
 }
 
 function insertUser(account: NewAccount, transaction: Transaction) {
@@ -80,7 +130,7 @@ export async function createAccountWithPassword(
 
 export async function createAccountWithPlaceholder(
   account: NewAccount,
-  placeholder: { providerUid: string; email: string },
+  placeholder: NewPlaceholder,
   config: Partial<AuthConfig>,
   transaction: Transaction,
 ): Promise<AccountCreation> {
@@ -93,15 +143,26 @@ export async function createAccountWithPlaceholder(
   }
 
   const user = await insertUser(account, transaction);
-  const identity = await Identity.create(
-    {
-      UserId: user.id,
-      kind,
-      placeholder: true,
-      placeholderEmail: placeholder.email,
-      pinnedProviderUids: [placeholder.providerUid],
-    },
-    { transaction },
-  );
+  const identity = await addPlaceholder(user.id, kind, placeholder, transaction);
   return { outcome: "created", user, identity };
+}
+
+export async function attachPlaceholder(
+  userId: number,
+  placeholder: NewPlaceholder,
+  config: Partial<AuthConfig>,
+  transaction: Transaction,
+): Promise<PlaceholderAttach> {
+  const provider = findProvider(config, placeholder.providerUid);
+  if (!provider) return { outcome: "refused", reason: "unknownProvider" };
+  if (!provider.enabled) return { outcome: "refused", reason: "providerDisabled" };
+  if (await holdsProvider(userId, placeholder.providerUid, transaction)) {
+    return { outcome: "refused", reason: "providerAlreadyHeld" };
+  }
+
+  const reason = await addressRefusal(placeholder.email, transaction, userId);
+  if (reason) return { outcome: "refused", reason, address: placeholder.email };
+
+  const identity = await addPlaceholder(userId, provider.kind, placeholder, transaction);
+  return { outcome: "attached", identity };
 }
