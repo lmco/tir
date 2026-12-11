@@ -250,38 +250,85 @@ export function getParent(
   return npo;
 }
 
+const NESSUS_NOISE_PATTERNS = [
+  /^the following\b/i,
+  /^here is\b/i,
+  /^(?:list of )?installed (?:software|packages)\b/i,
+  /^desired=/i,
+  /^\|[/=|]/,
+  /^\+{2,}-={2,}/,
+  /^(?:rc|un|pn|in)\s+/i,
+  /^(?:\*\s*)?(?:note|warning|error|info)\s*:/i,
+];
+
 function extractNameVersion(line: string): { name: string; version: string | null } | null {
-  const cleanedEntry = line
+  const rawTrimmed = line.trim();
+  if (!rawTrimmed || NESSUS_NOISE_PATTERNS.some((pattern) => pattern.test(rawTrimmed))) {
+    return null;
+  }
+
+  const cleanedEntry = rawTrimmed
     .split("|", 1)[0]
     ?.trim()
-    .replace(/^ii\s+/, "")
+    .replace(/^(?:ii|hi|ai)\s+/, "")
+    .replace(/\s+install\s+ok\s+installed$/i, "")
     .replace(/\s+\[installed[^\]]*\]$/i, "")
-    .replace(/\s+\((?:installed|x64|x86|32-bit|64-bit|arm64)\)$/i, "")
+    .replace(/\s+\(installed\)$/i, "")
     .trim();
 
-  if (!cleanedEntry || /^the following software/i.test(cleanedEntry)) return null;
+  if (!cleanedEntry || NESSUS_NOISE_PATTERNS.some((pattern) => pattern.test(cleanedEntry))) {
+    return null;
+  }
 
-  const debianParenthesizedMatch = /^([^\s(:]+)(?::[a-z0-9_-]+)?\s*\(([^)]+)\)$/i.exec(cleanedEntry);
-  if (debianParenthesizedMatch?.[1] && debianParenthesizedMatch[2]) {
+  const dpkgListColumnMatch = /^([a-z0-9.+-]+)(?::([a-z0-9_-]+))?\s+(\S+)\s+(amd64|arm64|i386|all|s390x|ppc64el)\s+\S/i.exec(
+    cleanedEntry
+  );
+  if (dpkgListColumnMatch?.[1] && dpkgListColumnMatch[3]) {
+    const arch = dpkgListColumnMatch[2] ?? dpkgListColumnMatch[4];
+    return {
+      name: dpkgListColumnMatch[1],
+      version: arch ? `${dpkgListColumnMatch[3]} ${arch}` : dpkgListColumnMatch[3],
+    };
+  }
+
+  const debianParenthesizedMatch = /^([^\s(:]+)(:[a-z0-9_-]+)?\s*\(([^()]+)\)$/i.exec(cleanedEntry);
+  if (debianParenthesizedMatch?.[1] && debianParenthesizedMatch[3]) {
+    const archSuffix = debianParenthesizedMatch[2] ?? "";
     return {
       name: debianParenthesizedMatch[1].trim(),
-      version: debianParenthesizedMatch[2].trim(),
+      version: `${debianParenthesizedMatch[3].trim()}${archSuffix}`,
     };
   }
 
-  const rhelNvraMatch = /^([a-z0-9_.+-]+?)-((?:\d+:)?\d[\w.+~:-]*?)(?:\.(?:el\d+(?:_\d+)?|fc\d+|amzn\d+|x86_64|i[3-6]86|aarch64|noarch|s390x|ppc64le))*$/i.exec(cleanedEntry);
-  if (rhelNvraMatch?.[1] && rhelNvraMatch[2] && !cleanedEntry.includes(" ")) {
+  if (!cleanedEntry.includes(" ")) {
+    const rhelNvraMatch = /^([a-z0-9_.+-]+)-((?:\d+:)?\d[\w.+~]*-[\w.+~]+)$/i.exec(cleanedEntry);
+    if (rhelNvraMatch?.[1] && rhelNvraMatch[2]) {
+      return {
+        name: rhelNvraMatch[1],
+        version: rhelNvraMatch[2],
+      };
+    }
     return {
-      name: rhelNvraMatch[1],
-      version: rhelNvraMatch[2],
+      name: cleanedEntry,
+      version: null,
     };
   }
 
-  const debianOrWindowsSpacedMatch = /^(.+?)(?::[a-z0-9_-]+)?\s+(v?\d\S*)(?:\s+(?:amd64|arm64|i386|all)\b.*|\s+\([^)]+\))?$/i.exec(cleanedEntry);
-  if (debianOrWindowsSpacedMatch?.[1] && debianOrWindowsSpacedMatch[2]) {
+  const spaceVersionMatch = /^(.*\S)\s+(v?\d\S*(?:\s+(?:amd64|arm64|i386|all|x64|x86)|\s+\([^()]+\))?)$/i.exec(
+    cleanedEntry
+  );
+  if (spaceVersionMatch?.[1] && spaceVersionMatch[2]) {
+    const rawName = spaceVersionMatch[1];
+    const archSuffixMatch = /^(.+?)(:[a-z0-9_-]+)$/i.exec(rawName);
+    if (archSuffixMatch?.[1] && archSuffixMatch[2]) {
+      return {
+        name: archSuffixMatch[1].trim(),
+        version: `${spaceVersionMatch[2].trim()}${archSuffixMatch[2]}`,
+      };
+    }
     return {
-      name: debianOrWindowsSpacedMatch[1].trim(),
-      version: debianOrWindowsSpacedMatch[2].trim(),
+      name: rawName.trim(),
+      version: spaceVersionMatch[2].trim(),
     };
   }
 
@@ -351,7 +398,7 @@ function formatOutput(
       const parsed = extractNameVersion(myVal.trim());
       if (parsed) {
         const printName = '"' + parsed.name + '"';
-        const printVersion = '"' + parsed.version + '"';
+        const printVersion = parsed.version ? `"${parsed.version}"` : "";
         const theseSystems = addSoftwareSystem(
           printName,
           printVersion,
