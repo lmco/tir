@@ -342,6 +342,8 @@ function splitLastWhitespaceToken(input: string): { head: string; tail: string }
   return head && tail ? { head, tail } : null;
 }
 
+// Parses Nessus Plugin 22869 entries (dpkg -l, dpkg-query -W, RPM NVRA, and Windows titles),
+// preserving explicit name:arch qualifiers while stripping trailing architecture columns.
 function extractNameVersion(line: string): { name: string; version: string } | null {
   const rawTrimmed = line.trim();
   if (isKnownNoiseLine(rawTrimmed)) {
@@ -364,7 +366,6 @@ function extractNameVersion(line: string): { name: string; version: string } | n
     return null;
   }
 
-  // 1. Windows bracketed version: e.g. "Mozilla Firefox (x64 en-US)  [version 89.0]"
   const bracketVersion = extractBracketVersion(cleanedEntry);
   if (bracketVersion) {
     return {
@@ -373,7 +374,6 @@ function extractNameVersion(line: string): { name: string; version: string } | n
     };
   }
 
-  // 2. dpkg -l table rows: only keep :arch if explicitly present on the package token (e.g. libc6:i386)
   if (hasDpkgInstalledPrefix) {
     const dpkgListColumnMatch = DPKG_COLUMN_REGEX.exec(cleanedEntry);
     if (dpkgListColumnMatch?.[1] && dpkgListColumnMatch[3]) {
@@ -384,7 +384,6 @@ function extractNameVersion(line: string): { name: string; version: string } | n
     }
   }
 
-  // 3. Parenthesized Debian/Ubuntu format: e.g. "info:amd64 (6.8-4build1)" or "bash (5.2.15-2+b7)"
   const debianParenthesizedMatch = /^([^\s(:]+)(?::([a-z0-9_-]+))?\s*\(([^()]+)\)$/i.exec(
     cleanedEntry,
   );
@@ -395,7 +394,6 @@ function extractNameVersion(line: string): { name: string; version: string } | n
     };
   }
 
-  // 4. Single-token RPM NVRA: e.g. "openssl-1.1.1k-9.el8_7.x86_64"
   if (!/\s/.test(cleanedEntry)) {
     const rhelNvraMatch = /^([a-z0-9_.+-]+)-((?:\d+:)?\d[\w.+~^]*-[\w.+~^]+)$/i.exec(
       cleanedEntry,
@@ -409,22 +407,13 @@ function extractNameVersion(line: string): { name: string; version: string } | n
     return null;
   }
 
-  // 5. Whitespace-separated entries (dpkg-query -W, Windows titles with trailing arch/version)
   let workingEntry = cleanedEntry;
-  let inlineArch: string | undefined;
-
   const trailingSplit = splitLastWhitespaceToken(workingEntry);
-  if (trailingSplit) {
-    if (INLINE_ARCH_REGEX.test(trailingSplit.tail)) {
-      inlineArch = trailingSplit.tail;
-      workingEntry = trailingSplit.head;
-    } else {
-      const parenMatch = PAREN_ARCH_REGEX.exec(trailingSplit.tail);
-      if (parenMatch?.[1]) {
-        inlineArch = parenMatch[1];
-        workingEntry = trailingSplit.head;
-      }
-    }
+  if (
+    trailingSplit &&
+    (INLINE_ARCH_REGEX.test(trailingSplit.tail) || PAREN_ARCH_REGEX.test(trailingSplit.tail))
+  ) {
+    workingEntry = trailingSplit.head;
   }
 
   const versionSplit = splitLastWhitespaceToken(workingEntry);
@@ -441,7 +430,7 @@ function extractNameVersion(line: string): { name: string; version: string } | n
       }
     }
     return {
-      name: appendArchToName(rawName, inlineArch),
+      name: rawName,
       version: versionSplit.tail,
     };
   }
