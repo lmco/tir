@@ -7,6 +7,7 @@ import { up as createAuditLog } from "../../../db/migrations/2026.12.02T00.00.00
 import { audit } from "../../../server/audit/audit";
 import { auditLogger } from "../../../server/audit/auditLogger";
 import { AuditLog } from "../../../db/models/auditLog";
+import { Identity } from "../../../db/models/identity";
 import { Session } from "../../../db/models/session";
 import { Token } from "../../../db/models/token";
 import { User } from "../../../db/models/user";
@@ -48,14 +49,13 @@ const db = await vi.hoisted(async () => {
     readBody: (event: any) => Promise.resolve(event.body),
     useRuntimeConfig: () => ({ secret_key: "test-secret" }),
     getPasswordViolations: () => Promise.resolve([]),
-    generateSalt: () => "salt-value",
-    hashPassword: (password: string) => `hash-of-${password}`,
   });
   return { dir, sequelize: sequelize as Sequelize, Timezone, UserRole, logger };
 });
 
 vi.mock("~/db/models", async () => ({
   AuditLog: (await import("../../../db/models/auditLog")).AuditLog,
+  Identity: (await import("../../../db/models/identity")).Identity,
   Session: (await import("../../../db/models/session")).Session,
   Token: (await import("../../../db/models/token")).Token,
   User: (await import("../../../db/models/user")).User,
@@ -67,11 +67,6 @@ vi.mock("../../../server/audit/settings", () => ({
 }));
 vi.mock("~/server/utils/config/authConfig", () => ({
   loadAuthConfig: () => Promise.resolve({}),
-  availableMethods: () => ({ local: true, ldap: true, oidc: false, oauth: false }),
-}));
-vi.mock("~/server/utils/hash", () => ({
-  generateSalt: () => "salt-value",
-  hashPassword: (password: string) => `hash-of-${password}`,
 }));
 vi.mock("~/server/utils/password", () => ({ getPasswordViolations: () => Promise.resolve([]) }));
 
@@ -83,6 +78,8 @@ const createUser = (await import("../../../server/api/users/create.post")).defau
 const deleteUser = (await import("../../../server/api/users/delete.post")).default as any;
 const editUser = (await import("../../../server/api/users/edit.put")).default as any;
 const setPassword = (await import("../../../server/api/auth/setPW.post")).default as any;
+const attachSignIn = (await import("../../../server/api/users/[id]/identities.post"))
+  .default as any;
 
 const ADMIN = 1;
 const USER = 2;
@@ -145,8 +142,6 @@ const account = (email: string, UserRoleId: number) =>
     firstName: "A",
     lastName: "B",
     UserRoleId,
-    password: "stored-hash",
-    salt: "s",
   } as any);
 const entries = async () =>
   (await AuditLog.findAll({ order: [["id", "ASC"]] })).map((entry) => entry.get({ plain: true }));
@@ -164,6 +159,8 @@ const everythingLogged = async () =>
 beforeAll(async () => {
   User.belongsTo(db.UserRole);
   User.belongsTo(db.Timezone);
+  User.hasMany(Identity);
+  Identity.belongsTo(User);
   Session.belongsTo(User);
   Token.belongsTo(User);
   await createAuditLog({ context: db.sequelize });
@@ -188,6 +185,7 @@ beforeEach(async () => {
   await db.sequelize.query(`DELETE FROM "AuditLogs"`);
   await Token.destroy({ where: {} });
   await Session.destroy({ where: {} });
+  await Identity.destroy({ where: {} });
   await User.destroy({ where: {} });
   admin = await account("admin@example.com", ADMIN);
   leela = await account("leela@example.com", USER);
@@ -398,9 +396,9 @@ describe("a request with a bearer token", () => {
     const asUser = await listUsers(withToken((await tokenFor(leela)).plaintext));
     const asAdmin = await listUsers(withToken((await tokenFor(admin)).plaintext));
 
-    expect(asUser[0].get({ plain: true })).not.toHaveProperty("creationMethod");
-    expect(asAdmin[0]).toHaveProperty("signInMethod");
-    expect(asAdmin[0]).toHaveProperty("hasLocalPassword");
+    expect(asUser[0].get({ plain: true })).not.toHaveProperty("Identities");
+    expect(asUser[0]).not.toHaveProperty("identities");
+    expect(asAdmin[0]).toHaveProperty("identities");
   });
 
   test("records when the token was last used", async () => {
@@ -518,6 +516,7 @@ describe("a session-only endpoint", () => {
     ["user create", (event) => createUser(event), { body: { email: "new@example.com" } }],
     ["user edit", (event) => editUser(event), { body: { id: 1, firstName: "Z" } }],
     ["user delete", (event) => deleteUser(event), { body: { id: 1 } }],
+    ["sign-in attach", (event) => attachSignIn(event), { params: { id: "1" }, body: {} }],
     ["requireAdmin route", (event) => requireAdmin(event), {}],
   ];
 
@@ -547,11 +546,23 @@ describe("a session-only endpoint", () => {
     });
     await expect(requireAdmin(await signedIn(leela))).rejects.toMatchObject({ statusCode: 403 });
   });
+
+  test("sign-in attach refuses a User session with 403 and attaches nothing", async () => {
+    const parts = { params: { id: String(fry.id) }, body: { providerUid: "uid-oidc" } };
+
+    await expect(attachSignIn(await signedIn(leela, parts))).rejects.toMatchObject({
+      statusCode: 403,
+    });
+
+    expect(await Identity.count()).toBe(0);
+  });
 });
 
 describe("setting a password", () => {
   const passwordSet = (actor: User, email: string, revokeAccess?: boolean) =>
     signedIn(actor, { body: { email, password: NEW_PASSWORD, revokeAccess } }).then(setPassword);
+
+  beforeEach(() => Identity.create({ UserId: leela.id, kind: "local", secret: "old" }));
 
   test.each([
     ["the owner", () => leela],

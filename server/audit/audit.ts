@@ -152,7 +152,7 @@ async function insertBestEffort(row: AuditRow) {
 
 // Sequelize runs afterCommit hooks even when the commit fails, and a savepoint that commits can
 // still be undone by one above it.
-function afterConfirmedCommit(transaction: Transaction, log: () => void) {
+function afterConfirmedCommit(transaction: Transaction, log: () => void | Promise<void>) {
   let undone = false;
   let current: any = transaction;
   while (current.parent) {
@@ -166,7 +166,7 @@ function afterConfirmedCommit(transaction: Transaction, log: () => void) {
   const commit = current.commit.bind(current);
   current.commit = async () => {
     await commit();
-    if (!undone) log();
+    if (!undone) await log();
   };
 }
 
@@ -212,24 +212,28 @@ export async function audit(
   await insertBestEffort(row);
 }
 
+type SessionStartEntry = SessionEvent &
+  AuditFields & { actor: { id: number; email: string }; authMethod: string };
+
+function sessionStartRow(event: H3Event, entry: SessionStartEntry, sessionId: string) {
+  return buildRow(event, entry, {
+    userId: entry.actor.id,
+    label: entry.actor.email,
+    authMethod: entry.authMethod,
+    sessionRef: hashSessionId(sessionId),
+  });
+}
+
 /** `openSession` must run its queries on the transaction it is given. */
 export async function auditSessionStart(
   event: H3Event,
-  entry: SessionEvent & AuditFields & { actor: { id: number; email: string }; authMethod: string },
+  entry: SessionStartEntry,
   openSession: (transaction?: Transaction) => Promise<string>,
   changeTransaction?: Transaction,
 ): Promise<string> {
-  const rowFor = (sessionId: string) =>
-    buildRow(event, entry, {
-      userId: entry.actor.id,
-      label: entry.actor.email,
-      authMethod: entry.authMethod,
-      sessionRef: hashSessionId(sessionId),
-    });
-
   if (changeTransaction) {
     const sessionId = await openSession(changeTransaction);
-    await insertOrRefuse(rowFor(sessionId), changeTransaction);
+    await insertOrRefuse(sessionStartRow(event, entry, sessionId), changeTransaction);
     return sessionId;
   }
 
@@ -244,12 +248,28 @@ export async function auditSessionStart(
         throw createError({ statusCode: 401, statusMessage: "This account no longer exists." });
       }
       const sessionId = await openSession(transaction);
-      await insertOrRefuse(rowFor(sessionId), transaction);
+      await insertOrRefuse(sessionStartRow(event, entry, sessionId), transaction);
       return sessionId;
     });
   }
 
   const sessionId = await openSession();
-  await insertBestEffort(rowFor(sessionId));
+  await insertBestEffort(sessionStartRow(event, entry, sessionId));
+  return sessionId;
+}
+
+export async function auditSessionStartOn(
+  event: H3Event,
+  entry: SessionStartEntry,
+  openSession: (transaction: Transaction) => Promise<string>,
+  transaction: Transaction,
+): Promise<string> {
+  const sessionId = await openSession(transaction);
+  const row = sessionStartRow(event, entry, sessionId);
+  if (auditSettings().failurePolicy === "strict") {
+    await insertOrRefuse(row, transaction);
+    return sessionId;
+  }
+  afterConfirmedCommit(transaction, () => insertBestEffort(row));
   return sessionId;
 }

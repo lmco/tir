@@ -10,8 +10,9 @@ vi.mock("../../../db/models", () => ({
   UserRole: {},
 }));
 
+vi.mock("../../../db/models/identity", () => ({ utcNow: () => new Date().toISOString() }));
+
 vi.mock("~/server/utils/config/authConfig", () => ({
-  availableMethods: vi.fn(),
   loadAuthConfig: vi.fn(),
 }));
 

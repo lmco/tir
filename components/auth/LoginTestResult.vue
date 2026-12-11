@@ -12,6 +12,7 @@
         />
         <span class="font-medium">{{ result.denied ? "Access denied — not in any mapped group" : "Access granted" }}</span>
       </div>
+      <p v-if="result.warning" class="mb-1 text-amber-600 dark:text-amber-400">{{ result.warning }}</p>
       <div class="mt-1 space-y-0.5 text-gray-600 dark:text-gray-400">
         <p>
           <span class="font-medium">User:</span> {{ result.firstName }} {{ result.lastName }} ({{ result.email }})
@@ -23,6 +24,10 @@
         <p>
           <span class="font-medium">Groups:</span>
           {{ result.groups?.length ? result.groups.join(", ") : "none" }}
+        </p>
+        <p v-if="result.identifier">
+          <span class="font-medium">Identifier ({{ result.identifier.attribute }}):</span>
+          {{ result.identifier.value ?? "not found" }}
         </p>
       </div>
     </template>

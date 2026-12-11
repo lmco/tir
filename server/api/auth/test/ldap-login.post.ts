@@ -8,6 +8,8 @@ import {
   fallbackEmail,
   ldapClientOptions,
   startTlsIfNeeded,
+  directoryKey,
+  directoryKeyAttribute,
 } from "~/server/auth/ldapUtils";
 import { loadAuthConfig, storedLDAPPassword } from "~/server/utils/config/authConfig";
 
@@ -66,6 +68,7 @@ export default defineEventHandler(async (event) => {
 
   const tlsConfig = { url, ssl, sslInsecure, sslCa };
   const attr = groupAttribute || "memberOf";
+  const keyAttr = directoryKeyAttribute(template);
   const client = new Client(ldapClientOptions(tlsConfig, CONNECT_TIMEOUT_MS));
 
   // The saved provider decides the address a real login would make up for an entry with no mail.
@@ -97,7 +100,9 @@ export default defineEventHandler(async (event) => {
           "mail",
           "userAccountControl",
           attr,
+          keyAttr,
         ],
+        explicitBufferAttributes: [keyAttr],
       });
 
       if (searchEntries.length !== 1) {
@@ -117,7 +122,7 @@ export default defineEventHandler(async (event) => {
       const { searchEntries } = await client.search(baseDn, {
         scope: "sub",
         filter: `(uid=${escapeFilter(username)})`,
-        attributes: ["dn", "cn", "sn", "givenName", "mail", attr],
+        attributes: ["dn", "cn", "sn", "givenName", "mail", attr, keyAttr],
       });
 
       if (searchEntries.length !== 1) {
@@ -156,7 +161,22 @@ export default defineEventHandler(async (event) => {
       email = mails.length ? mails[0] : fallbackEmail(username, fallbackConfig);
     }
 
-    return { ok: true, email, firstName, lastName, groups, userRoleId, denied };
+    const identifier = { attribute: keyAttr, value: directoryKey(ldapUser, keyAttr) };
+    const warning = identifier.value
+      ? undefined
+      : `The entry has no single ${keyAttr} value TIR can use, so a login through this provider is refused. The directory must expose ${keyAttr} on every entry that signs in, readable by the bind account.`;
+
+    return {
+      ok: true,
+      email,
+      firstName,
+      lastName,
+      groups,
+      userRoleId,
+      denied,
+      identifier,
+      warning,
+    };
   } catch (err: any) {
     if (err.statusCode) throw err;
     throw createError({ statusCode: 401, message: err.message ?? "Authentication failed." });

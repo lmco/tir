@@ -3,7 +3,7 @@ import { H3Event, setCookie, getCookie } from "h3";
 import { DateTime } from "luxon";
 import { Op, type Transaction } from "sequelize";
 import { Session, User, UserRole } from "../../db/models";
-import { auditSessionStart } from "../audit/audit";
+import { auditSessionStart, auditSessionStartOn } from "../audit/audit";
 
 const SESSION_COOKIE_NAME = "tirsession";
 const SESSION_EXPIRY_HOURS = 2;
@@ -29,16 +29,36 @@ export class SessionService {
     const authMethod = data.authMethod || "local";
     return auditSessionStart(
       event,
-      {
-        action: "auth.login",
-        outcome: "success",
-        actor: user,
-        authMethod,
-        target: { type: "User", id: user.id, label: user.email, affectedUserId: user.id },
-      },
+      this.loginEntry(user, authMethod),
       (transaction) => this.insertSession(user.id, { ...data, authMethod }, transaction),
       changeTransaction,
     );
+  }
+
+  openSessionOn(
+    transaction: Transaction,
+    user: { id: number; email: string },
+    event: H3Event,
+    data: Record<string, any> = {},
+  ) {
+    const authMethod = data.authMethod || "local";
+    return auditSessionStartOn(
+      event,
+      this.loginEntry(user, authMethod),
+      (sessionTransaction) =>
+        this.insertSession(user.id, { ...data, authMethod }, sessionTransaction),
+      transaction,
+    );
+  }
+
+  private loginEntry(user: { id: number; email: string }, authMethod: string) {
+    return {
+      action: "auth.login",
+      outcome: "success",
+      actor: user,
+      authMethod,
+      target: { type: "User", id: user.id, label: user.email, affectedUserId: user.id },
+    } as const;
   }
 
   setSessionCookie(event: H3Event, id: string) {

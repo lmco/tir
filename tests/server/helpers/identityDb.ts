@@ -1,0 +1,184 @@
+import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DataTypes, Sequelize, type Transaction } from "sequelize";
+import { vi } from "vitest";
+import { up as createAuditLog } from "../../../db/migrations/2026.12.02T00.00.00.AuditLog.js";
+import { up as createIdentities } from "../../../db/migrations/2026.12.10T12.00.00.Identities.js";
+import type { AuthConfig } from "../../../types/auth";
+
+export const ADMIN = 1;
+export const USER = 2;
+export const UTC_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+const POSTGRES_URL = process.env.IDENTITY_TEST_POSTGRES_URL;
+const oneConnectionLikeTheAppSqlitePool = { max: 1, min: 0, acquire: 2000, idle: 0 };
+
+const text = { type: DataTypes.TEXT };
+const stamps = {
+  lastUpdate: { type: DataTypes.TEXT, allowNull: false },
+  creationDate: { type: DataTypes.TEXT, allowNull: false },
+};
+const serial = { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true };
+
+const TABLES_BEFORE_THE_MIGRATION: Record<string, Record<string, any>> = {
+  Users: {
+    id: serial,
+    firstName: { type: DataTypes.TEXT, allowNull: false },
+    lastName: { type: DataTypes.TEXT, allowNull: false },
+    email: { type: DataTypes.TEXT, allowNull: false, unique: true },
+    password: text,
+    organization: text,
+    passwordChangedAt: text,
+    forcePasswordChange: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    loginCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    lastLogin: text,
+    creationMethod: { type: DataTypes.TEXT, allowNull: false, defaultValue: "local" },
+    salt: text,
+    ...stamps,
+    UserRoleId: { type: DataTypes.INTEGER },
+    TimezoneId: { type: DataTypes.INTEGER },
+    ThemeId: { type: DataTypes.INTEGER },
+  },
+  TirConfigs: {
+    id: serial,
+    key: { type: DataTypes.TEXT, allowNull: false, unique: true },
+    value: { type: DataTypes.TEXT, allowNull: false },
+    ...stamps,
+  },
+  NotificationCategories: {
+    id: serial,
+    category: { type: DataTypes.TEXT, allowNull: false },
+    ...stamps,
+  },
+  TirNotifications: {
+    id: serial,
+    NotificationCategoryId: { type: DataTypes.INTEGER, allowNull: false },
+    message: { type: DataTypes.TEXT, allowNull: false },
+    ...stamps,
+  },
+  TirNotifications_Users: {
+    TirNotificationId: { type: DataTypes.INTEGER, primaryKey: true },
+    UserId: { type: DataTypes.INTEGER, primaryKey: true },
+    read: { type: DataTypes.BOOLEAN },
+  },
+};
+
+function openSqlite() {
+  const dir = mkdtempSync(join(tmpdir(), "tir-identities-"));
+  const sequelize = new Sequelize({
+    dialect: "sqlite",
+    storage: join(dir, "identities.sqlite"),
+    logging: false,
+    pool: oneConnectionLikeTheAppSqlitePool,
+  });
+  return { sequelize, remove: () => Promise.resolve(rmSync(dir, { recursive: true })) };
+}
+
+async function openPostgres(url: string) {
+  const name = `identities_${randomBytes(6).toString("hex")}`;
+  const server = new Sequelize(url, { logging: false });
+  await server.query(`CREATE DATABASE "${name}"`);
+  const target = new URL(url);
+  target.pathname = `/${name}`;
+  const sequelize = new Sequelize(target.toString(), { logging: false });
+  const remove = async () => {
+    await server.query(`DROP DATABASE "${name}"`);
+    await server.close();
+  };
+  return { sequelize, remove };
+}
+
+async function migrate(sequelize: Sequelize) {
+  const tables = sequelize.getQueryInterface();
+  for (const [name, columns] of Object.entries(TABLES_BEFORE_THE_MIGRATION)) {
+    await tables.createTable(name, columns);
+  }
+  const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  await createIdentities({ context: sequelize });
+  log.mockRestore();
+}
+
+function blankMissingTimestampsLikeTheGlobalHook(sequelize: Sequelize) {
+  sequelize.addHook("beforeValidate", (model) => {
+    if (!model.dataValues.creationDate) model.dataValues.creationDate = "";
+    if (!model.dataValues.lastUpdate) model.dataValues.lastUpdate = "";
+  });
+}
+
+export async function openIdentityDb() {
+  const { sequelize, remove } = POSTGRES_URL
+    ? await openPostgres(POSTGRES_URL)
+    : await openSqlite();
+  vi.stubGlobal("sequelize", sequelize);
+  await migrate(sequelize);
+  blankMissingTimestampsLikeTheGlobalHook(sequelize);
+  const { AuditLog, Identity, Session, User, UserRole } = await import("../../../db/models");
+
+  let nextUser = 0;
+  const addUser = (fields: { email?: string; UserRoleId?: number } = {}) => {
+    nextUser++;
+    return User.create({
+      firstName: "Test",
+      lastName: `User ${nextUser}`,
+      email: fields.email ?? `user${nextUser}@test`,
+      UserRoleId: fields.UserRoleId ?? USER,
+      TimezoneId: 1,
+      creationDate: "2026-12-01T00:00:00.000-05:00",
+      lastUpdate: "2026-12-01T00:00:00.000-05:00",
+    });
+  };
+
+  return {
+    sequelize,
+    AuditLog,
+    Identity,
+    Session,
+    User,
+    UserRole,
+    dialect: sequelize.getDialect(),
+    addUser,
+    inTransaction: <T>(work: (transaction: Transaction) => Promise<T>) =>
+      sequelize.transaction(work),
+    async addAuditAndSessionTables() {
+      await createAuditLog({ context: sequelize });
+      await Session.sync();
+    },
+    async auditEntries() {
+      const entries = await AuditLog.findAll({ order: [["id", "ASC"]] });
+      return entries.map((entry) => entry.get({ plain: true }));
+    },
+    async clearAuditAndSessions() {
+      await sequelize.query(`DELETE FROM "AuditLogs"`);
+      await Session.destroy({ where: {} });
+    },
+    async clear() {
+      await Identity.destroy({ where: {} });
+      await User.destroy({ where: {} });
+    },
+    async close() {
+      vi.unstubAllGlobals();
+      await sequelize.close();
+      await remove();
+    },
+  };
+}
+
+export type IdentityDb = Awaited<ReturnType<typeof openIdentityDb>>;
+
+export function authConfig(
+  providers: { kind: "ldap" | "oidc" | "oauth"; uid: string; enable?: boolean }[],
+  local = true,
+): Partial<AuthConfig> {
+  const of = (kind: string) =>
+    providers
+      .filter((p) => p.kind === kind)
+      .map((p, i) => ({ id: String(i + 1), uid: p.uid, enable: p.enable ?? true }));
+  return {
+    local: { enable: local },
+    ldap: of("ldap"),
+    oidc: of("oidc"),
+    oauth: of("oauth"),
+  } as unknown as Partial<AuthConfig>;
+}

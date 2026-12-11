@@ -52,11 +52,15 @@ around it.
 A User may hold several login Identities, of which at most one is a local
 Identity, so there is one password per User as today. Credentials and external
 keys move off the User row onto a one-to-many Identity table. The external key
-is the subject for OIDC, the DN for LDAP, and the provider's own account id
-for OAuth. A local Identity stores no key of its own and is found through its
-User's `primaryEmail`, so it follows that address when it changes, as the
-login email does today. A login through an external provider resolves
-`provider + external key -> Identity -> User`, replacing today's
+is the subject for OIDC, the entry's directory identifier for LDAP
+(`objectGUID` on Active Directory, `entryUUID` on other directories), and the
+provider's own account id for OAuth.
+The DN is not the LDAP key, because a directory can give the DN of a deleted
+entry to a new one, which would then sign in as the old User. An LDAP entry
+with no such identifier cannot sign in. A local Identity stores no key of its
+own and is found through its User's `primaryEmail`, so it follows that address
+when it changes, as the login email does today. A login through an external
+provider resolves `provider + external key -> Identity -> User`, replacing today's
 `User.findOne({ where: { email } })` there. A local login finds the User by
 `primaryEmail` and verifies the password against that User's local Identity.
 

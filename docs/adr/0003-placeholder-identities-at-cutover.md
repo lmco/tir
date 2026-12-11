@@ -191,6 +191,9 @@ account's only way in.
 
 - Good, because every external login that works before the cutover works after
   it without the person doing anything.
+  An LDAP entry that exposes neither `objectGUID` nor `entryUUID` to the bind
+  account is the exception. It cannot sign in after the cutover until the
+  directory exposes one.
 - Good, because after the first bind the stable key decides, so an address the
   provider later gives to someone else does not inherit the account.
 - Bad, because the bind trusts a matching email from a pinned provider and

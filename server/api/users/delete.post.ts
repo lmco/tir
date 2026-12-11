@@ -1,8 +1,8 @@
-import { User } from "../../../db/models/user";
-import { Token } from "../../../db/models/token";
+import { Identity, Token, User } from "../../../db/models";
 import { SessionService } from "~/server/auth/sessionService";
-import { anyAdminCanSignIn, LOCKOUT_REFUSAL } from "~/server/auth/signInMethod";
-import { availableMethods, loadAuthConfig } from "~/server/utils/config/authConfig";
+import { LOCKOUT_REFUSAL } from "~/server/auth/identityGuard";
+import { changeLocksOut } from "~/server/auth/identityGuardState";
+import { loadAuthConfig } from "~/server/utils/config/authConfig";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
 import { audit } from "~/server/audit/audit";
 import { tokenAuditTarget } from "~/server/utils/token";
@@ -23,10 +23,12 @@ export default defineEventHandler(async (event) => {
   const target = { type: "User", id: user.id, label: user.email, affectedUserId: user.id };
 
   await withLockoutGuardLock(async () => {
-    const users = await User.findAll({ attributes: ["id", "UserRoleId", "creationMethod", "password"] });
-    const available = availableMethods(await loadAuthConfig());
-    const remaining = users.filter((u) => u.id !== user.id);
-    if (anyAdminCanSignIn(users, available) && !anyAdminCanSignIn(remaining, available)) {
+    const config = await loadAuthConfig();
+    const deleted = { type: "accountDeleted", userId: user.id } as const;
+    const locksOut = await sequelize.transaction((transaction) =>
+      changeLocksOut(deleted, config, transaction),
+    );
+    if (locksOut) {
       await audit(event, {
         action: "user.delete",
         outcome: "denied",
@@ -39,6 +41,7 @@ export default defineEventHandler(async (event) => {
     await sequelize.transaction(async (transaction) => {
       const account = await User.findByPk(user.id, { transaction, lock: transaction.LOCK.UPDATE });
       if (!account) throw createError({ statusCode: 404, statusMessage: "User not found." });
+      const identities = await Identity.findAll({ where: { UserId: user.id }, transaction });
       await sessionService.deleteSessionsForUser(user.id, transaction);
       const deletedTokens = await Token.findAll({
         where: { UserId: user.id },
@@ -48,6 +51,7 @@ export default defineEventHandler(async (event) => {
       if (deletedTokens.length > 0) {
         await Token.destroy({ where: { UserId: user.id }, transaction });
       }
+      await Identity.destroy({ where: { UserId: user.id }, transaction });
       await account.destroy({ transaction });
       await audit(
         event,
@@ -55,7 +59,15 @@ export default defineEventHandler(async (event) => {
           action: "user.delete",
           outcome: "success",
           target: { ...target, label: account.email },
-          detail: { UserRoleId: account.UserRoleId, creationMethod: account.creationMethod },
+          detail: {
+            UserRoleId: account.UserRoleId,
+            identities: identities.map((identity) => ({
+              kind: identity.kind,
+              providerUids: identity.providerUid
+                ? [identity.providerUid]
+                : identity.pinnedProviderUids,
+            })),
+          },
         },
         transaction,
       );

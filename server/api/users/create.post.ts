@@ -1,10 +1,28 @@
-import { DateTime } from "luxon";
-import { User, Timezone } from "../../../db/models";
+import { Timezone } from "../../../db/models";
 import { audit } from "~/server/audit/audit";
+import {
+  createAccountWithPassword,
+  createAccountWithPlaceholder,
+  type AccountCreationRefusal,
+  type NewAccount,
+} from "~/server/auth/accountCreation";
+import { loadAuthConfig } from "~/server/utils/config/authConfig";
+
+type Refusal = { statusCode: number; statusMessage: string };
+
+const REFUSALS: Record<AccountCreationRefusal["reason"], Refusal> = {
+  heldByAnAccount: { statusCode: 409, statusMessage: "Sorry, this email is taken" },
+  heldByAPlaceholder: {
+    statusCode: 409,
+    statusMessage: "This email is held by a sign-in of another account.",
+  },
+  unknownProvider: { statusCode: 400, statusMessage: "Unknown sign-in provider." },
+  providerDisabled: { statusCode: 400, statusMessage: "This sign-in provider is turned off." },
+};
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
-  const { firstName, lastName, email, UserRoleId, TimezoneName } = body;
+  const { firstName, lastName, email, UserRoleId, TimezoneName, placeholder } = body;
   const checkResult = await requireSessionUser(event, undefined, undefined, undefined);
   if (checkResult.UserRoleId !== 1) {
     throw createError({
@@ -19,18 +37,12 @@ export default defineEventHandler(async (event) => {
       statusMessage: "Email required.",
     });
   }
-  // check if user exist
-  const userExist = await User.findOne({ where: { email } });
-  if (userExist) {
-    logger.error(`Sorry, this email is taken ${body.email}`);
-    throw createError({
-      statusCode: 409,
-      statusMessage: "Sorry, this email is taken",
-    });
-  }
-  let newUser: User | null = null;
 
-  // Find the timezone with the specified name
+  const placeholderEmail = placeholder ? placeholder.email ?? email : undefined;
+  if (placeholder && (typeof placeholderEmail !== "string" || !placeholderEmail)) {
+    throw createError({ statusCode: 400, statusMessage: "Email required." });
+  }
+
   let timezone;
 
   if (TimezoneName) {
@@ -45,7 +57,7 @@ export default defineEventHandler(async (event) => {
     return;
   }
 
-  const violations = await getPasswordViolations(body.password);
+  const violations = placeholder ? [] : await getPasswordViolations(body.password);
   if (violations.length > 0) {
     logger.info({
       service: "Auth",
@@ -67,39 +79,35 @@ export default defineEventHandler(async (event) => {
   }
 
   const SECRET_KEY = config.secret_key as string;
-  const salt = generateSalt();
+  const account: NewAccount = { firstName, lastName, email, UserRoleId, TimezoneId: timezone.id };
+  const authConfig = placeholder ? await loadAuthConfig() : {};
 
-  const password = hashPassword(body.password, salt, SECRET_KEY);
-
-  const now = DateTime.now().toISO();
   await sequelize.transaction(async (transaction) => {
-    const created = await User.create(
-      {
-        firstName,
-        lastName,
-        email,
-        UserRoleId,
-        TimezoneId: timezone.id,
-        salt,
-        password,
-        passwordChangedAt: now,
-        creationMethod: "local",
-        creationDate: now,
-        lastUpdate: now,
-      },
-      { transaction },
-    );
+    const creation = placeholder
+      ? await createAccountWithPlaceholder(
+          account,
+          { providerUid: placeholder.providerUid, email: placeholderEmail as string },
+          authConfig,
+          transaction,
+        )
+      : await createAccountWithPassword(account, body.password, SECRET_KEY, transaction);
+    if (creation.outcome === "refused") throw createError(REFUSALS[creation.reason]);
+
+    const { user, identity } = creation;
     await audit(
       event,
       {
         action: "user.create",
         outcome: "success",
-        target: { type: "User", id: created.id, label: email, affectedUserId: created.id },
-        detail: { UserRoleId: created.UserRoleId, creationMethod: "local" },
+        target: { type: "User", id: user.id, label: email, affectedUserId: user.id },
+        detail: {
+          UserRoleId: user.UserRoleId,
+          identity: { kind: identity.kind, pinnedProviderUids: identity.pinnedProviderUids },
+        },
       },
       transaction,
     );
   });
 
-  return newUser;
+  return null;
 });

@@ -1,18 +1,17 @@
 import { DateTime } from "luxon";
 import { User, Timezone } from "../../../db/models";
-import {
-  accountMethod,
-  anyAdminCanSignIn,
-  isSignInMethod,
-  methodChangeRefusal,
-  LOCKOUT_REFUSAL,
-} from "~/server/auth/signInMethod";
-import { availableMethods, loadAuthConfig } from "~/server/utils/config/authConfig";
+import { addressRefusal } from "~/server/auth/accountCreation";
+import { LOCKOUT_REFUSAL } from "~/server/auth/identityGuard";
+import { changeLocksOut } from "~/server/auth/identityGuardState";
+import { loadAuthConfig } from "~/server/utils/config/authConfig";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
-import { SessionService } from "~/server/auth/sessionService";
 import { audit } from "~/server/audit/audit";
 
-const sessionService = new SessionService();
+const ADDRESS_REFUSALS = {
+  heldByAnAccount: "Sorry, this email is taken",
+  heldByAPlaceholder: "This email is held by a sign-in of another account.",
+};
+const ADMIN_ROLE_ID = 1;
 const LEFT_OUT_OF_THE_EDIT_LINE = ["id", "email", "UserRoleId"];
 
 export default defineEventHandler(async (event) => {
@@ -25,7 +24,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const user = await User.findByPk(body.id, { attributes: { exclude: ["password", "salt"] } });
+  const user = await User.findByPk(body.id);
 
   if (!user) {
     throw createError({
@@ -35,18 +34,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const orginalUser = user.email;
-  const methodBeforeEdit = accountMethod(user);
 
   if (body.email) {
     if (body.email !== user?.email) {
-      const userExist = await User.findOne({ where: { email: body.email } });
-      if (userExist) {
-        logger.error(`Sorry, this email is taken ${body.email}`);
-        throw createError({
-          statusCode: 409,
-          statusMessage: "Sorry, this email is taken",
-        });
-      }
       user.email = body.email;
     } else {
       delete body.email;
@@ -77,17 +67,6 @@ export default defineEventHandler(async (event) => {
     user.UserRoleId = body.UserRoleId;
   } else {
     delete body.UserRoleId;
-  }
-
-  if (body.signInMethod !== undefined && body.signInMethod !== accountMethod(user)) {
-    if (!isSignInMethod(body.signInMethod)) {
-      throw createError({ statusCode: 400, statusMessage: "Unknown sign-in method." });
-    }
-    const refusal = methodChangeRefusal(checkResult.user);
-    if (refusal) throw createError({ statusCode: 403, statusMessage: refusal });
-    user.creationMethod = body.signInMethod;
-  } else {
-    delete body.signInMethod;
   }
 
   if (body.ThemeId && user.ThemeId !== body.ThemeId) {
@@ -122,6 +101,8 @@ export default defineEventHandler(async (event) => {
         lock: transaction.LOCK.UPDATE,
       });
       if (!rowBeforeSave) throw createError({ statusCode: 404, statusMessage: "User not found." });
+      const refusal = emailChange && (await addressRefusal(user.email, transaction, user.id));
+      if (refusal) throw createError({ statusCode: 409, statusMessage: ADDRESS_REFUSALS[refusal] });
       await user.save({ transaction });
       if (emailChange && rowBeforeSave.email !== user.email) {
         await audit(
@@ -151,45 +132,35 @@ export default defineEventHandler(async (event) => {
       );
     });
 
-  if (body.signInMethod === undefined && body.UserRoleId === undefined) {
+  if (!roleChange) {
     await saveWithEntries();
   } else {
     // The other accounts are read under the lock, so two Admins lowering each other at the same
     // moment cannot both pass.
     await withLockoutGuardLock(async () => {
-      const others = await User.findAll({ attributes: ["id", "UserRoleId", "creationMethod", "password"] });
-      const available = availableMethods(await loadAuthConfig());
-      const before = others.find((u) => u.id === user.id);
-      const after = others.map((u) =>
-        u.id === user.id
-          ? { UserRoleId: user.UserRoleId, creationMethod: user.creationMethod, password: u.password }
-          : u,
-      );
-      if (anyAdminCanSignIn(others, available) && !anyAdminCanSignIn(after, available)) {
-        const heldMethod = before ? accountMethod(before) : methodBeforeEdit;
+      const config = await loadAuthConfig();
+      const lowered = { type: "roleLowered", userId: user.id } as const;
+      const guard = await sequelize.transaction(async (transaction) => {
+        const stored = await User.findByPk(user.id, { attributes: ["UserRoleId"], transaction });
+        const lowersAnAdmin =
+          stored?.UserRoleId === ADMIN_ROLE_ID && user.UserRoleId !== ADMIN_ROLE_ID;
+        const locksOut = lowersAnAdmin && (await changeLocksOut(lowered, config, transaction));
+        return { storedRoleId: stored?.UserRoleId, locksOut };
+      });
+      if (guard.locksOut) {
         await audit(event, {
-          action: roleChange ? "user.role.change" : "user.signInMethod.change",
+          action: "user.role.change",
           outcome: "denied",
           target,
           detail: {
             reason: "lockout guard",
-            from: { UserRoleId: before?.UserRoleId, signInMethod: heldMethod },
-            to: { UserRoleId: user.UserRoleId, signInMethod: body.signInMethod ?? heldMethod },
+            from: { UserRoleId: guard.storedRoleId },
+            to: { UserRoleId: user.UserRoleId },
           },
         });
         throw createError({ statusCode: 400, statusMessage: LOCKOUT_REFUSAL });
       }
       await saveWithEntries();
-    });
-  }
-
-  if (body.signInMethod !== undefined) {
-    // A session opened through the old method must not outlive it. An Admin changing their
-    // own method keeps the session that proves who they are.
-    if (user.id !== checkResult.user.id) await sessionService.deleteSessionsForUser(user.id);
-    logger.notice({
-      service: "auth",
-      message: `Sign-in method of ${user.email} changed from ${methodBeforeEdit} to ${body.signInMethod} by ${checkResult.user.email}`,
     });
   }
 

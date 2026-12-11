@@ -2,7 +2,13 @@ import { rmSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { DataTypes, type Sequelize } from "sequelize";
 import { up as createAuditLog } from "../../../db/migrations/2026.12.02T00.00.00.AuditLog.js";
-import { audit, auditSessionStart, setAuditActor, SYSTEM } from "../../../server/audit/audit";
+import {
+  audit,
+  auditSessionStart,
+  auditSessionStartOn,
+  setAuditActor,
+  SYSTEM,
+} from "../../../server/audit/audit";
 import { auditLogger } from "../../../server/audit/auditLogger";
 import { AuditLog } from "../../../db/models/auditLog";
 
@@ -408,6 +414,58 @@ describe("a session starting", () => {
 
     expect(await entries()).toHaveLength(1);
     expect(info).toHaveBeenCalledTimes(1);
+  });
+
+  test("on the caller's transaction under available is stored once that transaction commits", async () => {
+    settings.failurePolicy = "available";
+    const create = vi.spyOn(AuditLog, "create");
+
+    await db.sequelize.transaction(async (transaction) => {
+      await auditSessionStartOn(request(), login, openSession, transaction);
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    expect(await Account.count()).toBe(1);
+    expect(await entries()).toMatchObject([{ action: "auth.login", actorUserId: 12 }]);
+  });
+
+  test("on the caller's transaction under available writes nothing when it rolls back", async () => {
+    settings.failurePolicy = "available";
+
+    const rolledBack = db.sequelize.transaction(async (transaction) => {
+      await auditSessionStartOn(request(), login, openSession, transaction);
+      throw new Error("refused after the session");
+    });
+
+    await expect(rolledBack).rejects.toThrow("refused after the session");
+    expect(await Account.count()).toBe(0);
+    expect(await entries()).toHaveLength(0);
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  test("on the caller's transaction under available keeps the session when its entry is lost", async () => {
+    settings.failurePolicy = "available";
+    insertFails();
+
+    await db.sequelize.transaction((transaction) =>
+      auditSessionStartOn(request(), login, openSession, transaction),
+    );
+
+    expect(await Account.count()).toBe(1);
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "auth.login", stored: false }),
+    );
+  });
+
+  test("on the caller's transaction under strict is refused with it when its entry cannot be written", async () => {
+    insertFails();
+
+    const refusedLogin = db.sequelize.transaction((transaction) =>
+      auditSessionStartOn(request(), login, openSession, transaction),
+    );
+
+    await expect(refusedLogin).rejects.toMatchObject({ statusCode: 503 });
+    expect(await Account.count()).toBe(0);
   });
 });
 

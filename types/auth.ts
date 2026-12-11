@@ -10,6 +10,8 @@ export interface LoginTestResult {
   groups?: string[];
   userRoleId?: number | null;
   denied?: boolean;
+  warning?: string;
+  identifier?: { attribute: string; value: string | null };
   error?: string;
 }
 
@@ -147,11 +149,8 @@ export const OAUTH_PROVIDER_SCHEMA = {
   requireVerifiedEmail: { type: "bool", default: true },
 } as const;
 
-export const SIGN_IN_METHODS = ["local", "ldap", "oidc", "oauth"] as const;
-export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
-
-export const SIGN_IN_METHOD_LABELS: Record<SignInMethod, string> = {
-  local: "Local",
+export const IDENTITY_KIND_LABELS: Record<string, string> = {
+  local: "Password",
   ldap: "LDAP",
   oidc: "OIDC",
   oauth: "OAuth 2.0",
