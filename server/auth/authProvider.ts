@@ -25,6 +25,14 @@ export interface TestLoginResult {
   groups: string[];
   userRoleId: number | null;
   denied: boolean;
+  warning?: string;
+}
+
+export const NO_EMAIL_TEST_WARNING =
+  "The profile has no email address. A login already connected to an account can sign in, but a first login cannot create or connect an account.";
+
+export function noEmailWarning(email: string): string | undefined {
+  return email ? undefined : NO_EMAIL_TEST_WARNING;
 }
 
 const sessionService = new SessionService();

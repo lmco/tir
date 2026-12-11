@@ -1,5 +1,10 @@
 import { H3Event, H3Error, getQuery } from "h3";
-import { AuthProvider, assertEmailVerified, emailVerifiedClaim } from "./authProvider";
+import {
+  AuthProvider,
+  assertEmailVerified,
+  emailVerifiedClaim,
+  noEmailWarning,
+} from "./authProvider";
 import type { ExternalLoginProfile } from "./externalLogin";
 import type { TestLoginResult } from "./authProvider";
 import type { OAuthProviderConfig, OAuthProviderType } from "~/types/auth";
@@ -172,6 +177,7 @@ export class OAuthAuthProvider extends AuthProvider {
       groups: userGroups,
       userRoleId,
       denied,
+      warning: noEmailWarning(profile.email),
     };
   }
 

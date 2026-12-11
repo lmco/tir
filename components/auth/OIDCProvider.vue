@@ -275,6 +275,7 @@ function onMessage(event: MessageEvent) {
       groups: data.groups,
       userRoleId: data.userRoleId,
       denied: data.denied,
+      warning: data.warning,
     };
   }
 }

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { NO_EMAIL_TEST_WARNING } from "../../../server/auth/authProvider";
 import { LDAPAuthProvider } from "../../../server/auth/ldapAuthProvider";
 import { OAuthAuthProvider } from "../../../server/auth/oauthAuthProvider";
 import { OIDCAuthProvider } from "../../../server/auth/oidcAuthProvider";
@@ -200,6 +201,27 @@ describe("an OIDC login", () => {
 
     expect(login()?.[0]).toMatchObject({ externalKey: "sub-1", email: "" });
   });
+
+  test("in Test Login with no email claim warns that a first login cannot complete", async () => {
+    delete idToken.claims.email;
+    const provider = oidc();
+    await provider.init();
+
+    expect(await provider.handleTestCallback(event())).toMatchObject({
+      denied: false,
+      warning: NO_EMAIL_TEST_WARNING,
+    });
+  });
+
+  test("in Test Login with an email claim gives no warning", async () => {
+    const provider = oidc();
+    await provider.init();
+
+    const result = await provider.handleTestCallback(event());
+
+    expect(result).toMatchObject({ email: "fry@planetexpress.com", denied: false });
+    expect(result.warning).toBeUndefined();
+  });
 });
 
 describe("an address the provider reports as unverified, with the setting on", () => {
@@ -318,5 +340,31 @@ describe("a custom OAuth login", () => {
     await expect(provider.handleCallback(event())).rejects.toThrow("no account id");
 
     expect(login()).toBeUndefined();
+  });
+
+  test("with no email still reaches the Identity lookup, which decides by the key", async () => {
+    delete userInfo.body.email;
+    const provider = oauth();
+    const login = finalizedLogin(provider);
+
+    await provider.handleCallback(event());
+
+    expect(login()?.[0]).toMatchObject({ externalKey: "acct-7", email: "" });
+  });
+
+  test("in Test Login with no email warns that a first login cannot complete", async () => {
+    delete userInfo.body.email;
+
+    expect(await oauth().handleTestCallback(event())).toMatchObject({
+      denied: false,
+      warning: NO_EMAIL_TEST_WARNING,
+    });
+  });
+
+  test("in Test Login with an email gives no warning", async () => {
+    const result = await oauth().handleTestCallback(event());
+
+    expect(result).toMatchObject({ email: "fry@planetexpress.com", denied: false });
+    expect(result.warning).toBeUndefined();
   });
 });

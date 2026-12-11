@@ -10,6 +10,7 @@ export interface LoginTestResult {
   groups?: string[];
   userRoleId?: number | null;
   denied?: boolean;
+  warning?: string;
   error?: string;
 }
 

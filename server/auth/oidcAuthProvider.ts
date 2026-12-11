@@ -2,7 +2,12 @@ import { webcrypto } from "crypto";
 import https from "node:https";
 import http from "node:http";
 import { H3Error } from "h3";
-import { AuthProvider, assertEmailVerified, emailVerifiedClaim } from "./authProvider";
+import {
+  AuthProvider,
+  assertEmailVerified,
+  emailVerifiedClaim,
+  noEmailWarning,
+} from "./authProvider";
 import type { TestLoginResult } from "./authProvider";
 import { GroupClaimExtractor } from "./groupClaimExtractor";
 import type { AuthEvent, OIDCProviderConfig } from "~/types/auth";
@@ -244,6 +249,15 @@ export class OIDCAuthProvider extends AuthProvider {
     const { email, firstName, lastName, groups, userRoleId } = await this.resolveFromTokens(event);
     const denied = (config.groupMappings || "").length > 0 && userRoleId === null;
 
-    return { providerId: config.id, email, firstName, lastName, groups, userRoleId, denied };
+    return {
+      providerId: config.id,
+      email,
+      firstName,
+      lastName,
+      groups,
+      userRoleId,
+      denied,
+      warning: noEmailWarning(email),
+    };
   }
 }
