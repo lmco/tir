@@ -8,6 +8,7 @@ import {
   type GuardUser,
   type SignInAvailability,
 } from "./identityGuard";
+import { directoryKeyAttribute } from "./ldapUtils";
 import type { AuthConfig } from "~/types/auth";
 
 const ADMIN_ROLE_ID = 1;
@@ -56,9 +57,36 @@ export async function loadAdmins(transaction: Transaction): Promise<GuardUser[]>
   }));
 }
 
-export function guardStateAfter(state: GuardState, change: GuardedChange): GuardState {
+type LdapKeySettings = { uid?: string; template?: string; keyAttribute?: string };
+
+function rekeyedProviderUids(stored: Partial<AuthConfig>, saved: Partial<AuthConfig>): Set<string> {
+  const effectiveKey = (provider: LdapKeySettings) =>
+    directoryKeyAttribute({ template: provider.template ?? "", ...provider }).toLowerCase();
+  const storedKeys = new Map<string, string>();
+  for (const provider of stored.ldap ?? []) {
+    if (provider.uid) storedKeys.set(provider.uid, effectiveKey(provider));
+  }
+  const rekeyed = (saved.ldap ?? []).filter((provider) => {
+    if (!provider.uid || !storedKeys.has(provider.uid)) return false;
+    return storedKeys.get(provider.uid) !== effectiveKey(provider);
+  });
+  return new Set(rekeyed.map((provider) => provider.uid as string));
+}
+
+export function guardStateAfter(
+  state: GuardState,
+  change: GuardedChange,
+  storedConfig: Partial<AuthConfig>,
+): GuardState {
   if (change.type === "signInSettingsSaved") {
-    return { admins: state.admins, available: signInAvailability(change.config) };
+    const rekeyed = rekeyedProviderUids(storedConfig, change.config);
+    const admins = state.admins.map((admin) => ({
+      ...admin,
+      Identities: admin.Identities.filter(
+        (identity) => !identity.providerUid || !rekeyed.has(identity.providerUid),
+      ),
+    }));
+    return { admins, available: signInAvailability(change.config) };
   }
   if (change.type === "identityRemoved") {
     const admins = state.admins.map((admin) => ({
@@ -83,7 +111,7 @@ export async function changeLocksOut(
     available: signInAvailability(storedConfig),
   };
   if (!anyAdminCanSignIn(before.admins, before.available)) return false;
-  const after = guardStateAfter(before, change);
+  const after = guardStateAfter(before, change, storedConfig);
   return !anyAdminCanSignIn(after.admins, after.available);
 }
 

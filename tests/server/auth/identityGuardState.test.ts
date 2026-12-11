@@ -145,6 +145,50 @@ describe("changeLocksOut", () => {
     expect(await locksOut({ type: "signInSettingsSaved", config: noneLeft }, stored)).toBe(true);
   });
 
+  test("changing the directory identifier of an LDAP provider strands the Admins bound through it", async () => {
+    const admin = await db.addUser({ UserRoleId: ADMIN });
+    await db.Identity.create({
+      UserId: admin.id,
+      kind: "ldap",
+      providerUid: LDAP.uid,
+      externalKey: "entry-uuid-1",
+    });
+    const stored = authConfig([LDAP], false);
+    const withLdap = (settings: Record<string, string>) => {
+      const config = authConfig([LDAP], false);
+      Object.assign(config.ldap![0]!, settings);
+      return { type: "signInSettingsSaved" as const, config };
+    };
+
+    expect(await locksOut(withLdap({ keyAttribute: "uid" }), stored)).toBe(true);
+    expect(await locksOut(withLdap({ template: "msad" }), stored)).toBe(true);
+    expect(await locksOut(withLdap({ keyAttribute: "entryUUID" }), stored)).toBe(false);
+    expect(await locksOut(withLdap({ keyAttribute: " ENTRYUUID " }), stored)).toBe(false);
+  });
+
+  test("a new directory identifier is allowed while another Admin sign-in still works", async () => {
+    const bound = await db.addUser({ UserRoleId: ADMIN });
+    await db.Identity.create({
+      UserId: bound.id,
+      kind: "ldap",
+      providerUid: LDAP.uid,
+      externalKey: "entry-uuid-1",
+    });
+    const pinned = await db.addUser({ UserRoleId: ADMIN });
+    await db.Identity.create({
+      UserId: pinned.id,
+      kind: "ldap",
+      placeholder: true,
+      placeholderEmail: pinned.email,
+      pinnedProviderUids: [LDAP.uid],
+    });
+    const stored = authConfig([LDAP], false);
+    const rekeyed = authConfig([LDAP], false);
+    Object.assign(rekeyed.ldap![0]!, { keyAttribute: "uid" });
+
+    expect(await locksOut({ type: "signInSettingsSaved", config: rekeyed }, stored)).toBe(false);
+  });
+
   test("lowering the role of the last working Admin locks out", async () => {
     const { admin } = await oidcAdmin();
     expect(await locksOut({ type: "roleLowered", userId: admin.id })).toBe(true);
