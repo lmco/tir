@@ -3,7 +3,10 @@ import { USER, authConfig, openIdentityDb, type IdentityDb } from "../helpers/id
 
 const provider = vi.hoisted(() => ({ handleCallback: vi.fn(), authenticate: vi.fn() }));
 const service = vi.hoisted(() => ({ authenticate: vi.fn() }));
-const audited = vi.hoisted(() => ({ entries: [] as { source: unknown; entry: any }[] }));
+const audited = vi.hoisted(() => ({
+  entries: [] as { source: unknown; entry: any }[],
+  failing: null as null | string,
+}));
 const signedIn = vi.hoisted(() => ({ user: null as null | { id: number; email: string } }));
 vi.hoisted(() => {
   Object.assign(globalThis, {
@@ -34,7 +37,10 @@ vi.mock("~/server/auth/authServiceManager", () => ({
 vi.mock("~/server/audit/audit", () => ({
   SYSTEM: "system",
   setAuditActor: vi.fn(),
-  audit: (source: unknown, entry: unknown) => {
+  audit: (source: unknown, entry: any) => {
+    if (audited.failing === `${entry.action} ${entry.outcome}`) {
+      return Promise.reject(new Error("disk full"));
+    }
     audited.entries.push({ source, entry });
     return Promise.resolve();
   },
@@ -46,7 +52,7 @@ vi.mock("h3", async (original) => ({
   setCookie: vi.fn(),
 }));
 
-const { setCookie } = await import("h3");
+const { deleteCookie, setCookie } = await import("h3");
 
 const OIDC = { kind: "oidc" as const, uid: "uid-oidc" };
 
@@ -95,7 +101,9 @@ beforeEach(async () => {
     return Promise.resolve({ redirect: "https://idp.test/authorize?state=random-state" });
   });
   vi.mocked(setCookie).mockClear();
+  vi.mocked(deleteCookie).mockClear();
   audited.entries = [];
+  audited.failing = null;
   signedIn.user = null;
   stored.config = authConfig([OIDC]) as Record<string, unknown>;
   const oidc = (stored.config.oidc as Record<string, unknown>[])[0];
@@ -377,6 +385,8 @@ describe("GET /api/auth/login/oidc", () => {
   });
 });
 
+const clearedCookies = () => vi.mocked(deleteCookie).mock.calls.map(([, name]) => name);
+
 describe("the held profile connect", () => {
   const holdForProfile = async (userId: number, sessionId = "current") => {
     const { holdProfileConnect } = await import("../../../server/auth/identityConnect");
@@ -463,7 +473,7 @@ describe("the held profile connect", () => {
     });
   });
 
-  test("POST from another session attaches nothing", async () => {
+  test("POST from another session attaches nothing and clears the cookie", async () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
     const token = await holdForProfile(ann.id);
     signedIn.user = { id: ann.id, email: ann.email };
@@ -472,6 +482,25 @@ describe("the held profile connect", () => {
       await confirmPost(request({ tir_profile_connect: token, tirsession: "another" })),
     ).toMatchObject({ success: false, outcome: "otherSession" });
     expect(await db.Identity.count({ where: { UserId: ann.id } })).toBe(0);
+    expect(clearedCookies()).toEqual(["tir_profile_connect"]);
+  });
+
+  test("POST that fails after the hold is read keeps the hold and its cookie for another try", async () => {
+    const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
+    const token = await holdForProfile(ann.id);
+    signedIn.user = { id: ann.id, email: ann.email };
+    const event = () => request({ tir_profile_connect: token, tirsession: "current" });
+    audited.failing = "identity.connect success";
+
+    await expect(confirmPost(event())).rejects.toThrow("disk full");
+    expect(await db.Identity.count({ where: { UserId: ann.id } })).toBe(0);
+    expect(await db.PendingConnect.count()).toBe(1);
+    expect(clearedCookies()).toEqual([]);
+
+    audited.failing = null;
+    expect(await confirmPost(event())).toMatchObject({ success: true, outcome: "connected" });
+    expect(await db.PendingConnect.count()).toBe(0);
+    expect(clearedCookies()).toEqual(["tir_profile_connect"]);
   });
 
   test("POST and DELETE need a session", async () => {

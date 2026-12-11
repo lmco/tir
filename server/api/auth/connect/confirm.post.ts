@@ -10,14 +10,18 @@ const answer = (outcome: ProfileConnectOutcome, success: boolean) => ({
   message: PROFILE_CONNECT_OUTCOMES[outcome],
 });
 
+const HOLD_KEPT = new Set<ProfileConnectOutcome>(["bindRace"]);
+
 export default defineEventHandler(async (event) => {
   const { user } = await requireSessionUser(event);
   const token = getCookie(event, PROFILE_CONNECT_COOKIE);
-  clearAuthCookie(event, PROFILE_CONNECT_COOKIE);
   try {
-    return answer(await confirmProfileConnect(event, token, user), true);
+    const outcome = await confirmProfileConnect(event, token, user);
+    clearAuthCookie(event, PROFILE_CONNECT_COOKIE);
+    return answer(outcome, true);
   } catch (error) {
-    if (error instanceof ConnectRefusedError) return answer(error.outcome, false);
-    throw error;
+    if (!(error instanceof ConnectRefusedError)) throw error;
+    if (!HOLD_KEPT.has(error.outcome)) clearAuthCookie(event, PROFILE_CONNECT_COOKIE);
+    return answer(error.outcome, false);
   }
 });

@@ -368,6 +368,21 @@ describe("connecting from the profile through a provider, held until confirmed",
     expect(await identitiesOf(ann.id)).toHaveLength(2);
   });
 
+  test("a confirm whose entry cannot be written attaches nothing and keeps the hold for another try", async () => {
+    const ann = await withPassword(ANN);
+    const token = await heldToken(ann, { email: "elsewhere@test", externalKey: "sub-2" });
+    const entry = vi.spyOn(db.AuditLog, "create").mockRejectedValueOnce(new Error("disk full"));
+
+    await expect(confirm(ann, token)).rejects.toThrow();
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+    expect(await db.PendingConnect.count()).toBe(1);
+
+    entry.mockRestore();
+    expect(await confirm(ann, token)).toBe("connected");
+    expect(await db.PendingConnect.count()).toBe(0);
+    expect(await actions()).toEqual(["identity.connect success"]);
+  });
+
   test("a confirm from another session attaches nothing, audits a refusal and uses the hold up", async () => {
     const ann = await withPassword(ANN);
     const token = await heldToken(ann, { externalKey: "sub-2" });

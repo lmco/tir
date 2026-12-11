@@ -6,6 +6,7 @@ import {
   PlaceholderAlreadyBoundError,
   type ExternalLoginProfile,
 } from "./externalLogin";
+import { lockAccount } from "./accountCreation";
 import {
   connectPendingLogin,
   connectSignedInLogin,
@@ -13,6 +14,7 @@ import {
   holdProfileConnect,
   profileConnectFor,
   takeProfileConnect,
+  type HeldProfileConnect,
   type PendingConnectResult,
   type SignedInConnectResult,
 } from "./identityConnect";
@@ -123,41 +125,37 @@ export async function finishHeldLoginConnect(
   return result.reason;
 }
 
-export async function connectSignedInThrough(
+async function auditProfileConnected(
   event: H3Event,
-  login: ExternalLoginProfile,
-  requireVerifiedEmail: boolean,
   user: { id: number; email: string },
-): Promise<Exclude<SignedInConnectResult, { outcome: "refused" }>> {
-  const attempt = async (underLockoutGuardLock: boolean) => {
-    const available = signInAvailability(await loadAuthConfig());
-    return User.sequelize!.transaction(async (transaction) => {
-      const settings = { requireVerifiedEmail, available, underLockoutGuardLock };
-      const result = await connectSignedInLogin(user.id, login, settings, transaction);
-      if (result.outcome !== "connected" && result.outcome !== "bound") return result;
-      await audit(
-        event,
-        {
-          action: "identity.connect",
-          outcome: "success",
-          target: identityTarget(result.identity.id, user),
-          detail: {
-            kind: login.kind,
-            providerUid: login.providerUid,
-            externalKey: login.externalKey,
-            through: "profile",
-            boundPlaceholder: result.outcome === "bound",
-          },
-        },
-        transaction,
-      );
-      return result;
-    });
-  };
+  login: LoginKey,
+  result: SignedInConnectResult,
+  transaction: Transaction,
+) {
+  if (result.outcome !== "connected" && result.outcome !== "bound") return;
+  await audit(
+    event,
+    {
+      action: "identity.connect",
+      outcome: "success",
+      target: identityTarget(result.identity.id, user),
+      detail: {
+        kind: login.kind,
+        providerUid: login.providerUid,
+        externalKey: login.externalKey,
+        through: "profile",
+        boundPlaceholder: result.outcome === "bound",
+      },
+    },
+    transaction,
+  );
+}
 
-  let result: SignedInConnectResult;
+async function bindingUnderLockoutGuardLock<T>(
+  attempt: (underLockoutGuardLock: boolean) => Promise<T>,
+): Promise<T> {
   try {
-    result = await attempt(false).catch((error) => {
+    return await attempt(false).catch((error) => {
       if (!(error instanceof BindNeedsLockError)) throw error;
       return withLockoutGuardLock(() => attempt(true));
     });
@@ -165,6 +163,23 @@ export async function connectSignedInThrough(
     if (!(error instanceof PlaceholderAlreadyBoundError)) throw error;
     throw new ConnectRefusedError("bindRace");
   }
+}
+
+export async function connectSignedInThrough(
+  event: H3Event,
+  login: ExternalLoginProfile,
+  requireVerifiedEmail: boolean,
+  user: { id: number; email: string },
+): Promise<Exclude<SignedInConnectResult, { outcome: "refused" }>> {
+  const result = await bindingUnderLockoutGuardLock(async (underLockoutGuardLock) => {
+    const available = signInAvailability(await loadAuthConfig());
+    return User.sequelize!.transaction(async (transaction) => {
+      const settings = { requireVerifiedEmail, available, underLockoutGuardLock };
+      const result = await connectSignedInLogin(user.id, login, settings, transaction);
+      await auditProfileConnected(event, user, login, result, transaction);
+      return result;
+    });
+  });
 
   if (result.outcome !== "refused") return result;
   await auditProfileConnectRefused(event, user, login, result.reason);
@@ -307,17 +322,39 @@ export async function heldProfileConnectFor(
   };
 }
 
+type ConfirmAttempt =
+  | { outcome: "unusable"; reason: ConnectSessionRefusal; held: HeldProfileConnect | null }
+  | (SignedInConnectResult & { held: HeldProfileConnect });
+
 export async function confirmProfileConnect(
   event: H3Event,
   token: string | undefined,
   user: { id: number; email: string },
 ): Promise<ProfileConnectOutcome> {
-  const held = await User.sequelize!.transaction((transaction) =>
-    takeProfileConnect(token, transaction),
-  );
-  const refusal = held ? sessionRefusal(event, held, user) : "expired";
-  if (!held || refusal) {
-    const reason = refusal ?? "expired";
+  const attempt = await bindingUnderLockoutGuardLock(async (underLockoutGuardLock) => {
+    const config = await loadAuthConfig();
+    const available = signInAvailability(config);
+    return User.sequelize!.transaction(async (transaction): Promise<ConfirmAttempt> => {
+      await lockAccount(user.id, transaction);
+      const held = await takeProfileConnect(token, transaction);
+      const refusal = held ? sessionRefusal(event, held, user) : "expired";
+      if (!held || refusal) return { outcome: "unusable", reason: refusal ?? "expired", held };
+
+      const provider = configuredProvider(config, held.providerUid);
+      const requireVerifiedEmail = provider?.requireVerifiedEmail ?? true;
+      const settings = { requireVerifiedEmail, available, underLockoutGuardLock };
+      const result = await connectSignedInLogin(user.id, held.login, settings, transaction);
+      await auditProfileConnected(event, user, held.login, result, transaction);
+      return { ...result, held };
+    });
+  });
+
+  if (attempt.outcome === "refused") {
+    await auditProfileConnectRefused(event, user, attempt.held.login, attempt.reason);
+    throw new ConnectRefusedError(attempt.reason);
+  }
+  if (attempt.outcome === "unusable") {
+    const { reason, held } = attempt;
     await audit(event, {
       action: "identity.connect",
       outcome: "denied",
@@ -340,9 +377,5 @@ export async function confirmProfileConnect(
     });
     throw new ConnectRefusedError(reason);
   }
-
-  const provider = configuredProvider(await loadAuthConfig(), held.providerUid);
-  const requireVerifiedEmail = provider?.requireVerifiedEmail ?? true;
-  const connected = await connectSignedInThrough(event, held.login, requireVerifiedEmail, user);
-  return connected.outcome;
+  return attempt.outcome;
 }
