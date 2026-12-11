@@ -25,6 +25,10 @@
           <span class="font-medium">Groups:</span>
           {{ result.groups?.length ? result.groups.join(", ") : "none" }}
         </p>
+        <p v-if="result.identifier">
+          <span class="font-medium">Identifier ({{ result.identifier.attribute }}):</span>
+          {{ result.identifier.value ?? "not found" }}
+        </p>
       </div>
     </template>
   </div>

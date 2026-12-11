@@ -345,6 +345,7 @@ async function testLogin() {
         sslCa: provider.value.sslCa,
         template: provider.value.template,
         groupAttribute: provider.value.groupAttribute,
+        keyAttribute: provider.value.keyAttribute,
         groupMappings: provider.value.groupMappings,
         username: form.username,
         testPassword: form.testPassword,

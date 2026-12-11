@@ -11,6 +11,7 @@ export interface LoginTestResult {
   userRoleId?: number | null;
   denied?: boolean;
   warning?: string;
+  identifier?: { attribute: string; value: string | null };
   error?: string;
 }
 
