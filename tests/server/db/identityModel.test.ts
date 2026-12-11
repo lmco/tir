@@ -47,7 +47,7 @@ afterAll(async () => {
 });
 
 describe("Identity timestamps", () => {
-  test("the model opts out of the global local-offset timestamp hooks", () => {
+  test("the model opts out of the global timestamp hooks", () => {
     expect((Identity.options as { noIsoTimestamps?: boolean }).noIsoTimestamps).toBe(true);
   });
 

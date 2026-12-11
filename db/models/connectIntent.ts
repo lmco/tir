@@ -6,7 +6,7 @@ import {
   type InferCreationAttributes,
   type CreationOptional,
 } from "sequelize";
-import { utcNow } from "./identity";
+import { utcNow } from "../utcNow";
 
 export class ConnectIntent extends Model<
   InferAttributes<ConnectIntent>,

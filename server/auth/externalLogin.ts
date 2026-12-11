@@ -1,7 +1,7 @@
 import { DateTime } from "luxon";
 import { Op, type Transaction } from "sequelize";
 import { Identity, User } from "../../db/models";
-import { utcNow } from "../../db/models/identity";
+import { utcNow } from "../../db/utcNow";
 import { demotionLocksOut, type SignInAvailability } from "./identityGuard";
 import { loadAdmins } from "./identityGuardState";
 import {

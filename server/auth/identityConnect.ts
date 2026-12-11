@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { Op, type Transaction } from "sequelize";
 import { Identity, PendingConnect } from "../../db/models";
-import { utcNow } from "../../db/models/identity";
+import { utcNow } from "../../db/utcNow";
 import { findProvider, holdsProvider, lockAccount } from "./accountCreation";
 import { secretHash } from "./connectIntent";
 import {
