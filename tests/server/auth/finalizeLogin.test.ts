@@ -116,6 +116,11 @@ const placeholderFor = (user: { id: number; email: string }) =>
     pinnedProviderUids: [LDAP.uid],
   });
 
+const EARLIER = "2026-12-01T00:00:00.000Z";
+const lastSignedInAt = (lastLogin: string) =>
+  db.Identity.update({ lastLogin }, { where: { externalKey: DN } });
+const lastLogin = async () =>
+  (await db.Identity.findOne({ where: { externalKey: DN }, rejectOnEmpty: true })).lastLogin;
 const actions = async () =>
   (await db.auditEntries()).map((entry) => `${entry.action} ${entry.outcome}`);
 const roleOf = async (email: string) => (await db.User.findOne({ where: { email } }))?.UserRoleId;
@@ -348,6 +353,7 @@ describe("a login whose group mappings grant another role", () => {
 
     expect(await roleOf(HERMES)).toBe(ADMIN);
     expect(await db.auditEntries()).toMatchObject([
+      { action: "auth.login", outcome: "success", actorUserId: hermes.id },
       {
         action: "user.role.change",
         outcome: "denied",
@@ -360,7 +366,6 @@ describe("a login whose group mappings grant another role", () => {
           reason: "lockout guard",
         },
       },
-      { action: "auth.login", outcome: "success", actorUserId: hermes.id },
     ]);
     expect(generalLog.warning).toHaveBeenCalledWith(
       expect.objectContaining({ message: expect.stringContaining(HERMES) }),
@@ -401,24 +406,39 @@ describe("a login whose key resolves and that applies no audited change", () => 
     expect(setCookie).toHaveBeenCalledTimes(1);
   });
 
-  test("under available proceeds when its entry cannot be written", async () => {
+  test("under available proceeds, and records the login time, when its entry cannot be written", async () => {
     settings.failurePolicy = "available";
     const fry = await knownAccount(FRY, USER);
+    await lastSignedInAt(EARLIER);
     entryCannotBeWritten();
 
     await provider.signIn();
 
     expect(await db.Session.count({ where: { UserId: fry.id } })).toBe(1);
     expect(setCookie).toHaveBeenCalledTimes(1);
+    expect(await lastLogin()).not.toBe(EARLIER);
   });
 
-  test("under strict is refused when its entry cannot be written", async () => {
+  test("under strict is refused, and keeps the previous login time, when its entry cannot be written", async () => {
     await knownAccount(FRY, USER);
+    await lastSignedInAt(EARLIER);
     entryCannotBeWritten();
 
     await expect(provider.signIn()).rejects.toMatchObject({ statusCode: 503 });
 
     expect(await sessions()).toBe(0);
+    expect(await lastLogin()).toBe(EARLIER);
+  });
+
+  test("keeps the previous login time when the session cannot be saved", async () => {
+    await knownAccount(FRY, USER);
+    await lastSignedInAt(EARLIER);
+    vi.spyOn(db.Session, "create").mockRejectedValueOnce(new Error("disk full"));
+
+    await expect(provider.signIn()).rejects.toThrow("disk full");
+
+    expect(await lastLogin()).toBe(EARLIER);
+    expect(await db.auditEntries()).toEqual([]);
   });
 
   test("signs in with no email in the profile", async () => {

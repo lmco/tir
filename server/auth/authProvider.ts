@@ -191,15 +191,9 @@ export abstract class AuthProvider {
         if (result.outcome === "connectRequired" || result.outcome === "rejected") {
           return { result, sessionId: null };
         }
-        if (!(await auditLoginChanges(result, login, transaction))) {
-          return { result, sessionId: null };
-        }
-        const sessionId = await sessionService.openSession(
-          result.user,
-          event,
-          sessionData,
-          transaction,
-        );
+        const sessionId = (await auditLoginChanges(result, login, transaction))
+          ? await sessionService.openSession(result.user, event, sessionData, transaction)
+          : await sessionService.openSessionOn(transaction, result.user, event, sessionData);
         return { result, sessionId };
       });
     };
@@ -229,26 +223,22 @@ export abstract class AuthProvider {
       throw new H3Error(BIND_RACE_REFUSAL);
     }
 
-    const { result } = attempt;
-    if (result.outcome === "connectRequired") {
-      await this.auditRefusedLogin(event, authMethod, "login must be connected", triedName, {
-        userId: result.userId,
-      });
-      throw new H3Error(CONNECT_REQUIRED_REFUSAL);
-    }
-    if (result.outcome === "rejected") {
+    if (attempt.sessionId === null) {
+      const { result } = attempt;
+      if (result.outcome === "connectRequired") {
+        await this.auditRefusedLogin(event, authMethod, "login must be connected", triedName, {
+          userId: result.userId,
+        });
+        throw new H3Error(CONNECT_REQUIRED_REFUSAL);
+      }
       const { reason, message } = REJECTION_REFUSALS[result.reason];
       await this.auditRefusedLogin(event, authMethod, reason, triedName);
       throw new H3Error(message);
     }
 
+    const { result, sessionId } = attempt;
     if (result.role.demotionKept) await auditKeptDemotion(result.user, login);
-
-    if (attempt.sessionId) {
-      sessionService.setSessionCookie(event, attempt.sessionId);
-      return { sessionId: attempt.sessionId, user: result.user };
-    }
-    const sessionId = await sessionService.createSession(result.user, event, sessionData);
+    sessionService.setSessionCookie(event, sessionId);
     return { sessionId, user: result.user };
   }
 }
