@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  decideConnectSession,
   decidePendingConnect,
   decideSignedInConnect,
   pendingConnectExpiry,
@@ -211,6 +212,43 @@ describe("decideSignedInConnect", () => {
     const known = { knownIdentity: { id: 9, UserId: ANN } };
     expect(decideSignedInConnect(ANN, login(), facts(known), true)).toEqual({
       outcome: "alreadyConnected",
+    });
+  });
+});
+
+describe("decideConnectSession", () => {
+  const STARTED = { UserId: ANN, sessionHash: "session-a", expiresAt: "2026-12-11T10:10:00.000Z" };
+  const NOW = new Date("2026-12-11T10:05:00.000Z");
+
+  test("goes on for the account and session that started it", () => {
+    expect(decideConnectSession(STARTED, { userId: ANN, sessionHash: "session-a" }, NOW)).toEqual({
+      outcome: "continue",
+    });
+  });
+
+  test("refuses another session, another account or no session", () => {
+    const refused = { outcome: "refused", reason: "otherSession" };
+    expect(decideConnectSession(STARTED, { userId: ANN, sessionHash: "session-b" }, NOW)).toEqual(
+      refused,
+    );
+    expect(decideConnectSession(STARTED, { userId: BOB, sessionHash: "session-a" }, NOW)).toEqual(
+      refused,
+    );
+    expect(decideConnectSession(STARTED, null, NOW)).toEqual(refused);
+    expect(
+      decideConnectSession(
+        { ...STARTED, sessionHash: null },
+        { userId: ANN, sessionHash: "" },
+        NOW,
+      ),
+    ).toEqual(refused);
+  });
+
+  test("refuses once ten minutes have passed, at the instant included", () => {
+    const at = new Date(STARTED.expiresAt);
+    expect(decideConnectSession(STARTED, { userId: ANN, sessionHash: "session-a" }, at)).toEqual({
+      outcome: "refused",
+      reason: "expired",
     });
   });
 });

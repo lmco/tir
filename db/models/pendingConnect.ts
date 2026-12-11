@@ -8,16 +8,21 @@ import {
 } from "sequelize";
 import { utcNow } from "./identity";
 
+export type PendingConnectPurpose = "signIn" | "profile";
+
 export class PendingConnect extends Model<
   InferAttributes<PendingConnect>,
   InferCreationAttributes<PendingConnect>
 > {
   declare id: string;
   declare UserId: number;
+  declare purpose: CreationOptional<PendingConnectPurpose>;
+  declare sessionHash: CreationOptional<string | null>;
   declare kind: string;
   declare providerUid: string;
   declare externalKey: string;
   declare email: string;
+  declare emailVerified: CreationOptional<boolean | null>;
   declare claimName: CreationOptional<string | null>;
   declare claimGroups: CreationOptional<string[]>;
   declare grantedRoleId: CreationOptional<number | null>;
@@ -30,10 +35,13 @@ PendingConnect.init(
   {
     id: { type: DataTypes.TEXT, primaryKey: true },
     UserId: { type: DataTypes.INTEGER, allowNull: false },
+    purpose: { type: DataTypes.TEXT, allowNull: false, defaultValue: "signIn" },
+    sessionHash: { type: DataTypes.TEXT, allowNull: true },
     kind: { type: DataTypes.TEXT, allowNull: false },
     providerUid: { type: DataTypes.TEXT, allowNull: false },
     externalKey: { type: DataTypes.TEXT, allowNull: false },
     email: { type: DataTypes.TEXT, allowNull: false },
+    emailVerified: { type: DataTypes.BOOLEAN, allowNull: true },
     claimName: { type: DataTypes.TEXT, allowNull: true },
     claimGroups: {
       type: DataTypes.TEXT,

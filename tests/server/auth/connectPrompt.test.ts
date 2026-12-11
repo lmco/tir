@@ -47,7 +47,7 @@ let ConnectPromptError: typeof import("../../../server/auth/connectPromptError")
 beforeAll(async () => {
   db = await openIdentityDb();
   await db.addAuditAndSessionTables();
-  await db.addPendingConnectTable();
+  await db.addConnectTables();
   await db.UserRole.sync();
   for (const name of ["Admin", "User"]) await db.UserRole.create({ name } as any);
   ({ auditLogger } = await import("../../../server/audit/auditLogger"));
@@ -236,7 +236,7 @@ describe("the connect prompt", () => {
   });
 });
 
-describe("connecting from the profile through a provider", () => {
+describe("connecting from the profile at once, as the directory form does", () => {
   const connectAs = async (user: { id: number; email: string }, fields: Partial<Profile> = {}) => {
     const { setAuditActor } = await import("../../../server/audit/audit");
     const event = request({}, { connectFor: { sessionId: "current", user } });
@@ -299,6 +299,157 @@ describe("connecting from the profile through a provider", () => {
       message: "This account already has a sign-in through this provider.",
     });
     expect(await identitiesOf(ann.id)).toHaveLength(2);
+    expect(await actions()).toEqual(["identity.connect denied"]);
+  });
+});
+
+describe("connecting from the profile through a provider, held until confirmed", () => {
+  const SESSION = "current-session";
+
+  const signedInEvent = async (
+    user: { id: number; email: string },
+    cookies: Record<string, string>,
+    context: Record<string, unknown> = {},
+  ) => {
+    const { setAuditActor } = await import("../../../server/audit/audit");
+    const event = request(cookies, context);
+    setAuditActor(event, user, { id: cookies.tirsession ?? "none", authMethod: "local" });
+    return event;
+  };
+
+  async function heldToken(user: { id: number; email: string }, fields: Partial<Profile> = {}) {
+    const connectFor = { sessionId: SESSION, user, confirm: true };
+    const event = await signedInEvent(user, { tirsession: SESSION }, { connectFor });
+    const result = await external.signIn(event, fields);
+    expect(result).toMatchObject({ connect: "confirm" });
+    const call = vi.mocked(setCookie).mock.calls.find(([, name]) => name === "tir_profile_connect");
+    if (!call) throw new Error("no profile connect cookie was set");
+    expect(call[3]).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/", maxAge: 600 });
+    vi.mocked(setCookie).mockClear();
+    return call[2] as string;
+  }
+
+  const confirm = async (user: { id: number; email: string }, token: string, session = SESSION) => {
+    const { confirmProfileConnect } = await import("../../../server/auth/connectFlow");
+    const event = await signedInEvent(user, { tir_profile_connect: token, tirsession: session });
+    return confirmProfileConnect(event, token, user);
+  };
+
+  test("the provider's answer is held, not attached, and nothing is audited yet", async () => {
+    const ann = await withPassword(ANN);
+    await heldToken(ann, { email: "elsewhere@test", externalKey: "sub-2" });
+
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+    expect(await db.Session.count()).toBe(0);
+    expect(await actions()).toEqual([]);
+    const held = await db.PendingConnect.findAll();
+    expect(held).toHaveLength(1);
+    expect(held[0]).toMatchObject({ purpose: "profile", UserId: ann.id, email: "elsewhere@test" });
+    expect(held[0].sessionHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(held[0].sessionHash).not.toBe(SESSION);
+  });
+
+  test("the confirm from the same session attaches it once and audits it", async () => {
+    const ann = await withPassword(ANN);
+    const token = await heldToken(ann, { email: "elsewhere@test", externalKey: "sub-2" });
+
+    expect(await confirm(ann, token)).toBe("connected");
+    expect((await identitiesOf(ann.id)).map((identity) => identity.externalKey)).toContain("sub-2");
+    expect(await db.auditEntries()).toMatchObject([
+      {
+        action: "identity.connect",
+        outcome: "success",
+        actorUserId: ann.id,
+        detail: { through: "profile", externalKey: "sub-2" },
+      },
+    ]);
+
+    await expect(confirm(ann, token)).rejects.toMatchObject({ outcome: "expired" });
+    expect(await identitiesOf(ann.id)).toHaveLength(2);
+  });
+
+  test("a confirm from another session attaches nothing, audits a refusal and uses the hold up", async () => {
+    const ann = await withPassword(ANN);
+    const token = await heldToken(ann, { externalKey: "sub-2" });
+
+    await expect(confirm(ann, token, "another-session")).rejects.toMatchObject({
+      outcome: "otherSession",
+    });
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+    expect(await db.auditEntries()).toMatchObject([
+      {
+        action: "identity.connect",
+        outcome: "denied",
+        detail: { reason: "otherSession", externalKey: "sub-2" },
+      },
+    ]);
+    expect(await db.PendingConnect.count()).toBe(0);
+  });
+
+  test("another account cannot confirm the hold", async () => {
+    const ann = await withPassword(ANN);
+    const bob = await withPassword(BOB);
+    const token = await heldToken(ann, { externalKey: "sub-2" });
+
+    await expect(confirm(bob, token)).rejects.toMatchObject({ outcome: "otherSession" });
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+    expect(await identitiesOf(bob.id)).toHaveLength(1);
+  });
+
+  test("a confirm after ten minutes attaches nothing", async () => {
+    const ann = await withPassword(ANN);
+    const token = await heldToken(ann, { externalKey: "sub-2" });
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * 60_000 });
+    try {
+      await expect(confirm(ann, token)).rejects.toMatchObject({ outcome: "expired" });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+  });
+
+  test("the refusals are applied again at the confirm", async () => {
+    const ann = await withPassword(ANN);
+    const bob = await withPassword(BOB);
+    const token = await heldToken(ann, { externalKey: "sub-2" });
+    await db.Identity.create({
+      UserId: bob.id,
+      kind: "oidc",
+      providerUid: OIDC.uid,
+      externalKey: "sub-2",
+    });
+
+    await expect(confirm(ann, token)).rejects.toMatchObject({
+      outcome: "keyHeldByAnotherAccount",
+    });
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+  });
+
+  test("a turned-off provider is refused at the confirm", async () => {
+    const ann = await withPassword(ANN);
+    const token = await heldToken(ann, { externalKey: "sub-2" });
+    (stored.config.oidc as { enable: boolean }[])[0].enable = false;
+
+    await expect(confirm(ann, token)).rejects.toMatchObject({ outcome: "providerDisabled" });
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+  });
+
+  test("a login refused already at the callback is not held", async () => {
+    const ann = await withPassword(ANN);
+    const bob = await withPassword(BOB);
+    await db.Identity.create({
+      UserId: bob.id,
+      kind: "oidc",
+      providerUid: OIDC.uid,
+      externalKey: "sub-bob",
+    });
+    const connectFor = { sessionId: SESSION, user: ann, confirm: true };
+    const event = await signedInEvent(ann, { tirsession: SESSION }, { connectFor });
+
+    await expect(external.signIn(event, { externalKey: "sub-bob" })).rejects.toMatchObject({
+      outcome: "keyHeldByAnotherAccount",
+    });
+    expect(await db.PendingConnect.count()).toBe(0);
     expect(await actions()).toEqual(["identity.connect denied"]);
   });
 });

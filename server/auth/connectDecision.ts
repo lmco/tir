@@ -81,3 +81,20 @@ export function decideSignedInConnect(
   if (accountHoldsProvider) return { outcome: "refused", reason: "providerAlreadyHeld" };
   return { outcome: "attach" };
 }
+
+export type ConnectSessionRefusal = "expired" | "otherSession";
+
+export function decideConnectSession(
+  started: { UserId: number; sessionHash: string | null; expiresAt: string },
+  current: { userId: number; sessionHash: string } | null,
+  now: Date,
+): { outcome: "continue" } | { outcome: "refused"; reason: ConnectSessionRefusal } {
+  if (Date.parse(started.expiresAt) <= now.getTime())
+    return { outcome: "refused", reason: "expired" };
+  const sameSession =
+    current !== null &&
+    current.userId === started.UserId &&
+    current.sessionHash === started.sessionHash;
+  if (!sameSession) return { outcome: "refused", reason: "otherSession" };
+  return { outcome: "continue" };
+}

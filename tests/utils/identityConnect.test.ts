@@ -35,7 +35,13 @@ describe("profileConnectNotice", () => {
     });
   });
 
-  test("ignores an unknown code", () => {
+  test("ignores an unknown code, and the confirm step is no notice", () => {
     expect(profileConnectNotice("__proto__")).toBeNull();
+    expect(profileConnectNotice("confirm")).toBeNull();
+  });
+
+  test("a connect from another session or out of time is an error", () => {
+    expect(profileConnectNotice("otherSession")).toMatchObject({ type: "error" });
+    expect(profileConnectNotice("expired")).toMatchObject({ type: "error" });
   });
 });

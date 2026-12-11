@@ -15,6 +15,7 @@ import {
   connectSignedInThrough,
   finishHeldLoginConnect,
   holdConnectPrompt,
+  holdSignedInConnect,
 } from "./connectFlow";
 import { ConnectPromptError } from "./connectPromptError";
 import { signInAvailability } from "./identityGuard";
@@ -188,7 +189,13 @@ export abstract class AuthProvider {
       await this.auditRefusedLogin(event, authMethod, "provider has no identifier", triedName);
       throw new H3Error(NO_PROVIDER_UID_REFUSAL);
     }
-    const connectFor = event.context?.connectFor as { sessionId: string; user: User } | undefined;
+    const connectFor = event.context?.connectFor as
+      | { sessionId: string; user: User; confirm?: boolean }
+      | undefined;
+    if (connectFor?.confirm) {
+      const connect = await holdSignedInConnect(event, login, requireVerifiedEmail, connectFor);
+      return { sessionId: connectFor.sessionId, user: connectFor.user, connect };
+    }
     if (connectFor) {
       const connected = await connectSignedInThrough(
         event,

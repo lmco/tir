@@ -10,19 +10,36 @@ import {
   connectPendingLogin,
   connectSignedInLogin,
   holdPendingConnect,
+  holdProfileConnect,
+  profileConnectFor,
+  takeProfileConnect,
   type PendingConnectResult,
   type SignedInConnectResult,
 } from "./identityConnect";
+import { decideConnectSession, type ConnectSessionRefusal } from "./connectDecision";
+import { secretHash, type StartedConnect } from "./connectIntent";
 import { ConnectRefusedError } from "./connectPromptError";
+import { SESSION_COOKIE_NAME } from "./sessionService";
 import { signInAvailability } from "./identityGuard";
 import { withLockoutGuardLock } from "./lockoutGuardLock";
-import { audit, setAuditActor } from "~/server/audit/audit";
+import { audit, setAuditActor, SYSTEM } from "~/server/audit/audit";
 import { loadAuthConfig } from "~/server/utils/config/authConfig";
-import { CONNECT_COOKIE, LOGIN_COOKIE_OPTIONS } from "~/server/utils/authCookies";
+import {
+  CONNECT_COOKIE,
+  LOGIN_COOKIE_OPTIONS,
+  PROFILE_CONNECT_COOKIE,
+} from "~/server/utils/authCookies";
 import type { AuthConfig } from "~/types/auth";
-import type { HeldLoginOutcome } from "~/utils/identityConnect";
+import type { HeldLoginOutcome, ProfileConnectOutcome } from "~/utils/identityConnect";
 
 type Connected = Extract<PendingConnectResult, { outcome: "connected" }>;
+
+export interface SignedInPerson {
+  user: { id: number; email: string };
+  sessionId: string;
+}
+
+type LoginKey = Pick<ExternalLoginProfile, "kind" | "providerUid" | "externalKey">;
 
 const identityTarget = (identityId: number, user: { id: number; email: string }) => ({
   type: "Identity",
@@ -111,7 +128,7 @@ export async function connectSignedInThrough(
   login: ExternalLoginProfile,
   requireVerifiedEmail: boolean,
   user: { id: number; email: string },
-): Promise<SignedInConnectResult> {
+): Promise<Exclude<SignedInConnectResult, { outcome: "refused" }>> {
   const attempt = async (underLockoutGuardLock: boolean) => {
     const available = signInAvailability(await loadAuthConfig());
     return User.sequelize!.transaction(async (transaction) => {
@@ -150,7 +167,17 @@ export async function connectSignedInThrough(
   }
 
   if (result.outcome !== "refused") return result;
-  await audit(event, {
+  await auditProfileConnectRefused(event, user, login, result.reason);
+  throw new ConnectRefusedError(result.reason);
+}
+
+function auditProfileConnectRefused(
+  event: H3Event,
+  user: { id: number; email: string },
+  login: LoginKey,
+  reason: string,
+) {
+  return audit(event, {
     action: "identity.connect",
     outcome: "denied",
     target: { type: "User", id: user.id, label: user.email, affectedUserId: user.id },
@@ -159,8 +186,148 @@ export async function connectSignedInThrough(
       providerUid: login.providerUid,
       externalKey: login.externalKey,
       through: "profile",
-      reason: result.reason,
+      reason,
     },
   });
-  throw new ConnectRefusedError(result.reason);
+}
+
+export function sessionHashOf(event: H3Event): string | null {
+  const sessionId = getCookie(event, SESSION_COOKIE_NAME);
+  return sessionId ? secretHash(sessionId) : null;
+}
+
+const profilePath = (user: { email: string }, outcome: string) =>
+  `/profile/${encodeURIComponent(user.email)}?connect=${outcome}`;
+
+export async function finishConnectCallback(
+  event: H3Event,
+  started: StartedConnect,
+  current: SignedInPerson | null,
+  runCallback: () => Promise<{ connect?: string | null } | undefined>,
+): Promise<string> {
+  const signedIn = current && {
+    userId: current.user.id,
+    sessionHash: secretHash(current.sessionId),
+  };
+  const decision = decideConnectSession(started, signedIn, new Date());
+  if (decision.outcome === "refused" || !current) {
+    const reason = decision.outcome === "refused" ? decision.reason : "otherSession";
+    await audit(current ? event : SYSTEM, {
+      action: "identity.connect",
+      outcome: "denied",
+      target: { type: "User", id: started.UserId, affectedUserId: started.UserId },
+      relatedUserId: current?.user.id,
+      detail: { providerKey: started.providerKey, through: "profile", reason },
+    });
+    return current ? profilePath(current.user, reason) : "/";
+  }
+
+  event.context.connectFor = { sessionId: current.sessionId, user: current.user, confirm: true };
+  const outcome = await runCallback().then(
+    (result) => result?.connect ?? "failed",
+    (error) => {
+      if (error instanceof ConnectRefusedError) return error.outcome;
+      logger.error({ service: "auth", message: `Connect callback error: ${error?.message}` });
+      return "failed";
+    },
+  );
+  return profilePath(current.user, outcome);
+}
+
+export async function holdSignedInConnect(
+  event: H3Event,
+  login: ExternalLoginProfile,
+  requireVerifiedEmail: boolean,
+  person: SignedInPerson,
+): Promise<"confirm" | "alreadyConnected"> {
+  const available = signInAvailability(await loadAuthConfig());
+  const held = await User.sequelize!.transaction((transaction) =>
+    holdProfileConnect(
+      { userId: person.user.id, sessionHash: secretHash(person.sessionId) },
+      login,
+      { requireVerifiedEmail, available },
+      transaction,
+    ),
+  );
+  if (held.outcome === "alreadyConnected") return "alreadyConnected";
+  if (held.outcome === "held") {
+    setCookie(event, PROFILE_CONNECT_COOKIE, held.token, { ...LOGIN_COOKIE_OPTIONS, maxAge: 600 });
+    return "confirm";
+  }
+  await auditProfileConnectRefused(event, person.user, login, held.reason);
+  throw new ConnectRefusedError(held.reason);
+}
+
+function sessionRefusal(
+  event: H3Event,
+  started: Parameters<typeof decideConnectSession>[0],
+  user: { id: number },
+): ConnectSessionRefusal | null {
+  const sessionHash = sessionHashOf(event);
+  const signedIn = sessionHash ? { userId: user.id, sessionHash } : null;
+  const decision = decideConnectSession(started, signedIn, new Date());
+  return decision.outcome === "refused" ? decision.reason : null;
+}
+
+function configuredProvider(config: Partial<AuthConfig>, providerUid: string) {
+  const providers = [...(config.oidc ?? []), ...(config.oauth ?? [])];
+  return providers.find((candidate) => candidate.uid === providerUid) ?? null;
+}
+
+export async function heldProfileConnectFor(
+  event: H3Event,
+  token: string | undefined,
+  user: { id: number },
+) {
+  const held = await User.sequelize!.transaction((transaction) =>
+    profileConnectFor(token, transaction),
+  );
+  if (!held || sessionRefusal(event, held, user)) return null;
+  const provider = configuredProvider(await loadAuthConfig(), held.providerUid);
+  return {
+    kind: held.kind,
+    providerLabel: provider?.label ?? null,
+    email: held.email,
+    expiresAt: held.expiresAt,
+  };
+}
+
+export async function confirmProfileConnect(
+  event: H3Event,
+  token: string | undefined,
+  user: { id: number; email: string },
+): Promise<ProfileConnectOutcome> {
+  const held = await User.sequelize!.transaction((transaction) =>
+    takeProfileConnect(token, transaction),
+  );
+  const refusal = held ? sessionRefusal(event, held, user) : "expired";
+  if (!held || refusal) {
+    const reason = refusal ?? "expired";
+    await audit(event, {
+      action: "identity.connect",
+      outcome: "denied",
+      target: {
+        type: "User",
+        id: held?.UserId ?? user.id,
+        affectedUserId: held?.UserId ?? user.id,
+      },
+      relatedUserId: user.id,
+      detail: {
+        ...(held && {
+          kind: held.kind,
+          providerUid: held.providerUid,
+          externalKey: held.externalKey,
+          email: held.email,
+        }),
+        through: "profile",
+        reason,
+      },
+    });
+    throw new ConnectRefusedError(reason);
+  }
+
+  const provider = configuredProvider(await loadAuthConfig(), held.providerUid);
+  const requireVerifiedEmail = provider?.requireVerifiedEmail ?? true;
+  const connected = await connectSignedInThrough(event, held.login, requireVerifiedEmail, user);
+  return connected.outcome;
 }

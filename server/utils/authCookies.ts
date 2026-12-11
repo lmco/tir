@@ -9,7 +9,7 @@ export const AUTH_COOKIES = {
 } as const;
 
 export const CONNECT_COOKIE = "tir_connect";
-export const CONNECT_MODE_COOKIE = "tir_connect_mode";
+export const PROFILE_CONNECT_COOKIE = "tir_profile_connect";
 
 /** For the short-lived cookies of a login in progress. Secure matches the session cookie. */
 export const LOGIN_COOKIE_OPTIONS = {

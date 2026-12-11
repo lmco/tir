@@ -24,7 +24,7 @@ let localLogin: LocalLoginModule;
 
 beforeAll(async () => {
   db = await openIdentityDb();
-  await db.addPendingConnectTable();
+  await db.addConnectTables();
   connect = await import("../../../server/auth/identityConnect");
   externalLogin = await import("../../../server/auth/externalLogin");
   localLogin = await import("../../../server/auth/localLogin");
@@ -511,6 +511,123 @@ describe("connectSignedInLogin", () => {
   test("a held login cannot become a second local Identity, the table refuses one", async () => {
     const ann = await withPassword("ann@test");
     await expect(db.Identity.create({ UserId: ann.id, kind: "local" })).rejects.toThrow();
+  });
+});
+
+describe("holdProfileConnect and its hold", () => {
+  const SESSION_HASH = "a".repeat(64);
+  const settings = { requireVerifiedEmail: true, available: AVAILABLE };
+  const holdFor = (userId: number, login: Profile, now = HELD_AT) =>
+    db.inTransaction((t) =>
+      connect.holdProfileConnect({ userId, sessionHash: SESSION_HASH }, login, settings, t, now),
+    );
+
+  test("holds the login for the account and session and writes no Identity", async () => {
+    const ann = await withPassword("ann@test");
+    const held = await holdFor(ann.id, oidcLogin({ email: "other@test", emailVerified: true }));
+
+    expect(held).toMatchObject({ outcome: "held", expiresAt: "2026-12-11T10:10:00.000Z" });
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+    const rows = await db.PendingConnect.findAll();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      UserId: ann.id,
+      purpose: "profile",
+      sessionHash: SESSION_HASH,
+      email: "other@test",
+      emailVerified: true,
+      claimGroups: ["staff"],
+    });
+  });
+
+  test("keeps one hold per account, the latest", async () => {
+    const ann = await withPassword("ann@test");
+    await holdFor(ann.id, oidcLogin({ externalKey: "sub-first" }));
+    await holdFor(ann.id, oidcLogin({ externalKey: "sub-second" }));
+    expect((await db.PendingConnect.findAll()).map((row) => row.externalKey)).toEqual([
+      "sub-second",
+    ]);
+  });
+
+  test("holds nothing for a login it would refuse or that is connected already", async () => {
+    const ann = await withPassword("ann@test");
+    const bob = await withPassword("bob@test");
+    await db.Identity.create({
+      UserId: bob.id,
+      kind: "oidc",
+      providerUid: OIDC.uid,
+      externalKey: "sub-bob",
+    });
+    await db.Identity.create({
+      UserId: ann.id,
+      kind: "ldap",
+      providerUid: LDAP.uid,
+      externalKey: "key-ann",
+    });
+
+    expect(await holdFor(ann.id, oidcLogin({ externalKey: "sub-bob" }))).toEqual({
+      outcome: "refused",
+      reason: "keyHeldByAnotherAccount",
+    });
+    expect(await holdFor(ann.id, ldapLogin({ externalKey: "key-ann" }))).toEqual({
+      outcome: "alreadyConnected",
+    });
+    expect(await db.PendingConnect.count()).toBe(0);
+  });
+
+  test("takeProfileConnect hands the login back once, with its claims", async () => {
+    const ann = await withPassword("ann@test");
+    const held = await holdFor(ann.id, oidcLogin({ email: "other@test", name: "Ann E." }));
+    if (held.outcome !== "held") throw new Error("not held");
+
+    const taken = await db.inTransaction((t) => connect.takeProfileConnect(held.token, t));
+    expect(taken).toMatchObject({
+      UserId: ann.id,
+      sessionHash: SESSION_HASH,
+      login: {
+        kind: "oidc",
+        providerUid: OIDC.uid,
+        externalKey: "sub-ann",
+        email: "other@test",
+        name: "Ann E.",
+        groups: ["staff"],
+        grantedRoleId: USER,
+      },
+    });
+    expect(await db.inTransaction((t) => connect.takeProfileConnect(held.token, t))).toBeNull();
+  });
+
+  test("a profile hold and a sign-in hold never stand in for each other", async () => {
+    const ann = await withPassword("ann@test");
+    const profile = await holdFor(ann.id, oidcLogin({ externalKey: "sub-profile" }));
+    if (profile.outcome !== "held") throw new Error("not held");
+    const prompt = await hold(oidcLogin({ externalKey: "sub-prompt" }), ann.id);
+
+    expect(
+      await db.inTransaction((t) => connect.heldLoginFor(profile.token, t, WITHIN)),
+    ).toBeNull();
+    expect(
+      await db.inTransaction((t) =>
+        connect.connectPendingLogin(profile.token, ann.id, CONFIG, t, WITHIN),
+      ),
+    ).toEqual({ outcome: "none" });
+    expect(await db.inTransaction((t) => connect.profileConnectFor(prompt.token, t))).toBeNull();
+    expect(await db.inTransaction((t) => connect.takeProfileConnect(prompt.token, t))).toBeNull();
+    await db.inTransaction((t) => connect.dropPendingConnect(profile.token, t));
+    await db.inTransaction((t) => connect.dropProfileConnect(prompt.token, ann.id, t));
+    expect(await db.PendingConnect.count()).toBe(2);
+  });
+
+  test("dropProfileConnect drops only the named account's hold", async () => {
+    const ann = await withPassword("ann@test");
+    const bob = await withPassword("bob@test");
+    const held = await holdFor(ann.id, oidcLogin());
+    if (held.outcome !== "held") throw new Error("not held");
+
+    await db.inTransaction((t) => connect.dropProfileConnect(held.token, bob.id, t));
+    expect(await db.PendingConnect.count()).toBe(1);
+    await db.inTransaction((t) => connect.dropProfileConnect(held.token, ann.id, t));
+    expect(await db.PendingConnect.count()).toBe(0);
   });
 });
 

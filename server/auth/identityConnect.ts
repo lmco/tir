@@ -1,12 +1,14 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { Op, type Transaction } from "sequelize";
 import { Identity, PendingConnect } from "../../db/models";
 import { utcNow } from "../../db/models/identity";
 import { findProvider, holdsProvider } from "./accountCreation";
+import { secretHash } from "./connectIntent";
 import {
   decidePendingConnect,
   decideSignedInConnect,
   pendingConnectExpiry,
+  type SignedInConnectDecision,
   type PendingConnectRefusal,
   type ProviderState,
   type SignedInConnectRefusal,
@@ -48,7 +50,15 @@ export type SignedInConnectResult =
   | { outcome: "alreadyConnected" }
   | { outcome: "refused"; reason: SignedInConnectRefusal };
 
-const tokenId = (token: string) => createHash("sha256").update(token).digest("hex");
+export interface HeldProfileConnect extends HeldLogin {
+  sessionHash: string | null;
+  login: ExternalLoginProfile;
+}
+
+export type ProfileHoldResult =
+  | { outcome: "held"; token: string; expiresAt: string }
+  | { outcome: "alreadyConnected" }
+  | { outcome: "refused"; reason: SignedInConnectRefusal };
 
 function heldLogin(pending: PendingConnect): HeldLogin {
   return {
@@ -79,8 +89,9 @@ export async function holdPendingConnect(
   const expiresAt = pendingConnectExpiry(now);
   await PendingConnect.create(
     {
-      id: tokenId(token),
+      id: secretHash(token),
       UserId: userId,
+      purpose: "signIn",
       kind: login.kind,
       providerUid: login.providerUid,
       externalKey: login.externalKey,
@@ -99,14 +110,18 @@ export async function heldLoginFor(
   now = new Date(),
 ): Promise<HeldLogin | null> {
   if (!token) return null;
-  const pending = await PendingConnect.findByPk(tokenId(token), { transaction });
-  if (!pending || Date.parse(pending.expiresAt) <= now.getTime()) return null;
+  const pending = await PendingConnect.findByPk(secretHash(token), { transaction });
+  if (!pending || pending.purpose !== "signIn") return null;
+  if (Date.parse(pending.expiresAt) <= now.getTime()) return null;
   return heldLogin(pending);
 }
 
 export async function dropPendingConnect(token: string | undefined, transaction: Transaction) {
   if (!token) return;
-  await PendingConnect.destroy({ where: { id: tokenId(token) }, transaction });
+  await PendingConnect.destroy({
+    where: { id: secretHash(token), purpose: "signIn" },
+    transaction,
+  });
 }
 
 export async function connectPendingLogin(
@@ -117,8 +132,8 @@ export async function connectPendingLogin(
   now = new Date(),
 ): Promise<PendingConnectResult> {
   if (!token) return { outcome: "none" };
-  const pending = await PendingConnect.findByPk(tokenId(token), { transaction });
-  if (!pending) return { outcome: "none" };
+  const pending = await PendingConnect.findByPk(secretHash(token), { transaction });
+  if (!pending || pending.purpose !== "signIn") return { outcome: "none" };
   const taken = await PendingConnect.destroy({ where: { id: pending.id }, transaction });
   if (taken !== 1) return { outcome: "none" };
 
@@ -158,12 +173,12 @@ function providerState(config: Partial<AuthConfig>, providerUid: string): Provid
   return provider.enabled ? "enabled" : "disabled";
 }
 
-export async function connectSignedInLogin(
+async function decideSignedIn(
   userId: number,
   login: ExternalLoginProfile,
-  settings: SignedInConnectSettings,
+  settings: Omit<SignedInConnectSettings, "underLockoutGuardLock">,
   transaction: Transaction,
-): Promise<SignedInConnectResult> {
+): Promise<SignedInConnectDecision | { outcome: "refused"; reason: "providerDisabled" }> {
   if (!settings.available.enabledProviderUids.has(login.providerUid)) {
     return { outcome: "refused", reason: "providerDisabled" };
   }
@@ -173,7 +188,16 @@ export async function connectSignedInLogin(
     transaction,
   );
   const holdsIt = await holdsProvider(userId, login.providerUid, transaction);
-  const decision = decideSignedInConnect(userId, login, facts, holdsIt);
+  return decideSignedInConnect(userId, login, facts, holdsIt);
+}
+
+export async function connectSignedInLogin(
+  userId: number,
+  login: ExternalLoginProfile,
+  settings: SignedInConnectSettings,
+  transaction: Transaction,
+): Promise<SignedInConnectResult> {
+  const decision = await decideSignedIn(userId, login, settings, transaction);
   if (decision.outcome === "alreadyConnected" || decision.outcome === "refused") return decision;
 
   if (decision.outcome === "bindOwn") {
@@ -194,4 +218,97 @@ export async function connectSignedInLogin(
     { transaction },
   );
   return { outcome: "connected", identity };
+}
+
+export async function holdProfileConnect(
+  held: { userId: number; sessionHash: string },
+  login: ExternalLoginProfile,
+  settings: Omit<SignedInConnectSettings, "underLockoutGuardLock">,
+  transaction: Transaction,
+  now = new Date(),
+): Promise<ProfileHoldResult> {
+  const decision = await decideSignedIn(held.userId, login, settings, transaction);
+  if (decision.outcome === "alreadyConnected" || decision.outcome === "refused") return decision;
+
+  await dropExpired(now, transaction);
+  await PendingConnect.destroy({
+    where: { UserId: held.userId, purpose: "profile" },
+    transaction,
+  });
+  const token = randomBytes(32).toString("hex");
+  const expiresAt = pendingConnectExpiry(now);
+  await PendingConnect.create(
+    {
+      id: secretHash(token),
+      UserId: held.userId,
+      purpose: "profile",
+      sessionHash: held.sessionHash,
+      kind: login.kind,
+      providerUid: login.providerUid,
+      externalKey: login.externalKey,
+      email: loginAddresses(login.email)[0] ?? "",
+      emailVerified: login.emailVerified ?? null,
+      ...loginClaims(login),
+      expiresAt,
+    },
+    { transaction },
+  );
+  return { outcome: "held", token, expiresAt };
+}
+
+function heldProfileConnect(pending: PendingConnect): HeldProfileConnect {
+  return {
+    ...heldLogin(pending),
+    sessionHash: pending.sessionHash,
+    login: {
+      kind: pending.kind as ExternalIdentityKind,
+      providerUid: pending.providerUid,
+      externalKey: pending.externalKey,
+      email: pending.email,
+      emailVerified: pending.emailVerified,
+      name: pending.claimName,
+      groups: pending.claimGroups,
+      grantedRoleId: pending.grantedRoleId,
+      firstName: "",
+      lastName: "",
+    },
+  };
+}
+
+async function findProfileConnect(token: string | undefined, transaction: Transaction) {
+  if (!token) return null;
+  const pending = await PendingConnect.findByPk(secretHash(token), { transaction });
+  if (!pending || pending.purpose !== "profile") return null;
+  return pending;
+}
+
+export async function profileConnectFor(
+  token: string | undefined,
+  transaction: Transaction,
+): Promise<HeldProfileConnect | null> {
+  const pending = await findProfileConnect(token, transaction);
+  return pending && heldProfileConnect(pending);
+}
+
+export async function takeProfileConnect(
+  token: string | undefined,
+  transaction: Transaction,
+): Promise<HeldProfileConnect | null> {
+  const pending = await findProfileConnect(token, transaction);
+  if (!pending) return null;
+  const taken = await PendingConnect.destroy({ where: { id: pending.id }, transaction });
+  if (taken !== 1) return null;
+  return heldProfileConnect(pending);
+}
+
+export async function dropProfileConnect(
+  token: string | undefined,
+  userId: number,
+  transaction: Transaction,
+) {
+  if (!token) return;
+  await PendingConnect.destroy({
+    where: { id: secretHash(token), UserId: userId, purpose: "profile" },
+    transaction,
+  });
 }

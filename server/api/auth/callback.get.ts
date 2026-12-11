@@ -1,9 +1,29 @@
-import { defineEventHandler, getCookie, H3Error, sendRedirect, setResponseHeader } from "h3";
+import {
+  defineEventHandler,
+  getCookie,
+  H3Error,
+  sendRedirect,
+  setResponseHeader,
+  type H3Event,
+} from "h3";
 import { getAuthServiceManager } from "~/server/auth/authServiceManager";
-import { ConnectPromptError, ConnectRefusedError } from "~/server/auth/connectPromptError";
+import { finishConnectCallback, type SignedInPerson } from "~/server/auth/connectFlow";
+import { takeConnectIntent } from "~/server/auth/connectIntent";
+import { ConnectPromptError } from "~/server/auth/connectPromptError";
 import { SESSION_COOKIE_NAME } from "~/server/auth/sessionService";
-import { AUTH_COOKIES, CONNECT_MODE_COOKIE, clearAuthCookie } from "~/server/utils/authCookies";
+import { AUTH_COOKIES, clearAuthCookie } from "~/server/utils/authCookies";
 import { testResultPage } from "~/server/utils/testResultPage";
+
+async function signedInPerson(event: H3Event): Promise<SignedInPerson | null> {
+  const sessionId = getCookie(event, SESSION_COOKIE_NAME);
+  if (!sessionId) return null;
+  try {
+    const { user } = await requireSessionUser(event);
+    return { user, sessionId };
+  } catch {
+    return null;
+  }
+}
 
 export default defineEventHandler(async (event) => {
   const isTestMode = getCookie(event, AUTH_COOKIES.TEST_MODE) === "1";
@@ -46,20 +66,15 @@ export default defineEventHandler(async (event) => {
       throw new H3Error(`Provider '${providerKey}' does not support callback authentication.`);
     }
 
-    if (getCookie(event, CONNECT_MODE_COOKIE) === "1") {
-      clearAuthCookie(event, CONNECT_MODE_COOKIE);
-      const { user } = await requireSessionUser(event);
-      event.context.connectFor = { sessionId: getCookie(event, SESSION_COOKIE_NAME), user };
-      const profile = `/profile/${encodeURIComponent(user.email)}`;
-      const outcome = await provider.handleCallback(event).then(
-        (result) => result?.connect ?? "failed",
-        (error) => {
-          if (error instanceof ConnectRefusedError) return error.outcome;
-          logger.error({ service: "auth", message: `Connect callback error: ${error?.message}` });
-          return "failed";
-        },
+    const started = await sequelize.transaction((transaction) =>
+      takeConnectIntent(rawState, transaction),
+    );
+    if (started) {
+      const current = await signedInPerson(event);
+      const location = await finishConnectCallback(event, started, current, () =>
+        provider.handleCallback!(event),
       );
-      return sendRedirect(event, `${profile}?connect=${outcome}`);
+      return sendRedirect(event, location);
     }
 
     const result = await provider.handleCallback(event);

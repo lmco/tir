@@ -24,6 +24,10 @@ export const PROFILE_CONNECT_OUTCOMES = {
   providerDisabled: "This sign-in provider is turned off.",
   providerAlreadyHeld: "This account already has a sign-in through this provider.",
   bindRace: "Another sign-in completed this login at the same moment. Try again.",
+  expired:
+    "The sign-in was not connected because the request expired or was already used. Start again from your profile.",
+  otherSession:
+    "The sign-in was not connected because it was started in a different session. Start again from your profile.",
   failed: "The login could not be connected.",
 } as const;
 

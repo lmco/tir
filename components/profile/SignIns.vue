@@ -46,6 +46,40 @@
         </tbody>
       </table>
 
+      <div
+        v-if="held"
+        class="mt-6 rounded-md border border-indigo-500 p-4"
+        role="region"
+        aria-labelledby="connect-confirm-title"
+        data-testid="connect-confirm"
+      >
+        <h4 id="connect-confirm-title" class="text-sm font-semibold text-black dark:text-white">
+          Connect this sign-in?
+        </h4>
+        <p class="mt-1 text-sm text-black dark:text-gray-200">{{ heldReport }}</p>
+        <p class="mt-1 text-sm text-gray-400">
+          Connect it only if you started this from your profile and the address is yours.
+        </p>
+        <div class="mt-3 flex">
+          <button
+            type="button"
+            :disabled="confirming"
+            class="mr-4 rounded-md bg-indigo-500 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-400 disabled:opacity-50"
+            @click="cancelHeld"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            :disabled="confirming"
+            class="rounded-md bg-indigo-500 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-400 disabled:opacity-50"
+            @click="confirmHeld"
+          >
+            Connect
+          </button>
+        </div>
+      </div>
+
       <div v-if="providers.length" class="mt-6">
         <h4 class="text-sm font-semibold text-black dark:text-white">Connect a sign-in</h4>
         <p class="mt-1 text-sm text-gray-400">
@@ -139,6 +173,13 @@ interface SignIn {
   lastLogin: string | null;
 }
 
+interface HeldSignIn {
+  kind: string;
+  providerLabel: string | null;
+  email: string;
+  expiresAt: string;
+}
+
 interface ConnectableProvider {
   key: string;
   label: string;
@@ -159,6 +200,11 @@ const {
   error: listError,
 } = await useFetch<SignIn[]>(() => `/api/users/${props.userId}/identities`);
 const { data: authStatus, error: statusError } = await useFetch("/api/auth/authStatus");
+const {
+  data: heldAnswer,
+  refresh: refreshHeld,
+  error: heldError,
+} = await useFetch<{ pending: HeldSignIn | null }>("/api/auth/connect/confirm");
 
 const identities = computed(() => listed.value ?? []);
 const providers = computed<ConnectableProvider[]>(() => {
@@ -172,6 +218,15 @@ const providers = computed<ConnectableProvider[]>(() => {
     ...entries("oauth", status.oauthProviders),
   ];
 });
+
+const held = computed(() => heldAnswer.value?.pending ?? null);
+const heldReport = computed(() => {
+  if (!held.value) return "";
+  const provider = held.value.providerLabel ?? "The sign-in provider";
+  if (!held.value.email) return `${provider} reported no email address for this sign-in.`;
+  return `${provider} reported the address ${held.value.email} for this sign-in.`;
+});
+const confirming = ref(false);
 
 const removing = ref<SignIn | null>(null);
 const busy = ref(false);
@@ -196,13 +251,51 @@ function stateOf(identity: SignIn) {
   return states.join(", ") || "Set";
 }
 
-function connect(provider: ConnectableProvider) {
+async function connect(provider: ConnectableProvider) {
   if (provider.type === "ldap") {
     ldapProvider.value = provider;
     return;
   }
-  const query = `provider=${encodeURIComponent(provider.id)}&connect=true`;
-  globalThis.location.href = `${globalThis.location.origin}/api/auth/login/${provider.type}?${query}`;
+  try {
+    const { url } = await $fetch<{ url: string }>("/api/auth/connect/start", {
+      method: "POST",
+      body: { kind: provider.type, provider: provider.id },
+    });
+    globalThis.location.assign(url);
+  } catch (error) {
+    alertsStore.reportError("Could not start connecting the sign-in", error);
+  }
+}
+
+async function confirmHeld() {
+  if (confirming.value) return;
+  confirming.value = true;
+  try {
+    const answer = await $fetch<{ success: boolean; outcome?: string; message?: string }>("/api/auth/connect/confirm", {
+      method: "POST",
+    });
+    notify(profileConnectNotice(answer.outcome), answer.message ?? "The login could not be connected.");
+    await refresh();
+  } catch (error) {
+    alertsStore.reportError("Could not connect the sign-in", error);
+  } finally {
+    confirming.value = false;
+    await refreshHeld();
+  }
+}
+
+async function cancelHeld() {
+  if (confirming.value) return;
+  confirming.value = true;
+  try {
+    await $fetch("/api/auth/connect/confirm", { method: "DELETE" });
+    notificationStore.addNotification({ type: "success", message: "The sign-in was not connected." });
+  } catch (error) {
+    alertsStore.reportError("Could not cancel connecting the sign-in", error);
+  } finally {
+    confirming.value = false;
+    await refreshHeld();
+  }
 }
 
 function closeLdap() {
@@ -259,9 +352,12 @@ onMounted(() => {
   if (statusError.value) {
     alertsStore.reportError("Could not load the sign-ins you can connect", statusError.value);
   }
+  if (heldError.value) {
+    alertsStore.reportError("Could not check for a sign-in to confirm", heldError.value);
+  }
+  if (!route.query.connect) return;
   const notice = profileConnectNotice(route.query.connect);
-  if (!notice) return;
-  notificationStore.addNotification(notice);
+  if (notice) notificationStore.addNotification(notice);
   router.replace({ query: {} });
 });
 </script>

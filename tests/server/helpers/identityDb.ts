@@ -7,6 +7,7 @@ import { vi } from "vitest";
 import { up as createAuditLog } from "../../../db/migrations/2026.12.02T00.00.00.AuditLog.js";
 import { up as createIdentities } from "../../../db/migrations/2026.12.10T12.00.00.Identities.js";
 import { up as createPendingConnects } from "../../../db/migrations/2026.12.11T00.00.00.PendingConnects.js";
+import { up as createConnectIntents } from "../../../db/migrations/2026.12.11T12.00.00.ConnectIntents.js";
 import type { AuthConfig } from "../../../types/auth";
 
 export const ADMIN = 1;
@@ -115,9 +116,8 @@ export async function openIdentityDb() {
   vi.stubGlobal("sequelize", sequelize);
   await migrate(sequelize);
   blankMissingTimestampsLikeTheGlobalHook(sequelize);
-  const { AuditLog, Identity, PendingConnect, Session, User, UserRole } = await import(
-    "../../../db/models"
-  );
+  const { AuditLog, ConnectIntent, Identity, PendingConnect, Session, User, UserRole } =
+    await import("../../../db/models");
 
   let nextUser = 0;
   const addUser = (fields: { email?: string; UserRoleId?: number } = {}) => {
@@ -136,6 +136,7 @@ export async function openIdentityDb() {
   return {
     sequelize,
     AuditLog,
+    ConnectIntent,
     Identity,
     PendingConnect,
     Session,
@@ -149,7 +150,10 @@ export async function openIdentityDb() {
       await createAuditLog({ context: sequelize });
       await Session.sync();
     },
-    addPendingConnectTable: () => createPendingConnects({ context: sequelize }),
+    async addConnectTables() {
+      await createPendingConnects({ context: sequelize });
+      await createConnectIntents({ context: sequelize });
+    },
     async auditEntries() {
       const entries = await AuditLog.findAll({ order: [["id", "ASC"]] });
       return entries.map((entry) => entry.get({ plain: true }));

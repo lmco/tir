@@ -756,3 +756,4 @@ export {
 export { ImportJob } from "./importJob";
 export { AuditLog } from "./auditLog";
 export { PendingConnect } from "./pendingConnect";
+export { ConnectIntent } from "./connectIntent";
