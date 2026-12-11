@@ -286,8 +286,8 @@ async function confirmHeld() {
   } catch (error) {
     alertsStore.reportError("Could not connect the sign-in", error);
   } finally {
-    confirming.value = false;
     await refreshHeld();
+    confirming.value = false;
   }
 }
 
@@ -300,8 +300,8 @@ async function cancelHeld() {
   } catch (error) {
     alertsStore.reportError("Could not cancel connecting the sign-in", error);
   } finally {
-    confirming.value = false;
     await refreshHeld();
+    confirming.value = false;
   }
 }
 
