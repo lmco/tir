@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { verifyLocalSecret } from "../../../server/auth/localSecret";
 import {
   ADMIN,
   USER,
   UTC_ISO,
   authConfig,
+  meetAtProviderCheck,
   openIdentityDb,
   type IdentityDb,
 } from "../helpers/identityDb";
@@ -314,6 +315,27 @@ describe("attachPlaceholder", () => {
     expect(await attach(ann.id, { providerUid: OIDC.uid, email: "ann@corp.test" })).toMatchObject({
       outcome: "attached",
     });
+  });
+});
+
+describe("two attaches at one provider to one account at once", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  test("attach one placeholder and refuse the other as a provider the account holds", async () => {
+    const ann = await db.addUser({ email: "ann@test" });
+    meetAtProviderCheck(db);
+    const attach = (email: string) =>
+      db.inTransaction((transaction) =>
+        accounts.attachPlaceholder(ann.id, { providerUid: OIDC.uid, email }, CONFIG, transaction),
+      );
+
+    const results = await Promise.allSettled([attach("one@test"), attach("two@test")]);
+
+    const outcomes = results.map((r) =>
+      r.status === "fulfilled" ? (r.value.outcome === "refused" ? r.value.reason : r.value.outcome) : "error",
+    );
+    expect(outcomes.sort()).toEqual(["attached", "providerAlreadyHeld"]);
+    expect(await db.Identity.count({ where: { UserId: ann.id } })).toBe(1);
   });
 });
 

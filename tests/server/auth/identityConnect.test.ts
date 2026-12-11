@@ -1,6 +1,13 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { signInAvailability } from "../../../server/auth/identityGuard";
-import { USER, UTC_ISO, authConfig, openIdentityDb, type IdentityDb } from "../helpers/identityDb";
+import {
+  USER,
+  UTC_ISO,
+  authConfig,
+  meetAtProviderCheck,
+  openIdentityDb,
+  type IdentityDb,
+} from "../helpers/identityDb";
 
 type ConnectModule = typeof import("../../../server/auth/identityConnect");
 type ExternalLoginModule = typeof import("../../../server/auth/externalLogin");
@@ -646,4 +653,69 @@ describe("one hold used by two sign-ins at once", () => {
       expect(await identitiesOf(ann.id)).toHaveLength(2);
     },
   );
+});
+
+describe("two logins at one provider connected to one account at once", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const settings = { requireVerifiedEmail: true, available: AVAILABLE, underLockoutGuardLock: true };
+  const connectNow = (userId: number, login: Profile) =>
+    db.inTransaction((t) => connect.connectSignedInLogin(userId, login, settings, t));
+  const atOidc = async (userId: number) =>
+    (await identitiesOf(userId)).filter((identity) => identity.providerUid === OIDC.uid);
+  const outcomesOf = (results: PromiseSettledResult<{ outcome: string; reason?: string }>[]) =>
+    results
+      .map((r) => (r.status === "fulfilled" ? (r.value.reason ?? r.value.outcome) : "error"))
+      .sort();
+
+  test("from the profile, the second is refused as a provider the account holds", async () => {
+    const ann = await withPassword("ann@test");
+    meetAtProviderCheck(db);
+
+    const results = await Promise.allSettled([
+      connectNow(ann.id, oidcLogin({ externalKey: "sub-one", email: "one@test" })),
+      connectNow(ann.id, oidcLogin({ externalKey: "sub-two", email: "two@test" })),
+    ]);
+
+    expect(outcomesOf(results)).toEqual(["connected", "providerAlreadyHeld"]);
+    expect(await atOidc(ann.id)).toHaveLength(1);
+  });
+
+  test("from two held logins at sign-in, the second is refused as a provider the account holds", async () => {
+    const ann = await withPassword("ann@test");
+    const now = new Date();
+    const first = await hold(oidcLogin({ externalKey: "sub-one", email: "ann@test" }), ann.id, now);
+    const second = await hold(oidcLogin({ externalKey: "sub-two", email: "ann@test" }), ann.id, now);
+    meetAtProviderCheck(db);
+
+    const results = await Promise.allSettled([
+      consume(first.token, ann.id, new Date()),
+      consume(second.token, ann.id, new Date()),
+    ]);
+
+    expect(outcomesOf(results)).toEqual(["connected", "providerAlreadyHeld"]);
+    expect(await atOidc(ann.id)).toHaveLength(1);
+  });
+
+  test("a profile connect and an Admin attach at once leave one sign-in at the provider", async () => {
+    const { attachPlaceholder } = await import("../../../server/auth/accountCreation");
+    const ann = await withPassword("ann@test");
+    meetAtProviderCheck(db);
+
+    const results = await Promise.allSettled([
+      connectNow(ann.id, oidcLogin({ externalKey: "sub-one", email: "one@test" })),
+      db.inTransaction((t) =>
+        attachPlaceholder(ann.id, { providerUid: OIDC.uid, email: "two@test" }, CONFIG, t),
+      ),
+    ]);
+
+    expect(outcomesOf(results)).toHaveLength(2);
+    expect(outcomesOf(results)).toContain("providerAlreadyHeld");
+    const identities = await identitiesOf(ann.id);
+    const atProvider = identities.filter(
+      (identity) =>
+        identity.providerUid === OIDC.uid || identity.pinnedProviderUids.includes(OIDC.uid),
+    );
+    expect(atProvider).toHaveLength(1);
+  });
 });

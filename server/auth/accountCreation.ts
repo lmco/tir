@@ -89,6 +89,10 @@ function addPlaceholder(
   );
 }
 
+export async function lockAccount(userId: number, transaction: Transaction): Promise<void> {
+  await User.findByPk(userId, { attributes: ["id"], transaction, lock: transaction.LOCK.UPDATE });
+}
+
 export async function holdsProvider(userId: number, providerUid: string, transaction: Transaction) {
   const identities = await Identity.findAll({
     where: { UserId: userId },
@@ -150,6 +154,7 @@ export async function attachPlaceholder(
   const provider = findProvider(config, placeholder.providerUid);
   if (!provider) return { outcome: "refused", reason: "unknownProvider" };
   if (!provider.enabled) return { outcome: "refused", reason: "providerDisabled" };
+  await lockAccount(userId, transaction);
   if (await holdsProvider(userId, placeholder.providerUid, transaction)) {
     return { outcome: "refused", reason: "providerAlreadyHeld" };
   }

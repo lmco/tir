@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { Op, type Transaction } from "sequelize";
 import { Identity, PendingConnect } from "../../db/models";
 import { utcNow } from "../../db/models/identity";
-import { findProvider, holdsProvider } from "./accountCreation";
+import { findProvider, holdsProvider, lockAccount } from "./accountCreation";
 import { secretHash } from "./connectIntent";
 import {
   decidePendingConnect,
@@ -132,6 +132,7 @@ export async function connectPendingLogin(
   now = new Date(),
 ): Promise<PendingConnectResult> {
   if (!token) return { outcome: "none" };
+  await lockAccount(userId, transaction);
   const pending = await PendingConnect.findByPk(secretHash(token), { transaction });
   if (!pending || pending.purpose !== "signIn") return { outcome: "none" };
   const taken = await PendingConnect.destroy({ where: { id: pending.id }, transaction });
@@ -197,6 +198,7 @@ export async function connectSignedInLogin(
   settings: SignedInConnectSettings,
   transaction: Transaction,
 ): Promise<SignedInConnectResult> {
+  await lockAccount(userId, transaction);
   const decision = await decideSignedIn(userId, login, settings, transaction);
   if (decision.outcome === "alreadyConnected" || decision.outcome === "refused") return decision;
 

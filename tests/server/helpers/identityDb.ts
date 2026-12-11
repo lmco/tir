@@ -175,6 +175,22 @@ export async function openIdentityDb() {
 
 export type IdentityDb = Awaited<ReturnType<typeof openIdentityDb>>;
 
+export function meetAtProviderCheck(db: IdentityDb, waitMs = 300) {
+  const findAll = db.Identity.findAll.bind(db.Identity);
+  let arrived = 0;
+  let bothArrived!: () => void;
+  const met = new Promise<void>((resolve) => (bothArrived = resolve));
+  return vi.spyOn(db.Identity, "findAll").mockImplementation(async (options: any) => {
+    const checksProviders = options?.attributes?.includes?.("pinnedProviderUids");
+    if (checksProviders && options?.where?.UserId !== undefined) {
+      arrived++;
+      if (arrived === 2) bothArrived();
+      await Promise.race([met, new Promise((resolve) => setTimeout(resolve, waitMs))]);
+    }
+    return findAll(options);
+  });
+}
+
 export function authConfig(
   providers: { kind: "ldap" | "oidc" | "oauth"; uid: string; enable?: boolean }[],
   local = true,
