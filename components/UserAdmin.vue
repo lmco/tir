@@ -402,7 +402,7 @@
                                                 >
                                                   <option value="">A password</option>
                                                   <option
-                                                    v-for="provider in providers"
+                                                    v-for="provider in enabledProviders"
                                                     :key="provider.uid"
                                                     :value="provider.uid"
                                                   >

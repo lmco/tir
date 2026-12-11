@@ -17,6 +17,7 @@ const REFUSALS: Record<AccountCreationRefusal["reason"], Refusal> = {
     statusMessage: "This email is held by a sign-in of another account.",
   },
   unknownProvider: { statusCode: 400, statusMessage: "Unknown sign-in provider." },
+  providerDisabled: { statusCode: 400, statusMessage: "This sign-in provider is turned off." },
 };
 
 export default defineEventHandler(async (event) => {

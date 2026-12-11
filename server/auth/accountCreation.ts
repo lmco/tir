@@ -19,7 +19,7 @@ export type AddressRefusal = "heldByAnAccount" | "heldByAPlaceholder";
 
 export type AccountCreationRefusal =
   | { reason: AddressRefusal; address: string }
-  | { reason: "unknownProvider" };
+  | { reason: "unknownProvider" | "providerDisabled" };
 
 export type AccountCreation =
   | { outcome: "created"; user: User; identity: Identity }
@@ -69,13 +69,6 @@ function findProvider(config: Partial<AuthConfig>, providerUid: string) {
     if (provider) return { kind, enabled: provider.enable };
   }
   return null;
-}
-
-export function providerKind(
-  config: Partial<AuthConfig>,
-  providerUid: string,
-): ExternalIdentityKind | null {
-  return findProvider(config, providerUid)?.kind ?? null;
 }
 
 function addPlaceholder(
@@ -134,8 +127,9 @@ export async function createAccountWithPlaceholder(
   config: Partial<AuthConfig>,
   transaction: Transaction,
 ): Promise<AccountCreation> {
-  const kind = providerKind(config, placeholder.providerUid);
-  if (!kind) return { outcome: "refused", reason: "unknownProvider" };
+  const provider = findProvider(config, placeholder.providerUid);
+  if (!provider) return { outcome: "refused", reason: "unknownProvider" };
+  if (!provider.enabled) return { outcome: "refused", reason: "providerDisabled" };
 
   for (const address of new Set([account.email, placeholder.email])) {
     const reason = await addressRefusal(address, transaction);
@@ -143,7 +137,7 @@ export async function createAccountWithPlaceholder(
   }
 
   const user = await insertUser(account, transaction);
-  const identity = await addPlaceholder(user.id, kind, placeholder, transaction);
+  const identity = await addPlaceholder(user.id, provider.kind, placeholder, transaction);
   return { outcome: "created", user, identity };
 }
 

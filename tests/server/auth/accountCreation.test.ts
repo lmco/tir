@@ -91,9 +91,12 @@ describe("createAccountWithPlaceholder", () => {
     expect(identities[0].lastUpdate).toMatch(UTC_ISO);
   });
 
-  test("takes the kind from the provider, also for one that is disabled", async () => {
-    const result = await withPlaceholder(ANN, { providerUid: LDAP_OFF.uid, email: "ann@test" });
-    expect(result).toMatchObject({ outcome: "created", identity: { kind: "ldap" } });
+  test("refuses a provider that is turned off", async () => {
+    expect(await withPlaceholder(ANN, { providerUid: LDAP_OFF.uid, email: "ann@test" })).toEqual({
+      outcome: "refused",
+      reason: "providerDisabled",
+    });
+    expect(await counts()).toEqual({ users: 0, identities: 0 });
   });
 
   test("lets the placeholder hold an address other than the account's email", async () => {
@@ -375,14 +378,5 @@ describe("addressRefusal", () => {
       placeholderEmail: "stray@test",
     });
     expect(await refusal("stray@test")).toBeNull();
-  });
-});
-
-describe("providerKind", () => {
-  test("finds the kind of a provider by its identifier", () => {
-    expect(accounts.providerKind(CONFIG, OIDC.uid)).toBe("oidc");
-    expect(accounts.providerKind(CONFIG, LDAP_OFF.uid)).toBe("ldap");
-    expect(accounts.providerKind(CONFIG, "uid-unknown")).toBeNull();
-    expect(accounts.providerKind({}, OIDC.uid)).toBeNull();
   });
 });

@@ -244,6 +244,23 @@ describe("creating an account", () => {
     expect(await fry()).toBeNull();
   });
 
+  test("with a provider that is turned off is a 400 with no account", async () => {
+    stored.config = authConfig([{ kind: "oidc", uid: "uid-oidc", enable: false }]) as Record<
+      string,
+      unknown
+    >;
+
+    await expect(
+      createUser(requestBy(admin, withPlaceholder({ providerUid: "uid-oidc" }))),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      statusMessage: "This sign-in provider is turned off.",
+    });
+
+    expect(await fry()).toBeNull();
+    expect(await entries()).toEqual([]);
+  });
+
   test("is refused, and saves no account, when its entry cannot be written", async () => {
     entryCannotBeWritten();
 
