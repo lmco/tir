@@ -261,10 +261,13 @@ const NESSUS_NOISE_PATTERNS = [
   /^(?:\*\s*)?(?:note|warning|error|info)\s*:(?:\s+|$)/i,
 ];
 
-const INLINE_ARCH_REGEX = /^(?:amd64|arm64|armhf|armel|i386|all|s390x|ppc64el|riscv64|x64|x86|32-bit|64-bit)$/i;
-const PAREN_ARCH_REGEX = /^\((amd64|arm64|armhf|armel|i386|all|s390x|ppc64el|riscv64|x64|x86|32-bit|64-bit)(?:\s+([^()]+))?\)$/i;
+const INLINE_ARCH_REGEX =
+  /^(?:amd64|arm64|armhf|armel|i386|all|s390x|ppc64el|riscv64|x64|x86|32-bit|64-bit)$/i;
+const PAREN_ARCH_REGEX =
+  /^\((amd64|arm64|armhf|armel|i386|all|s390x|ppc64el|riscv64|x64|x86|32-bit|64-bit)\)$/i;
 const DPKG_INSTALLED_PREFIX_REGEX = /^(?:ii|hi|ai)\s+/;
-const DPKG_COLUMN_REGEX = /^([a-z0-9.+-]+)(?::([a-z0-9_-]+))?\s+((?:\d+:)?\d\S*)\s+([a-z0-9_-]+)\s+\S/i;
+const DPKG_COLUMN_REGEX =
+  /^([a-z0-9.+-]+)(?::([a-z0-9_-]+))?\s+((?:\d+:)?\d\S*)\s+([a-z0-9_-]+)\s+\S/i;
 const VERSION_TOKEN_REGEX = /^v?\d\S*$/i;
 
 function isKnownNoiseLine(line: string): boolean {
@@ -326,28 +329,6 @@ function extractBracketVersion(entry: string): { rawName: string; version: strin
   return rawName ? { rawName, version: versionMatch[1].trim() } : null;
 }
 
-function extractTrailingParenArch(rawName: string): { name: string; arch?: string } {
-  if (!rawName.endsWith(")")) {
-    return { name: rawName };
-  }
-  const openIdx = rawName.lastIndexOf("(");
-  if (openIdx <= 0) {
-    return { name: rawName };
-  }
-  const before = rawName.slice(0, openIdx);
-  if (!/\s$/.test(before)) {
-    return { name: rawName };
-  }
-  const parenPart = rawName.slice(openIdx);
-  const parenMatch = PAREN_ARCH_REGEX.exec(parenPart);
-  if (!parenMatch?.[1]) {
-    return { name: rawName };
-  }
-  const baseName = before.trimEnd();
-  const normalizedName = parenMatch[2] ? `${baseName} (${parenMatch[2].trim()})` : baseName;
-  return { name: normalizedName, arch: parenMatch[1] };
-}
-
 function splitLastWhitespaceToken(input: string): { head: string; tail: string } | null {
   let i = input.length - 1;
   while (i >= 0 && !/\s/.test(input[i])) {
@@ -383,6 +364,7 @@ function extractNameVersion(line: string): { name: string; version: string } | n
     return null;
   }
 
+  // 1. Windows bracketed version: e.g. "Mozilla Firefox (x64 en-US)  [version 89.0]"
   const bracketVersion = extractBracketVersion(cleanedEntry);
   if (bracketVersion) {
     return {
@@ -391,6 +373,7 @@ function extractNameVersion(line: string): { name: string; version: string } | n
     };
   }
 
+  // 2. dpkg -l table rows: only keep :arch if explicitly present on the package token (e.g. libc6:i386)
   if (hasDpkgInstalledPrefix) {
     const dpkgListColumnMatch = DPKG_COLUMN_REGEX.exec(cleanedEntry);
     if (dpkgListColumnMatch?.[1] && dpkgListColumnMatch[3]) {
@@ -401,7 +384,10 @@ function extractNameVersion(line: string): { name: string; version: string } | n
     }
   }
 
-  const debianParenthesizedMatch = /^([^\s(:]+)(?::([a-z0-9_-]+))?\s*\(([^()]+)\)$/i.exec(cleanedEntry);
+  // 3. Parenthesized Debian/Ubuntu format: e.g. "info:amd64 (6.8-4build1)" or "bash (5.2.15-2+b7)"
+  const debianParenthesizedMatch = /^([^\s(:]+)(?::([a-z0-9_-]+))?\s*\(([^()]+)\)$/i.exec(
+    cleanedEntry,
+  );
   if (debianParenthesizedMatch?.[1] && debianParenthesizedMatch[3]) {
     return {
       name: appendArchToName(debianParenthesizedMatch[1], debianParenthesizedMatch[2]),
@@ -409,8 +395,11 @@ function extractNameVersion(line: string): { name: string; version: string } | n
     };
   }
 
+  // 4. Single-token RPM NVRA: e.g. "openssl-1.1.1k-9.el8_7.x86_64"
   if (!/\s/.test(cleanedEntry)) {
-    const rhelNvraMatch = /^([a-z0-9_.+-]+)-((?:\d+:)?\d[\w.+~^]*-[\w.+~^]+)$/i.exec(cleanedEntry);
+    const rhelNvraMatch = /^([a-z0-9_.+-]+)-((?:\d+:)?\d[\w.+~^]*-[\w.+~^]+)$/i.exec(
+      cleanedEntry,
+    );
     if (rhelNvraMatch?.[1] && rhelNvraMatch[2]) {
       return {
         name: rhelNvraMatch[1],
@@ -420,42 +409,7 @@ function extractNameVersion(line: string): { name: string; version: string } | n
     return null;
   }
 
-  let workingEntry = cleanedEntry;
-
-  const trailingSplit = splitLastWhitespaceToken(workingEntry);
-  if (trailingSplit) {
-    if (INLINE_ARCH_REGEX.test(trailingSplit.tail)) {
-      workingEntry = trailingSplit.head;
-    } else if (PAREN_ARCH_REGEX.test(trailingSplit.tail)) {
-      const parenMatch = PAREN_ARCH_REGEX.exec(trailingSplit.tail);
-      if (parenMatch?.[1] && !parenMatch[2]) {
-        workingEntry = trailingSplit.head;
-      }
-    }
-  }
-
-  const versionSplit = splitLastWhitespaceToken(workingEntry);
-  if (versionSplit && VERSION_TOKEN_REGEX.test(versionSplit.tail)) {
-    const rawName = versionSplit.head;
-    const colonIdx = rawName.lastIndexOf(":");
-    if (colonIdx > 0) {
-      const potentialArch = rawName.slice(colonIdx + 1);
-      if (/^[a-z0-9_-]+$/i.test(potentialArch)) {
-        return {
-          name: appendArchToName(rawName.slice(0, colonIdx), potentialArch),
-          version: versionSplit.tail,
-        };
-      }
-    }
-    return {
-      name: rawName,
-      version: versionSplit.tail,
-    };
-  }
-
-  return null;
-}
-
+  // 5. Whitespace-separated entries (dpkg-query -W, Windows titles with trailing arch/version)
   let workingEntry = cleanedEntry;
   let inlineArch: string | undefined;
 
@@ -464,9 +418,9 @@ function extractNameVersion(line: string): { name: string; version: string } | n
     if (INLINE_ARCH_REGEX.test(trailingSplit.tail)) {
       inlineArch = trailingSplit.tail;
       workingEntry = trailingSplit.head;
-    } else if (PAREN_ARCH_REGEX.test(trailingSplit.tail)) {
+    } else {
       const parenMatch = PAREN_ARCH_REGEX.exec(trailingSplit.tail);
-      if (parenMatch?.[1] && !parenMatch[2]) {
+      if (parenMatch?.[1]) {
         inlineArch = parenMatch[1];
         workingEntry = trailingSplit.head;
       }
