@@ -1650,11 +1650,11 @@ function sortTable(column) {
       nameA.value = a.owner.email.toUpperCase(); // ignore upper and lowercase
       nameB.value = b.owner.email.toUpperCase(); // ignore upper and lowercase
     } else if (column === "Created") {
-      nameA.value = a.creationDate; // ignore upper and lowercase
-      nameB.value = b.creationDate; // ignore upper and lowercase
+      nameA.value = Date.parse(a.creationDate);
+      nameB.value = Date.parse(b.creationDate);
     } else if (column === "Update") {
-      nameA.value = a.lastUpdate; // ignore upper and lowercase
-      nameB.value = b.lastUpdate; // ignore upper and lowercase
+      nameA.value = Date.parse(a.lastUpdate);
+      nameB.value = Date.parse(b.lastUpdate);
     }
     if (nameA.value < nameB.value) {
       if (typeCount.value === 0) {

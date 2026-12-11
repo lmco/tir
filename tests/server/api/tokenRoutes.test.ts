@@ -315,6 +315,17 @@ describe("listing tokens", () => {
     expect(listed[0].creationDate).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
+  test("puts a newer UTC-stamped token before an older one stamped east of UTC", async () => {
+    const { row: older } = await tokenFor(leela, "older");
+    await older.update({ creationDate: "2026-12-11T05:00:00.000+02:00" });
+    const { row: newer } = await tokenFor(leela, "newer");
+    await newer.update({ creationDate: "2026-12-11T04:00:00.000Z" });
+
+    const listed = await listTokens(await signedIn(leela));
+
+    expect(listed.map((token: Token) => token.name)).toEqual(["newer", "older"]);
+  });
+
   test("gives an Admin their own tokens, not everyone's", async () => {
     await tokenFor(leela, "leela-ci");
 
