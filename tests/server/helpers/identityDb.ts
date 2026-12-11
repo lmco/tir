@@ -175,7 +175,24 @@ export async function openIdentityDb() {
 
 export type IdentityDb = Awaited<ReturnType<typeof openIdentityDb>>;
 
-export function meetAtProviderCheck(db: IdentityDb, waitMs = 300) {
+export async function untilALockIsAwaited(
+  db: IdentityDb,
+  { query = "%", stopWhen = () => false }: { query?: string; stopWhen?: () => boolean } = {},
+) {
+  const deadline = performance.now() + 3_000;
+  while (!stopWhen()) {
+    const [rows] = await db.sequelize.query(
+      `SELECT count(*)::int AS waiting FROM pg_stat_activity
+       WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE :query`,
+      { replacements: { query } },
+    );
+    if ((rows as { waiting: number }[])[0].waiting > 0) return;
+    if (performance.now() > deadline) throw new Error(`No query like ${query} waited on a lock`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+export function meetAtProviderCheck(db: IdentityDb) {
   const findAll = db.Identity.findAll.bind(db.Identity);
   let arrived = 0;
   let bothArrived!: () => void;
@@ -185,7 +202,9 @@ export function meetAtProviderCheck(db: IdentityDb, waitMs = 300) {
     if (checksProviders && options?.where?.UserId !== undefined) {
       arrived++;
       if (arrived === 2) bothArrived();
-      await Promise.race([met, new Promise((resolve) => setTimeout(resolve, waitMs))]);
+      if (arrived === 1 && db.dialect === "postgres") {
+        await Promise.race([met, untilALockIsAwaited(db, { stopWhen: () => arrived > 1 })]);
+      }
     }
     return findAll(options);
   });

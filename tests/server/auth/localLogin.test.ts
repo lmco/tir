@@ -1,6 +1,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { parseLocalSecret, verifyLocalSecret } from "../../../server/auth/localSecret";
-import { UTC_ISO, openIdentityDb, type IdentityDb } from "../helpers/identityDb";
+import {
+  UTC_ISO,
+  openIdentityDb,
+  untilALockIsAwaited,
+  type IdentityDb,
+} from "../helpers/identityDb";
 
 type LocalLoginModule = typeof import("../../../server/auth/localLogin");
 
@@ -253,20 +258,29 @@ describe("signInLocal against a removal of the password sign-in", () => {
       vi.useRealTimers();
       const user = await db.addUser();
       await setPassword(user.id);
-      let removed!: () => void;
-      const removalMayCommit = new Promise<void>((resolve) => (removed = resolve));
+      let destroyed!: () => void;
+      const destroyedInRemoval = new Promise<void>((resolve) => (destroyed = resolve));
+      let commit!: () => void;
+      const removalMayCommit = new Promise<void>((resolve) => (commit = resolve));
       const removal = db.inTransaction(async (transaction) => {
         await db.Identity.destroy({ where: { UserId: user.id, kind: "local" }, transaction });
+        destroyed();
         await removalMayCommit;
       });
-      await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const login = signIn(user.email);
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      removed();
-      await removal;
+      try {
+        await Promise.race([destroyedInRemoval, removal]);
+        let loginSettled = false;
+        const login = signIn(user.email).finally(() => (loginSettled = true));
+        await untilALockIsAwaited(db, { query: '%FROM "Identities"%FOR UPDATE%' });
+        expect(loginSettled).toBe(false);
 
-      expect(await login).toMatchObject({ outcome: "refused", reason: "noPassword" });
+        commit();
+        await removal;
+        expect(await login).toMatchObject({ outcome: "refused", reason: "noPassword" });
+      } finally {
+        commit();
+      }
     },
   );
 });
