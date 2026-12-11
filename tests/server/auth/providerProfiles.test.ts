@@ -4,7 +4,10 @@ import { LDAPAuthProvider } from "../../../server/auth/ldapAuthProvider";
 import { OAuthAuthProvider } from "../../../server/auth/oauthAuthProvider";
 import { OIDCAuthProvider } from "../../../server/auth/oidcAuthProvider";
 
-const directory = vi.hoisted(() => ({ entries: [] as Record<string, unknown>[] }));
+const directory = vi.hoisted(() => ({
+  entries: [] as Record<string, unknown>[],
+  searches: [] as Record<string, unknown>[],
+}));
 const idToken = vi.hoisted(() => ({ claims: {} as Record<string, unknown> }));
 const userInfo = vi.hoisted(() => ({ body: {} as Record<string, unknown> }));
 const generalLog = vi.hoisted(() => {
@@ -17,7 +20,12 @@ vi.mock("ldapts", () => ({
   InvalidCredentialsError: class extends Error {},
   Client: class {
     bind = () => Promise.resolve();
-    search = () => Promise.resolve({ searchEntries: directory.entries });
+
+    search = (_base: string, options: Record<string, unknown>) => {
+      directory.searches.push(options);
+      return Promise.resolve({ searchEntries: directory.entries });
+    };
+
     unbind = () => Promise.resolve();
     startTLS = () => Promise.resolve();
   },
@@ -35,6 +43,9 @@ vi.mock("../../../db/models/identity", () => ({ utcNow: () => new Date().toISOSt
 vi.mock("~/server/utils/config/authConfig", () => ({ loadAuthConfig: vi.fn() }));
 
 const DN = "uid=fry,ou=people,dc=planetexpress";
+const UUID = "8a4c4b2e-6f1d-103f-9b2c-7d5e1c0a9f31";
+const GUID = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
+const GUID_BYTES = Buffer.from("e004253f894fd3119a0c0305e82c3301", "hex");
 const event = () =>
   ({
     node: { req: { headers: {}, url: "/api/auth/callback?code=c&state=S" } },
@@ -62,10 +73,15 @@ describe("an LDAP login", () => {
       ...overrides,
     } as any);
 
-  test("passes the provider identifier, the DN and every mail value", async () => {
+  beforeEach(() => {
+    directory.searches = [];
+  });
+
+  test("passes the provider identifier, the entryUUID and every mail value", async () => {
     directory.entries = [
       {
         dn: DN,
+        entryUUID: Buffer.from(UUID),
         cn: "Philip J. Fry",
         givenName: "Philip",
         sn: "Fry",
@@ -82,7 +98,7 @@ describe("an LDAP login", () => {
       {
         kind: "ldap",
         providerUid: "uid-ldap",
-        externalKey: DN,
+        externalKey: UUID,
         email: ["fry@planetexpress.com", "pjf@planetexpress.com"],
         firstName: "Philip",
         lastName: "Fry",
@@ -94,10 +110,34 @@ describe("an LDAP login", () => {
     ]);
   });
 
-  test("on Active Directory passes every mail value and the DN", async () => {
+  test("asks for entryUUID by name, since a directory returns an operational attribute only then", async () => {
+    directory.entries = [{ dn: DN, entryUUID: Buffer.from(UUID), mail: "fry@planetexpress.com" }];
+    const provider = ldap("openldap");
+    finalizedLogin(provider);
+
+    await provider.authenticate(event(), { username: "fry", password: "pw" });
+
+    expect(directory.searches[0]).toMatchObject({
+      attributes: expect.arrayContaining(["entryUUID"]),
+      explicitBufferAttributes: ["entryUUID"],
+    });
+  });
+
+  test("keys on the attribute the provider names", async () => {
+    directory.entries = [{ dn: DN, nsUniqueId: Buffer.from("a1b2c3d4-e5f611ee-8000-9a1b2c3d") }];
+    const provider = ldap("openldap", { keyAttribute: "nsUniqueId" });
+    const login = finalizedLogin(provider);
+
+    await provider.authenticate(event(), { username: "fry", password: "pw" });
+
+    expect(login()?.[0]).toMatchObject({ externalKey: "a1b2c3d4-e5f611ee-8000-9a1b2c3d" });
+  });
+
+  test("on Active Directory passes every mail value and the objectGUID as a GUID string", async () => {
     directory.entries = [
       {
         dn: DN,
+        objectGUID: GUID_BYTES,
         displayName: "Philip Fry",
         mail: ["fry@planetexpress.com", "pjf@planetexpress.com"],
         userPrincipalName: "fry@corp.planetexpress.com",
@@ -109,14 +149,20 @@ describe("an LDAP login", () => {
     await provider.authenticate(event(), { username: "fry", password: "pw" });
 
     expect(login()?.[0]).toMatchObject({
-      externalKey: DN,
+      externalKey: GUID,
       email: ["fry@planetexpress.com", "pjf@planetexpress.com"],
       name: "Philip Fry",
+    });
+    expect(directory.searches[0]).toMatchObject({
+      attributes: expect.arrayContaining(["objectGUID"]),
+      explicitBufferAttributes: ["objectGUID"],
     });
   });
 
   test("on Active Directory with no mail value passes the user principal name", async () => {
-    directory.entries = [{ dn: DN, userPrincipalName: "fry@corp.planetexpress.com" }];
+    directory.entries = [
+      { dn: DN, objectGUID: GUID_BYTES, userPrincipalName: "fry@corp.planetexpress.com" },
+    ];
     const provider = ldap("msad");
     const login = finalizedLogin(provider);
 

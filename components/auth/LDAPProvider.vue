@@ -155,6 +155,27 @@
       </template>
       <div class="flex items-center gap-4">
         <label
+          :for="`ldap-${provider.id}-key-attribute`"
+          class="w-48 text-left text-sm font-medium"
+          >Identifier Attribute</label
+        >
+        <div class="flex flex-1 flex-col gap-1">
+          <AppInput
+            :id="`ldap-${provider.id}-key-attribute`"
+            v-model="provider.keyAttribute"
+            type="text"
+            :placeholder="provider.template === 'msad' ? 'objectGUID' : 'entryUUID'"
+            class="w-full"
+          />
+          <p class="text-xs text-gray-400">
+            Attribute that identifies a directory entry for good, so an entry recreated under the same DN is not
+            taken for the old one. Default: <code>objectGUID</code> for AD, <code>entryUUID</code> otherwise.
+            Changing it later stops the logins already made through this provider from reaching their accounts.
+          </p>
+        </div>
+      </div>
+      <div class="flex items-center gap-4">
+        <label
           :for="`ldap-${provider.id}-group-attribute`"
           class="w-48 text-left text-sm font-medium"
           >Group Attribute</label

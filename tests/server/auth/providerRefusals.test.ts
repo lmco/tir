@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { InvalidCredentialsError } from "ldapts";
-import { LDAPAuthProvider } from "../../../server/auth/ldapAuthProvider";
+import { LDAPAuthProvider, NO_DIRECTORY_KEY_REFUSAL } from "../../../server/auth/ldapAuthProvider";
 import { OAuthAuthProvider } from "../../../server/auth/oauthAuthProvider";
 import { OIDCAuthProvider } from "../../../server/auth/oidcAuthProvider";
 import { audit } from "../../../server/audit/audit";
@@ -45,6 +45,8 @@ vi.mock("~/server/utils/config/authConfig", () => ({
 const event = { node: { req: { headers: {} } }, context: {} } as any;
 const FRY = {
   dn: "cn=fry,ou=people",
+  entryUUID: Buffer.from("8a4c4b2e-6f1d-103f-9b2c-7d5e1c0a9f31"),
+  objectGUID: Buffer.from("e004253f894fd3119a0c0305e82c3301", "hex"),
   givenName: "Philip",
   sn: "Fry",
   mail: "fry@planetexpress.com",
@@ -175,6 +177,40 @@ describe.each(["openldap", "msad"])("an LDAP login on the %s template", (templat
 
     expect(refusals()).toMatchObject([{ reason: "provider configuration incomplete" }]);
   });
+
+  test.each([
+    ["no identifier", {}],
+    [
+      "two identifier values",
+      { entryUUID: ["a", "b"], objectGUID: [Buffer.alloc(16), Buffer.alloc(16, 1)] },
+    ],
+  ])(
+    "with %s is refused before the Identity lookup, with the cause for the Admin",
+    async (_case, key) => {
+      directory.entries = [{ ...FRY, entryUUID: [], objectGUID: [], ...key }];
+      const provider = ldap({ template });
+      const finalize = vi.spyOn(provider as any, "finalizeLogin");
+      const attribute = template === "msad" ? "objectGUID" : "entryUUID";
+
+      await expect(signIn(provider)).rejects.toThrow(NO_DIRECTORY_KEY_REFUSAL);
+
+      expect(finalize).not.toHaveBeenCalled();
+      expect(refusals()).toEqual([
+        {
+          event: "auth.login denied",
+          name: "fry",
+          authMethod: "ldap",
+          reason: "directory entry has no identifier",
+          cause: `no single ${attribute} value on cn=fry,ou=people`,
+        },
+      ]);
+      expect(generalLog.error).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining(`cn=fry,ou=people has no single ${attribute} value`),
+        }),
+      );
+    },
+  );
 
   test("an error from finalizeLogin reaches the caller and is not written as a refused login", async () => {
     const provider = ldap({ template });

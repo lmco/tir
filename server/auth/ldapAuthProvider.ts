@@ -10,6 +10,8 @@ import {
   startTlsIfNeeded,
   firstAttr,
   allAttrs,
+  directoryKey,
+  directoryKeyAttribute,
 } from "./ldapUtils";
 import type { ExternalLoginProfile } from "./externalLogin";
 import type { LDAPProviderConfig } from "~/types/auth";
@@ -17,6 +19,9 @@ import type { LDAPProviderConfig } from "~/types/auth";
 type DirectoryProfile = Pick<ExternalLoginProfile, "email" | "firstName" | "lastName" | "name">;
 
 const CONNECT_TIMEOUT_MS = 10_000;
+
+export const NO_DIRECTORY_KEY_REFUSAL =
+  "Your directory entry has no identifier TIR can use. Ask an administrator to check this sign-in provider.";
 
 type LoginStage = "lookup" | "userBind" | "entryRead";
 
@@ -72,8 +77,8 @@ export class LDAPAuthProvider extends AuthProvider {
     const { username, password } = credentials;
     const { bindDn, password: ldapPassword, baseDn } = this.config;
 
-    const refused = (reason: string) =>
-      this.auditRefusedLogin(event, "ldap", reason, String(username));
+    const refused = (reason: string, cause?: string) =>
+      this.auditRefusedLogin(event, "ldap", reason, String(username), { cause });
 
     if (!this.config.url || !bindDn || !ldapPassword || !baseDn) {
       await refused("provider configuration incomplete");
@@ -81,6 +86,7 @@ export class LDAPAuthProvider extends AuthProvider {
     }
 
     const groupAttr = this.config.groupAttribute || "memberOf";
+    const keyAttr = directoryKeyAttribute(this.config);
     let stage: LoginStage = "lookup";
     let client: Client | undefined;
 
@@ -92,7 +98,8 @@ export class LDAPAuthProvider extends AuthProvider {
       const { searchEntries } = await client.search(baseDn, {
         scope: "sub",
         filter: `(uid=${escapeFilter(username)})`,
-        attributes: ["dn", "cn", "sn", "givenName", "mail", groupAttr],
+        attributes: ["dn", "cn", "sn", "givenName", "mail", groupAttr, keyAttr],
+        explicitBufferAttributes: [keyAttr],
       });
 
       if (searchEntries.length !== 1) {
@@ -130,7 +137,13 @@ export class LDAPAuthProvider extends AuthProvider {
         throw new H3Error("Unauthorized: You do not belong to any permitted groups.");
       }
 
-      return this.finalizeLogin(event, this.loginOf(ldapUser.dn, profile, groups, userRoleId), false);
+      const externalKey = directoryKey(ldapUser, keyAttr);
+      if (!externalKey) return await this.refuseWithoutKey(refused, username, ldapUser.dn, keyAttr);
+      return this.finalizeLogin(
+        event,
+        this.loginOf(externalKey, profile, groups, userRoleId),
+        false,
+      );
     } catch (error: any) {
       if (error instanceof H3Error) throw error;
       await refused(this.reasonForError(stage, error));
@@ -144,8 +157,8 @@ export class LDAPAuthProvider extends AuthProvider {
     const { username, password } = credentials;
     const { bindDn, password: ldapPassword, baseDn } = this.config;
 
-    const refused = (reason: string) =>
-      this.auditRefusedLogin(event, "ldap", reason, String(username));
+    const refused = (reason: string, cause?: string) =>
+      this.auditRefusedLogin(event, "ldap", reason, String(username), { cause });
 
     if (!this.config.url || !bindDn || !ldapPassword || !baseDn) {
       await refused("provider configuration incomplete");
@@ -153,6 +166,7 @@ export class LDAPAuthProvider extends AuthProvider {
     }
 
     const groupAttr = this.config.groupAttribute || "memberOf";
+    const keyAttr = directoryKeyAttribute(this.config);
     let stage: LoginStage = "lookup";
     let client: Client | undefined;
 
@@ -177,7 +191,9 @@ export class LDAPAuthProvider extends AuthProvider {
           "mail",
           "userAccountControl",
           groupAttr,
+          keyAttr,
         ],
+        explicitBufferAttributes: [keyAttr],
       });
 
       if (searchEntries.length !== 1) {
@@ -214,8 +230,14 @@ export class LDAPAuthProvider extends AuthProvider {
         throw new H3Error("Unauthorized: You do not belong to any permitted groups.");
       }
 
+      const externalKey = directoryKey(adUser, keyAttr);
+      if (!externalKey) return await this.refuseWithoutKey(refused, username, adUser.dn, keyAttr);
       const profile = this.extractADProfile(adUser, username);
-      return this.finalizeLogin(event, this.loginOf(adUser.dn, profile, groups, userRoleId), false);
+      return this.finalizeLogin(
+        event,
+        this.loginOf(externalKey, profile, groups, userRoleId),
+        false,
+      );
     } catch (error: any) {
       if (error instanceof H3Error) throw error;
       await refused(this.reasonForError(stage, error));
@@ -225,8 +247,22 @@ export class LDAPAuthProvider extends AuthProvider {
     }
   }
 
-  private loginOf(
+  private async refuseWithoutKey(
+    refused: (reason: string, cause: string) => Promise<void>,
+    username: string,
     dn: string,
+    keyAttr: string,
+  ): Promise<never> {
+    logger.error({
+      service: "auth",
+      message: `LDAP '${this.config.label}' refused ${username}: the directory entry ${dn} has no single ${keyAttr} value to identify it. Set the provider's Identifier Attribute to one that every entry holds.`,
+    });
+    await refused("directory entry has no identifier", `no single ${keyAttr} value on ${dn}`);
+    throw new H3Error(NO_DIRECTORY_KEY_REFUSAL);
+  }
+
+  private loginOf(
+    externalKey: string,
     profile: DirectoryProfile,
     groups: string[],
     grantedRoleId: number | null,
@@ -234,7 +270,7 @@ export class LDAPAuthProvider extends AuthProvider {
     return {
       kind: "ldap",
       providerUid: this.config.uid ?? "",
-      externalKey: dn,
+      externalKey,
       groups,
       grantedRoleId,
       ...profile,
