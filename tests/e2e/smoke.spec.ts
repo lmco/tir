@@ -32,6 +32,30 @@ test("boundaries page renders", async ({ adminPage }) => {
   await expect(heading.first()).toBeVisible();
 });
 
+test("boundaries page stays open when the STIG library request fails", async ({ userPage }) => {
+  let documentRequests = 0;
+  userPage.on("request", (request) => {
+    if (request.isNavigationRequest() && new URL(request.url()).pathname === "/company-boundary") {
+      documentRequests++;
+    }
+  });
+  await userPage.route("**/api/stigLibrary", async (route) => {
+    await route.fulfill({
+      status: 500,
+      json: { statusMessage: "STIG libraries unavailable" },
+    });
+  });
+
+  await userPage.locator('a[href="/company-boundary"]').first().click();
+  await expect(userPage).toHaveURL(/\/company-boundary$/);
+  await expect(
+    userPage.getByRole("heading", { name: "Boundaries temporarily unavailable" }),
+  ).toBeVisible();
+  await expect(userPage.getByText("Could not load STIG libraries")).toBeVisible();
+  await expect(userPage.getByText("STIG libraries unavailable")).toBeVisible();
+  expect(documentRequests).toBe(0);
+});
+
 test("libraries page renders", async ({ adminPage }) => {
   await adminPage.goto("/libraries");
   await expect(adminPage.getByRole("heading", { name: "STIG Libraries" })).toBeVisible();

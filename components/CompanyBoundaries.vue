@@ -1249,6 +1249,11 @@ import inflection from "inflection";
 import { DateTime } from "luxon";
 import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
 import { useAliasStore } from "~/stores/AliasStorage";
+
+const props = defineProps({
+  stigLibrary: { type: Array, required: true },
+});
+
 const aliasStore = useAliasStore();
 const route = useRoute();
 const router = useRouter();
@@ -1684,8 +1689,6 @@ const originalStigLibrary = ref("");
 const loading = ref(false);
 const openConfirmation = ref(false);
 
-/// Stig Library baseline
-const { data: stigLibrary } = await useFetch("/api/stigLibrary", { key: "stigLibrary" });
 /// classification API
 const { data: classLibrary } = await useFetch("/api/boundaries/listClassification");
 // RMF Version API
@@ -1697,25 +1700,15 @@ function libraryLabel(lib) {
   return [lib.classification, date, lib.revisionLabel].filter(Boolean).join(" - ");
 }
 
-const sortedStigLibrary = ref({});
-if (stigLibrary.value === null) {
-  refreshNuxtData();
-  location.reload();
-} else {
-  sortedStigLibrary.value = stigLibrary.value.sort((a, b) => {
-    const nameA = a.libraryDate.toUpperCase(); // ignore upper and lowercase
-    const nameB = b.libraryDate.toUpperCase(); // ignore upper and lowercase
-    if (nameA > nameB) {
-      return -1;
-    }
-    if (nameA < nameB) {
-      return 1;
-    }
-
-    // names must be equal
+const sortedStigLibrary = computed(() =>
+  [...props.stigLibrary].sort((a, b) => {
+    const nameA = a.libraryDate.toUpperCase();
+    const nameB = b.libraryDate.toUpperCase();
+    if (nameA > nameB) return -1;
+    if (nameA < nameB) return 1;
     return 0;
-  });
-}
+  }),
+);
 
 const boundaryData = ref();
 const editData = ref();
