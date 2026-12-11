@@ -23,6 +23,7 @@ const SETTINGS: Settings = {
   requireVerifiedEmail: true,
   createAccounts: true,
   available: signInAvailability(authConfig([OIDC, LDAP])),
+  underLockoutGuardLock: true,
 };
 
 let db: IdentityDb;
@@ -251,6 +252,30 @@ describe("a login that binds a placeholder", () => {
     expect(await signIn(oidcLogin())).toEqual({ outcome: "connectRequired", userId: user.id });
     await expectNothingWritten(placeholder, before);
     expect(await signIn(oidcLogin({ externalKey: "sub-2" }))).toMatchObject({ outcome: "bind" });
+  });
+
+  test("is rejected, and binds nothing, when the provider is no longer enabled", async () => {
+    const user = await db.addUser({ email: "ann@test" });
+    const placeholder = await placeholderFor(user);
+    const before = await counts();
+    const available = signInAvailability(authConfig([{ ...OIDC, enable: false }, LDAP]));
+
+    expect(await signIn(oidcLogin(), { available })).toEqual({
+      outcome: "rejected",
+      reason: "providerDisabled",
+    });
+    await expectNothingWritten(placeholder, before);
+  });
+
+  test("needs the lockout guard lock, and writes nothing without it", async () => {
+    const user = await db.addUser({ email: "ann@test" });
+    const placeholder = await placeholderFor(user);
+    const before = await counts();
+
+    await expect(signIn(oidcLogin(), { underLockoutGuardLock: false })).rejects.toBeInstanceOf(
+      externalLogin.BindNeedsLockError,
+    );
+    await expectNothingWritten(placeholder, before);
   });
 
   test("does not bind an address reported unverified unless the setting is off", async () => {

@@ -2,6 +2,7 @@ import { H3Error } from "h3";
 import type { Transaction } from "sequelize";
 import { User } from "../../db/models";
 import {
+  BindNeedsLockError,
   loginCanLowerARole,
   PlaceholderAlreadyBoundError,
   signInExternal,
@@ -63,6 +64,10 @@ const REJECTION_REFUSALS: Record<LoginRejection, { reason: string; message: stri
   accountCreationOff: {
     reason: "account creation off",
     message: "No account exists for this login. Ask an administrator to create one.",
+  },
+  providerDisabled: {
+    reason: "provider disabled",
+    message: "This sign-in provider is turned off. Sign in another way or ask an administrator.",
   },
 };
 
@@ -173,10 +178,15 @@ export abstract class AuthProvider {
       userAgent: event.node.req.headers["user-agent"],
     };
 
-    const signInWithChanges = async () => {
+    const signInWithChanges = async (underLockoutGuardLock: boolean) => {
       const available = signInAvailability(await loadAuthConfig());
       return User.sequelize!.transaction(async (transaction) => {
-        const settings = { requireVerifiedEmail, createAccounts: true, available };
+        const settings = {
+          requireVerifiedEmail,
+          createAccounts: true,
+          available,
+          underLockoutGuardLock,
+        };
         const result = await signInExternal(login, settings, transaction);
         if (result.outcome === "connectRequired" || result.outcome === "rejected") {
           return { result, sessionId: null };
@@ -194,11 +204,20 @@ export abstract class AuthProvider {
       });
     };
 
+    const signInUnderLock = () => withLockoutGuardLock(() => signInWithChanges(true));
+    const signIn = async () => {
+      if (loginCanLowerARole(login)) return signInUnderLock();
+      try {
+        return await signInWithChanges(false);
+      } catch (error) {
+        if (!(error instanceof BindNeedsLockError)) throw error;
+        return signInUnderLock();
+      }
+    };
+
     let attempt: Awaited<ReturnType<typeof signInWithChanges>>;
     try {
-      attempt = loginCanLowerARole(login)
-        ? await withLockoutGuardLock(signInWithChanges)
-        : await signInWithChanges();
+      attempt = await signIn();
     } catch (error) {
       if (!(error instanceof PlaceholderAlreadyBoundError)) throw error;
       await this.auditRefusedLogin(

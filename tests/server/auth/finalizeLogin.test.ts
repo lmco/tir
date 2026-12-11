@@ -205,6 +205,58 @@ describe("a first external login that binds a placeholder", () => {
     expect(await sessions()).toBe(0);
   });
 
+  test("binds under the lockout guard lock even when the grant cannot lower a role", async () => {
+    const fry = await db.addUser({ email: FRY });
+    const placeholder = await placeholderFor(fry);
+    const lock = vi.mocked(withLockoutGuardLock);
+    const realLock = lock.getMockImplementation()!;
+    let locked = false;
+    lock.mockImplementationOnce(async (change) => {
+      locked = true;
+      try {
+        return await realLock(change);
+      } finally {
+        locked = false;
+      }
+    });
+    const update = db.Identity.update.bind(db.Identity);
+    const bindsUnderLock: boolean[] = [];
+    vi.spyOn(db.Identity, "update").mockImplementation((...args: Parameters<typeof update>) => {
+      bindsUnderLock.push(locked);
+      return update(...args);
+    });
+
+    await provider.signIn({ grantedRoleId: ADMIN });
+
+    expect(bindsUnderLock).toEqual([true]);
+    await placeholder.reload();
+    expect(placeholder.externalKey).toBe(DN);
+    expect(await sessions()).toBe(1);
+  });
+
+  test("is refused, and leaves the placeholder unbound, when its provider was turned off while the login ran", async () => {
+    const fry = await db.addUser({ email: FRY });
+    const placeholder = await placeholderFor(fry);
+    const lock = vi.mocked(withLockoutGuardLock);
+    const realLock = lock.getMockImplementation()!;
+    lock.mockImplementationOnce((change) => {
+      stored.config = authConfig([{ ...LDAP, enable: false }]) as Record<string, unknown>;
+      return realLock(change);
+    });
+
+    await expect(provider.signIn()).rejects.toThrow("sign-in provider is turned off");
+
+    await placeholder.reload();
+    expect(placeholder.externalKey).toBeNull();
+    expect(await sessions()).toBe(0);
+    expect(await db.auditEntries()).toEqual([]);
+    streamed({
+      action: "auth.login",
+      outcome: "denied",
+      detail: { authMethod: "ldap", reason: "provider disabled" },
+    });
+  });
+
   test("is refused with a retry message when another login bound it first", async () => {
     const fry = await db.addUser({ email: FRY });
     await placeholderFor(fry);

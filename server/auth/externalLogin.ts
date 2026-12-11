@@ -27,6 +27,7 @@ export interface ExternalLoginSettings {
   requireVerifiedEmail: boolean;
   createAccounts: boolean;
   available: SignInAvailability;
+  underLockoutGuardLock: boolean;
 }
 
 export interface RoleSync {
@@ -43,6 +44,12 @@ export type ExternalLoginResult =
 export class PlaceholderAlreadyBoundError extends Error {
   constructor(identityId: number) {
     super(`Identity ${identityId} was bound by another login.`);
+  }
+}
+
+export class BindNeedsLockError extends Error {
+  constructor() {
+    super("Binding a placeholder needs the lockout guard lock.");
   }
 }
 
@@ -205,6 +212,12 @@ export async function signInExternal(
 ): Promise<ExternalLoginResult> {
   const decision = decideLogin(login, await loadLoginFacts(login, settings, transaction));
   if (decision.outcome === "rejected" || decision.outcome === "connectRequired") return decision;
+  if (decision.outcome === "bind") {
+    if (!settings.underLockoutGuardLock) throw new BindNeedsLockError();
+    if (!settings.available.providerUids.has(login.providerUid)) {
+      return { outcome: "rejected", reason: "providerDisabled" };
+    }
+  }
 
   const identity = await identityOf(decision, login, transaction);
   await recordLogin(identity, login, transaction);

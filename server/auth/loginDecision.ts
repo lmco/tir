@@ -32,7 +32,11 @@ export interface LoginFacts {
   createAccounts: boolean;
 }
 
-export type LoginRejection = "noEmail" | "addressHeldByTwoUsers" | "accountCreationOff";
+export type LoginRejection =
+  | "noEmail"
+  | "addressHeldByTwoUsers"
+  | "accountCreationOff"
+  | "providerDisabled";
 
 export type LoginDecision =
   | { outcome: "known"; identityId: number; userId: number }
