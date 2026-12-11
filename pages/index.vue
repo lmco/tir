@@ -18,6 +18,8 @@
         <h1 class="mt-8 text-center text-3xl font-bold text-gray-800 dark:text-white">Welcome to TIR</h1>
         <h4 class="mt-5 text-center text-xl font-bold text-gray-800 dark:text-white">Sign in to your account</h4>
 
+        <ConnectNotice ref="connectNotice" />
+
         <div class="mt-10 sm:mx-auto sm:w-full sm:max-w-sm">
           <div
             v-if="hasCredentialAuth"
@@ -78,6 +80,7 @@
               :title="loginBannerTitle"
               :sso-providers="ssoProviders"
               :has-credential-auth="hasCredentialAuth"
+              @connect-pending="connectNotice?.refresh()"
             />
           </div>
         </div>
@@ -86,6 +89,7 @@
         <Footer />
       </div>
     </div>
+    <Notifications />
   </div>
 </template>
 
@@ -94,8 +98,12 @@ import { ref } from "vue";
 import LoginForm from "~/components/login/LoginForm.vue";
 import Footer from "~/components/Footer.vue";
 import LoginBanner from "~/components/login/LoginBanner.vue";
+import ConnectNotice from "~/components/login/ConnectNotice.vue";
+import Notifications from "~/components/Notifications.vue";
 
 definePageMeta({ layout: false });
+
+const connectNotice = ref<InstanceType<typeof ConnectNotice> | null>(null);
 
 const { data: authStatus } = await useFetch("/api/auth/authStatus", {
   lazy: false,

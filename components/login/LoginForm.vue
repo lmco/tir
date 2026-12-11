@@ -171,6 +171,8 @@ const props = defineProps({
   },
 });
 
+const emit = defineEmits(["connect-pending"]);
+
 const open = ref(false);
 const userInput = ref({ username: "", passwordField: "", agree: false });
 const errorMessage = ref("");
@@ -206,13 +208,22 @@ async function loginUser() {
     }));
   }
 
+  const answer = data?.value as
+    | { success?: boolean; connectPending?: boolean; connect?: string; data?: { connect?: string } }
+    | undefined;
+  if (answer?.connectPending) {
+    emit("connect-pending");
+    return;
+  }
+
   if (error?.value || data?.value?.success === false) {
     errorMessage.value = data?.value?.message || "Login failed. Please try again.";
     dialogOpen.value = true;
     return;
   }
 
-  router.push("/home");
+  const connect = answer?.connect ?? answer?.data?.connect;
+  router.push(connect ? { path: "/home", query: { connect } } : "/home");
 }
 
 function ssoLogin(href: string) {

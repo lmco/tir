@@ -7,4 +7,17 @@
   </main>
 </template>
 
-<script setup></script>
+<script setup>
+import { useNotificationStore } from "~/stores/NotificationStore";
+import { heldLoginNotice } from "~/utils/identityConnect";
+
+const route = useRoute();
+const router = useRouter();
+
+onMounted(() => {
+  const notice = heldLoginNotice(route.query.connect);
+  if (!notice) return;
+  useNotificationStore().addNotification(notice);
+  router.replace({ query: {} });
+});
+</script>
