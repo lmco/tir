@@ -887,11 +887,13 @@ async function deleteUser(UserId) {
 }
 
 async function editUser() {
+  const accountId = editId.value;
+  const attachment = { providerUid: attachProviderUid.value, email: attachEmail.value };
   try {
     await $fetch("/api/users/edit", {
       method: "PUT",
       body: {
-        id: editId.value,
+        id: accountId,
         firstName: newFirstName.value,
         lastName: newLastName.value,
         email: newEmail.value,
@@ -899,14 +901,18 @@ async function editUser() {
         timezone: editTimezoneName.value,
       },
     });
-    if (attachProviderUid.value) {
-      await $fetch(`/api/users/${editId.value}/identities`, {
+    if (attachment.providerUid) {
+      await $fetch(`/api/users/${accountId}/identities`, {
         method: "POST",
         body: {
-          providerUid: attachProviderUid.value,
-          ...(attachEmail.value ? { email: attachEmail.value } : {}),
+          providerUid: attachment.providerUid,
+          ...(attachment.email ? { email: attachment.email } : {}),
         },
       });
+      if (editId.value === accountId) {
+        attachProviderUid.value = "";
+        attachEmail.value = "";
+      }
     }
     if (newReset.value && newConfirm.value && newReset.value === newConfirm.value) {
       const pwData = {
