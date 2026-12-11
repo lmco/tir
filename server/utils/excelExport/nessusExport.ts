@@ -261,6 +261,12 @@ const NESSUS_NOISE_PATTERNS = [
   /^(?:\*\s*)?(?:note|warning|error|info)\s*:/i,
 ];
 
+function appendArch(version: string, arch?: string): string {
+  const cleanVersion = version.trim();
+  const cleanArch = arch?.trim().replace(/^:/, "");
+  return cleanArch ? `${cleanVersion}:${cleanArch}` : cleanVersion;
+}
+
 function extractNameVersion(line: string): { name: string; version: string | null } | null {
   const rawTrimmed = line.trim();
   if (!rawTrimmed || NESSUS_NOISE_PATTERNS.some((pattern) => pattern.test(rawTrimmed))) {
@@ -284,19 +290,17 @@ function extractNameVersion(line: string): { name: string; version: string | nul
     cleanedEntry
   );
   if (dpkgListColumnMatch?.[1] && dpkgListColumnMatch[3]) {
-    const arch = dpkgListColumnMatch[2] ?? dpkgListColumnMatch[4];
     return {
       name: dpkgListColumnMatch[1],
-      version: arch ? `${dpkgListColumnMatch[3]} ${arch}` : dpkgListColumnMatch[3],
+      version: appendArch(dpkgListColumnMatch[3], dpkgListColumnMatch[2] ?? dpkgListColumnMatch[4]),
     };
   }
 
-  const debianParenthesizedMatch = /^([^\s(:]+)(:[a-z0-9_-]+)?\s*\(([^()]+)\)$/i.exec(cleanedEntry);
+  const debianParenthesizedMatch = /^([^\s(:]+)(?::([a-z0-9_-]+))?\s*\(([^()]+)\)$/i.exec(cleanedEntry);
   if (debianParenthesizedMatch?.[1] && debianParenthesizedMatch[3]) {
-    const archSuffix = debianParenthesizedMatch[2] ?? "";
     return {
       name: debianParenthesizedMatch[1].trim(),
-      version: `${debianParenthesizedMatch[3].trim()}${archSuffix}`,
+      version: appendArch(debianParenthesizedMatch[3], debianParenthesizedMatch[2]),
     };
   }
 
@@ -314,28 +318,26 @@ function extractNameVersion(line: string): { name: string; version: string | nul
     };
   }
 
-  const spaceVersionMatch = /^(.*\S)\s+(v?\d\S*(?:\s+(?:amd64|arm64|i386|all|x64|x86)|\s+\([^()]+\))?)$/i.exec(
+  const spaceVersionMatch = /^(.*\S)\s+(v?\d\S*)(?:\s+(amd64|arm64|i386|all|x64|x86)|\s+\((x64|x86|arm64|32-bit|64-bit)\))?$/i.exec(
     cleanedEntry
   );
   if (spaceVersionMatch?.[1] && spaceVersionMatch[2]) {
     const rawName = spaceVersionMatch[1];
-    const archSuffixMatch = /^(.+?)(:[a-z0-9_-]+)$/i.exec(rawName);
-    if (archSuffixMatch?.[1] && archSuffixMatch[2]) {
+    const inlineArch = spaceVersionMatch[3] ?? spaceVersionMatch[4];
+    const nameArchMatch = /^(.+?):([a-z0-9_-]+)$/i.exec(rawName);
+    if (nameArchMatch?.[1] && nameArchMatch[2]) {
       return {
-        name: archSuffixMatch[1].trim(),
-        version: `${spaceVersionMatch[2].trim()}${archSuffixMatch[2]}`,
+        name: nameArchMatch[1].trim(),
+        version: appendArch(spaceVersionMatch[2], nameArchMatch[2]),
       };
     }
     return {
       name: rawName.trim(),
-      version: spaceVersionMatch[2].trim(),
+      version: appendArch(spaceVersionMatch[2], inlineArch),
     };
   }
 
-  return {
-    name: cleanedEntry,
-    version: null,
-  };
+  return null;
 }
 
 function isSoftwareInventoryIntro(line: string): boolean {
