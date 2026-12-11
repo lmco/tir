@@ -250,31 +250,45 @@ export function getParent(
   return npo;
 }
 
-function extractNameVersion(line: string): { name: string; version: string } | null {
-  const normalizedLine = line
+function extractNameVersion(line: string): { name: string; version: string | null } | null {
+  const cleanedEntry = line
     .split("|", 1)[0]
-    .trim()
-    .replace(/\s+\(installed\)$/i, "");
-  const parenthesized = /^([^\s(]+)\s*\(([^)]+)\)$/.exec(normalizedLine);
-  if (parenthesized) return { name: parenthesized[1], version: parenthesized[2].trim() };
+    ?.trim()
+    .replace(/^ii\s+/, "")
+    .replace(/\s+\[installed[^\]]*\]$/i, "")
+    .replace(/\s+\((?:installed|x64|x86|32-bit|64-bit|arm64)\)$/i, "")
+    .trim();
 
-  const spaced = /^(.+)\s+(\S+)$/.exec(normalizedLine);
-  if (spaced) return { name: spaced[1].trim(), version: spaced[2] };
+  if (!cleanedEntry || /^the following software/i.test(cleanedEntry)) return null;
 
-  const hyphenated = /^(.+?)-((?:\d+:)?\d[\w.+~:-]*)$/.exec(normalizedLine);
-  if (hyphenated) {
+  const debianParenthesizedMatch = /^([^\s(:]+)(?::[a-z0-9_-]+)?\s*\(([^)]+)\)$/i.exec(cleanedEntry);
+  if (debianParenthesizedMatch?.[1] && debianParenthesizedMatch[2]) {
     return {
-      name: hyphenated[1].trim(),
-      version: hyphenated[2].replace(/\.el\d+$/i, ""),
+      name: debianParenthesizedMatch[1].trim(),
+      version: debianParenthesizedMatch[2].trim(),
     };
   }
 
-  const nonNumericHyphenated = /^(.+)-([^-].*)$/.exec(normalizedLine);
-  if (nonNumericHyphenated) {
-    return { name: nonNumericHyphenated[1].trim(), version: nonNumericHyphenated[2].trim() };
+  const rhelNvraMatch = /^([a-z0-9_.+-]+?)-((?:\d+:)?\d[\w.+~:-]*?)(?:\.(?:el\d+(?:_\d+)?|fc\d+|amzn\d+|x86_64|i[3-6]86|aarch64|noarch|s390x|ppc64le))*$/i.exec(cleanedEntry);
+  if (rhelNvraMatch?.[1] && rhelNvraMatch[2] && !cleanedEntry.includes(" ")) {
+    return {
+      name: rhelNvraMatch[1],
+      version: rhelNvraMatch[2],
+    };
   }
 
-  return null;
+  const debianOrWindowsSpacedMatch = /^(.+?)(?::[a-z0-9_-]+)?\s+(v?\d\S*)(?:\s+(?:amd64|arm64|i386|all)\b.*|\s+\([^)]+\))?$/i.exec(cleanedEntry);
+  if (debianOrWindowsSpacedMatch?.[1] && debianOrWindowsSpacedMatch[2]) {
+    return {
+      name: debianOrWindowsSpacedMatch[1].trim(),
+      version: debianOrWindowsSpacedMatch[2].trim(),
+    };
+  }
+
+  return {
+    name: cleanedEntry,
+    version: null,
+  };
 }
 
 function isSoftwareInventoryIntro(line: string): boolean {
