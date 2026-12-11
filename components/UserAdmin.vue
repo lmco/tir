@@ -95,6 +95,8 @@
                                       (open = true),
                                       (editId = person.id),
                                       (deleteTokensOnReset = person.id !== signedInUser?.id),
+                                      (attachProviderUid = ''),
+                                      (attachEmail = ''),
                                       (newReset = ''),
                                       (newConfirm = ''),
                                       (newFirstName = person.firstName),
@@ -340,6 +342,51 @@
                                                   class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
                                                 />
                                               </div>
+                                              <template v-if="edit === true">
+                                                <br />
+                                                <label
+                                                  for="add-sign-in"
+                                                  class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"
+                                                  >Add a sign-in
+                                                </label>
+                                                <select
+                                                  id="add-sign-in"
+                                                  v-model="attachProviderUid"
+                                                  name="add-sign-in"
+                                                  class="mt-2 block w-full rounded-md border-0 bg-white/5 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:text-white sm:text-sm sm:leading-6 [&_*]:text-black"
+                                                >
+                                                  <option value="">None</option>
+                                                  <option
+                                                    v-for="provider in enabledProviders"
+                                                    :key="provider.uid"
+                                                    :value="provider.uid"
+                                                  >
+                                                    {{ provider.label }} ({{ IDENTITY_KIND_LABELS[provider.kind] }})
+                                                  </option>
+                                                </select>
+                                              </template>
+                                              <template v-if="edit === true && attachProviderUid">
+                                                <br />
+                                                <label
+                                                  for="add-sign-in-email"
+                                                  class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"
+                                                  >Email at the provider
+                                                </label>
+                                                <div class="mt-2">
+                                                  <input
+                                                    id="add-sign-in-email"
+                                                    v-model="attachEmail"
+                                                    type="email"
+                                                    name="add-sign-in-email"
+                                                    :placeholder="newEmail"
+                                                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
+                                                  />
+                                                </div>
+                                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                                  The first sign-in through this provider with this email connects to
+                                                  the account. Leave it empty to use the account's email.
+                                                </p>
+                                              </template>
                                               <template v-if="edit != true">
                                                 <br />
                                                 <label
@@ -747,6 +794,8 @@ const newPassword = ref("");
 const newRoleId = ref(0);
 const newProviderUid = ref("");
 const newPlaceholderEmail = ref("");
+const attachProviderUid = ref("");
+const attachEmail = ref("");
 const newRoleName = ref();
 const flag = ref(true);
 const editTimezoneName = ref();
@@ -768,9 +817,10 @@ const providers = computed(() =>
   ["ldap", "oidc", "oauth"].flatMap((kind) =>
     (authSettings.value?.[kind] ?? [])
       .filter((provider) => provider.uid)
-      .map((provider) => ({ uid: provider.uid, label: provider.label, kind })),
+      .map((provider) => ({ uid: provider.uid, label: provider.label, kind, enable: provider.enable })),
   ),
 );
+const enabledProviders = computed(() => providers.value.filter((provider) => provider.enable));
 const selected = ref(roles.value[0]);
 
 //
@@ -849,6 +899,15 @@ async function editUser() {
         timezone: editTimezoneName.value,
       },
     });
+    if (attachProviderUid.value) {
+      await $fetch(`/api/users/${editId.value}/identities`, {
+        method: "POST",
+        body: {
+          providerUid: attachProviderUid.value,
+          ...(attachEmail.value ? { email: attachEmail.value } : {}),
+        },
+      });
+    }
     if (newReset.value && newConfirm.value && newReset.value === newConfirm.value) {
       const pwData = {
         email: newEmail.value,
