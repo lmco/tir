@@ -157,7 +157,7 @@ function namesForNotification(names) {
   return hidden > 0 ? `${shown} and ${hidden} more, listed in the migration log` : shown;
 }
 
-function notificationMessage(withoutIdentity, accountsWithUnreadablePassword, unverifiedProviders) {
+function notificationMessage(withoutIdentity, accountsWithUnreadableHash, unverifiedProviders) {
   const parts = ["The sign-in upgrade needs an administrator's attention."];
   if (withoutIdentity.length) {
     parts.push(
@@ -166,10 +166,10 @@ function notificationMessage(withoutIdentity, accountsWithUnreadablePassword, un
       )}.`,
     );
   }
-  if (accountsWithUnreadablePassword.length) {
+  if (accountsWithUnreadableHash.length) {
     parts.push(
       `Accounts whose stored password could not be read and was removed, so they have no password to fall back on until one is set: ${namesForNotification(
-        accountsWithUnreadablePassword,
+        accountsWithUnreadableHash,
       )}.`,
     );
   }
@@ -273,7 +273,7 @@ export const up = async ({ context: sequelize }) => {
       transaction,
     );
     const withoutIdentity = [];
-    const accountsWithUnreadablePassword = [];
+    const accountsWithUnreadableHash = [];
     const droppedChangeDates = [];
     const pinnedKinds = [];
     let localCount = 0;
@@ -283,7 +283,7 @@ export const up = async ({ context: sequelize }) => {
       const method = EXTERNAL_KINDS.includes(user.creationMethod) ? user.creationMethod : "local";
       const secret = phcFromLegacy(user.password, user.salt);
       const pinned = method === "local" ? [] : providersByKind[method];
-      if (user.password && !secret) accountsWithUnreadablePassword.push(user.email);
+      if (user.password && !secret) accountsWithUnreadableHash.push(user.email);
 
       if (secret) {
         const passwordChangedAt = utcFromIsoWithZone(user.passwordChangedAt);
@@ -325,12 +325,12 @@ export const up = async ({ context: sequelize }) => {
 
     if (
       withoutIdentity.length ||
-      accountsWithUnreadablePassword.length ||
+      accountsWithUnreadableHash.length ||
       unverifiedProviders.length
     ) {
       await notifyAdmins(
         sequelize,
-        notificationMessage(withoutIdentity, accountsWithUnreadablePassword, unverifiedProviders),
+        notificationMessage(withoutIdentity, accountsWithUnreadableHash, unverifiedProviders),
         now,
         transaction,
       );
@@ -349,7 +349,7 @@ export const up = async ({ context: sequelize }) => {
         `${TAG} Account ${account.email} has no Identity and cannot sign in: ${account.reason}.`,
       );
     }
-    for (const email of accountsWithUnreadablePassword) {
+    for (const email of accountsWithUnreadableHash) {
       console.warn(
         `${TAG} Account ${email} had a stored password that is not in the current format. It was not carried over and the account has no password until one is set.`,
       );
