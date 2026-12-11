@@ -63,6 +63,8 @@ let loginOidc: any;
 let ConnectPromptError: typeof import("../../../server/auth/connectPromptError").ConnectPromptError;
 let ConnectRefusedError: typeof import("../../../server/auth/connectPromptError").ConnectRefusedError;
 let holdPendingConnect: typeof import("../../../server/auth/identityConnect").holdPendingConnect;
+let redirectState: typeof import("../../../server/auth/redirectState").redirectState;
+let startedAsConnect: typeof import("../../../server/auth/redirectState").startedAsConnect;
 
 beforeAll(async () => {
   db = await openIdentityDb();
@@ -80,14 +82,16 @@ beforeAll(async () => {
     "../../../server/auth/connectPromptError"
   ));
   ({ holdPendingConnect } = await import("../../../server/auth/identityConnect"));
+  ({ redirectState, startedAsConnect } = await import("../../../server/auth/redirectState"));
 });
 
 beforeEach(async () => {
   provider.handleCallback.mockReset();
   provider.authenticate.mockReset();
   service.authenticate.mockReset();
-  service.authenticate.mockImplementation((key: string, event: any) => {
-    event.context.auth = { state: `${key}~random-state`, nonce: "n", codeVerifier: "v" };
+  service.authenticate.mockImplementation((key: string, event: any, credentials: any) => {
+    const state = redirectState(key, "random-state", credentials?.purpose);
+    event.context.auth = { state, nonce: "n", codeVerifier: "v" };
     return Promise.resolve({ redirect: "https://idp.test/authorize?state=random-state" });
   });
   vi.mocked(setCookie).mockClear();
@@ -151,13 +155,14 @@ describe("GET and DELETE /api/auth/connect/pending", () => {
 });
 
 describe("GET /api/auth/callback", () => {
-  const STATE = "oidc:1~abc";
-  const state = { pkce_state: STATE };
+  const state = { pkce_state: "oidc:1~abc" };
+  const CONNECT_STATE = "oidc:1~connect.abc";
+  const connectState = { pkce_state: CONNECT_STATE };
 
   const started = async (userId: number, sessionId = "current") => {
     const { recordConnectIntent } = await import("../../../server/auth/connectIntent");
     await db.inTransaction((t) =>
-      recordConnectIntent({ state: STATE, userId, sessionId, providerKey: "oidc:1" }, t),
+      recordConnectIntent({ state: CONNECT_STATE, userId, sessionId, providerKey: "oidc:1" }, t),
     );
   };
 
@@ -179,7 +184,7 @@ describe("GET /api/auth/callback", () => {
     await started(ann.id);
     provider.handleCallback.mockResolvedValue({ sessionId: "current", connect: "confirm" });
 
-    const event = request({ ...state, tirsession: "current" });
+    const event = request({ ...connectState, tirsession: "current" });
     expect(await callback(event)).toEqual({ redirectedTo: "/profile/ann%40test?connect=confirm" });
     expect(event.context.connectFor).toEqual({
       sessionId: "current",
@@ -192,7 +197,7 @@ describe("GET /api/auth/callback", () => {
   test("a connect returns a refusal or a failure to the profile by its code", async () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
     signedIn.user = { id: ann.id, email: ann.email };
-    const event = () => request({ ...state, tirsession: "current" });
+    const event = () => request({ ...connectState, tirsession: "current" });
 
     await started(ann.id);
     provider.handleCallback.mockRejectedValue(new ConnectRefusedError("providerAlreadyHeld"));
@@ -210,7 +215,7 @@ describe("GET /api/auth/callback", () => {
     signedIn.user = { id: ann.id, email: ann.email };
     await started(ann.id, "the-session-that-started");
 
-    const event = request({ ...state, tirsession: "current" });
+    const event = request({ ...connectState, tirsession: "current" });
     expect(await callback(event)).toEqual({
       redirectedTo: "/profile/ann%40test?connect=otherSession",
     });
@@ -235,7 +240,7 @@ describe("GET /api/auth/callback", () => {
     await started(ann.id);
     signedIn.user = { id: bob.id, email: bob.email };
 
-    expect(await callback(request({ ...state, tirsession: "current" }))).toEqual({
+    expect(await callback(request({ ...connectState, tirsession: "current" }))).toEqual({
       redirectedTo: "/profile/bob%40test?connect=otherSession",
     });
     expect(provider.handleCallback).not.toHaveBeenCalled();
@@ -245,7 +250,7 @@ describe("GET /api/auth/callback", () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
     await started(ann.id);
 
-    expect(await callback(request(state))).toEqual({ redirectedTo: "/" });
+    expect(await callback(request(connectState))).toEqual({ redirectedTo: "/" });
     expect(provider.handleCallback).not.toHaveBeenCalled();
     expect(audited.entries).toMatchObject([
       { source: "system", entry: { outcome: "denied", detail: { reason: "otherSession" } } },
@@ -258,13 +263,45 @@ describe("GET /api/auth/callback", () => {
     await started(ann.id);
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * 60_000 });
     try {
-      expect(await callback(request({ ...state, tirsession: "current" }))).toEqual({
+      expect(await callback(request({ ...connectState, tirsession: "current" }))).toEqual({
         redirectedTo: "/profile/ann%40test?connect=expired",
       });
     } finally {
       vi.useRealTimers();
     }
     expect(provider.handleCallback).not.toHaveBeenCalled();
+  });
+
+  test("a connect whose record is gone answers expired on the profile and never signs in", async () => {
+    const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
+    signedIn.user = { id: ann.id, email: ann.email };
+    provider.handleCallback.mockResolvedValue({ sessionId: "another-account", connect: null });
+
+    const event = request({ ...connectState, tirsession: "current" });
+    expect(await callback(event)).toEqual({ redirectedTo: "/profile/ann%40test?connect=expired" });
+    expect(provider.handleCallback).not.toHaveBeenCalled();
+    expect(event.context.connectFor).toBeUndefined();
+    expect(audited.entries).toMatchObject([
+      {
+        source: event,
+        entry: {
+          action: "identity.connect",
+          outcome: "denied",
+          target: { id: ann.id },
+          detail: { providerKey: "oidc:1", reason: "expired", through: "profile" },
+        },
+      },
+    ]);
+  });
+
+  test("a connect whose record is gone and that has no session goes to the login page", async () => {
+    provider.handleCallback.mockResolvedValue({ sessionId: "s", connect: null });
+
+    expect(await callback(request(connectState))).toEqual({ redirectedTo: "/" });
+    expect(provider.handleCallback).not.toHaveBeenCalled();
+    expect(audited.entries).toMatchObject([
+      { source: "system", entry: { outcome: "denied", detail: { reason: "expired" } } },
+    ]);
   });
 
   test("the old connect mode cookie is a plain sign-in, never a connect", async () => {
@@ -293,9 +330,12 @@ describe("POST /api/auth/connect/start", () => {
     const answer = await connectStart(startRequest({ kind: "oidc", provider: "1" }));
 
     expect(answer).toEqual({ url: "https://idp.test/authorize?state=random-state" });
-    expect(service.authenticate).toHaveBeenCalledWith("oidc:1", expect.anything(), {});
-    const cookieNames = vi.mocked(setCookie).mock.calls.map(([, name]) => name);
-    expect(cookieNames).toEqual(["pkce_state", "oidc_nonce", "oidc_code_verifier"]);
+    expect(service.authenticate).toHaveBeenCalledWith("oidc:1", expect.anything(), {
+      purpose: "connect",
+    });
+    const cookies = vi.mocked(setCookie).mock.calls.map(([, name, value]) => [name, value]);
+    expect(cookies.map(([name]) => name)).toEqual(["pkce_state", "oidc_nonce", "oidc_code_verifier"]);
+    expect(startedAsConnect(cookies[0][1])).toBe(true);
     const intents = await db.ConnectIntent.findAll();
     expect(intents).toHaveLength(1);
     expect(intents[0]).toMatchObject({ UserId: ann.id, providerKey: "oidc:1" });
@@ -331,8 +371,9 @@ describe("GET /api/auth/login/oidc", () => {
     await loginOidc(event);
 
     expect(await db.ConnectIntent.count()).toBe(0);
-    const cookieNames = vi.mocked(setCookie).mock.calls.map(([, name]) => name);
-    expect(cookieNames).toEqual(["pkce_state", "oidc_nonce", "oidc_code_verifier"]);
+    const cookies = vi.mocked(setCookie).mock.calls.map(([, name, value]) => [name, value]);
+    expect(cookies.map(([name]) => name)).toEqual(["pkce_state", "oidc_nonce", "oidc_code_verifier"]);
+    expect(startedAsConnect(cookies[0][1])).toBe(false);
   });
 });
 

@@ -199,25 +199,40 @@ export function sessionHashOf(event: H3Event): string | null {
 const profilePath = (user: { email: string }, outcome: string) =>
   `/profile/${encodeURIComponent(user.email)}?connect=${outcome}`;
 
-export async function finishConnectCallback(
-  event: H3Event,
-  started: StartedConnect,
+function callbackRefusal(
+  started: StartedConnect | null,
   current: SignedInPerson | null,
-  runCallback: () => Promise<{ connect?: string | null } | undefined>,
-): Promise<string> {
+): ConnectSessionRefusal | null {
+  if (!started) return "expired";
   const signedIn = current && {
     userId: current.user.id,
     sessionHash: secretHash(current.sessionId),
   };
   const decision = decideConnectSession(started, signedIn, new Date());
-  if (decision.outcome === "refused" || !current) {
-    const reason = decision.outcome === "refused" ? decision.reason : "otherSession";
+  return decision.outcome === "refused" ? decision.reason : null;
+}
+
+export async function finishConnectCallback(
+  event: H3Event,
+  connect: { providerKey: string; started: StartedConnect | null },
+  current: SignedInPerson | null,
+  runCallback: () => Promise<{ connect?: string | null } | undefined>,
+): Promise<string> {
+  const { started } = connect;
+  const refusal = callbackRefusal(started, current);
+  if (refusal || !current) {
+    const reason = refusal ?? "otherSession";
+    const userId = started?.UserId ?? current?.user.id;
     await audit(current ? event : SYSTEM, {
       action: "identity.connect",
       outcome: "denied",
-      target: { type: "User", id: started.UserId, affectedUserId: started.UserId },
+      target: { type: "User", id: userId, affectedUserId: userId },
       relatedUserId: current?.user.id,
-      detail: { providerKey: started.providerKey, through: "profile", reason },
+      detail: {
+        providerKey: started?.providerKey ?? connect.providerKey,
+        through: "profile",
+        reason,
+      },
     });
     return current ? profilePath(current.user, reason) : "/";
   }

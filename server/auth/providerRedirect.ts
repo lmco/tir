@@ -1,5 +1,6 @@
 import { setCookie, type H3Event } from "h3";
 import { getAuthServiceManager } from "./authServiceManager";
+import type { RedirectPurpose } from "./redirectState";
 import { AUTH_COOKIES, LOGIN_COOKIE_OPTIONS, clearLoginCookies } from "~/server/utils/authCookies";
 
 export type RedirectFamily = "oidc" | "oauth";
@@ -25,10 +26,11 @@ export async function startProviderRedirect(
   event: H3Event,
   family: RedirectFamily,
   providerId: string | undefined,
+  purpose: RedirectPurpose = "login",
 ): Promise<{ redirect: string; state: string; providerKey: string } | null> {
   clearLoginCookies(event);
   const providerKey = `${family}:${chooseProvider(family, providerId)}`;
-  const result = await getAuthServiceManager().authenticate(providerKey, event, {});
+  const result = await getAuthServiceManager().authenticate(providerKey, event, { purpose });
   if (!result.redirect) return null;
 
   const { state, nonce, codeVerifier } = event.context.auth;

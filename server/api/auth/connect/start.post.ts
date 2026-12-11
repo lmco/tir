@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
 
   let started: Awaited<ReturnType<typeof startProviderRedirect>>;
   try {
-    started = await startProviderRedirect(event, kind, provider);
+    started = await startProviderRedirect(event, kind, provider, "connect");
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     throw createError({ statusCode: 400, statusMessage: message || "Unknown provider." });

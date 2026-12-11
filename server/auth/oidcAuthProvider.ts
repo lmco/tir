@@ -10,6 +10,7 @@ import {
 } from "./authProvider";
 import type { TestLoginResult } from "./authProvider";
 import { GroupClaimExtractor } from "./groupClaimExtractor";
+import { redirectState, type RedirectPurpose } from "./redirectState";
 import type { AuthEvent, OIDCProviderConfig } from "~/types/auth";
 
 function insecureFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
@@ -119,7 +120,7 @@ export class OIDCAuthProvider extends AuthProvider {
     return this.cachedMetadata;
   }
 
-  async authenticate(event: AuthEvent, _credentials: any) {
+  async authenticate(event: AuthEvent, credentials?: { purpose?: RedirectPurpose }) {
     const client = await import("openid-client");
     const config = this.config;
 
@@ -130,7 +131,7 @@ export class OIDCAuthProvider extends AuthProvider {
     const codeVerifier = client.randomPKCECodeVerifier();
     const codeChallenge = await client.calculatePKCECodeChallenge(codeVerifier);
     // Full provider key encoded in state so the callback can dispatch without family-specific logic
-    const state = `oidc:${config.id}~${randomState}`;
+    const state = redirectState(`oidc:${config.id}`, randomState, credentials?.purpose);
 
     const scopeAdditions = this.extractor.buildScopeAdditions();
     const scope = ["openid", "profile", "email", ...scopeAdditions].join(" ");

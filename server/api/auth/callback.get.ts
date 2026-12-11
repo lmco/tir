@@ -10,6 +10,7 @@ import { getAuthServiceManager } from "~/server/auth/authServiceManager";
 import { finishConnectCallback, type SignedInPerson } from "~/server/auth/connectFlow";
 import { takeConnectIntent } from "~/server/auth/connectIntent";
 import { ConnectPromptError } from "~/server/auth/connectPromptError";
+import { startedAsConnect } from "~/server/auth/redirectState";
 import { SESSION_COOKIE_NAME } from "~/server/auth/sessionService";
 import { AUTH_COOKIES, clearAuthCookie } from "~/server/utils/authCookies";
 import { testResultPage } from "~/server/utils/testResultPage";
@@ -69,9 +70,9 @@ export default defineEventHandler(async (event) => {
     const started = await sequelize.transaction((transaction) =>
       takeConnectIntent(rawState, transaction),
     );
-    if (started) {
+    if (started || startedAsConnect(rawState)) {
       const current = await signedInPerson(event);
-      const location = await finishConnectCallback(event, started, current, () =>
+      const location = await finishConnectCallback(event, { providerKey, started }, current, () =>
         provider.handleCallback!(event),
       );
       return sendRedirect(event, location);

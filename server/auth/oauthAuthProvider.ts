@@ -7,6 +7,7 @@ import {
 } from "./authProvider";
 import type { ExternalLoginProfile } from "./externalLogin";
 import type { TestLoginResult } from "./authProvider";
+import { redirectState, type RedirectPurpose } from "./redirectState";
 import type { OAuthProviderConfig, OAuthProviderType } from "~/types/auth";
 
 interface GroupMapping {
@@ -72,7 +73,7 @@ export class OAuthAuthProvider extends AuthProvider {
     return Promise.resolve();
   }
 
-  authenticate(event: H3Event, _credentials: any): Promise<any> {
+  authenticate(event: H3Event, credentials?: { purpose?: RedirectPurpose }): Promise<any> {
     const { providerType, baseUrl, clientId, callback } = this.config;
 
     let authorizeUrl: string;
@@ -89,7 +90,7 @@ export class OAuthAuthProvider extends AuthProvider {
     }
 
     const randomState = generateRandomState();
-    const state = `oauth:${this.config.id}~${randomState}`;
+    const state = redirectState(`oauth:${this.config.id}`, randomState, credentials?.purpose);
 
     const params = new URLSearchParams({
       response_type: "code",
