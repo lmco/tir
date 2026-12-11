@@ -90,7 +90,8 @@
             v-for="provider in providers"
             :key="provider.key"
             type="button"
-            class="rounded-md bg-indigo-500 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-400"
+            :disabled="starting"
+            class="rounded-md bg-indigo-500 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-400 disabled:opacity-50"
             @click="connect(provider)"
           >
             {{ provider.label }}
@@ -234,6 +235,7 @@ const ldapProvider = ref<ConnectableProvider | null>(null);
 const ldapUsername = ref("");
 const ldapPassword = ref("");
 const connecting = ref(false);
+const starting = ref(false);
 
 const formatDate = (iso: string) => DateTime.fromISO(iso).toLocaleString(DateTime.DATETIME_MED);
 
@@ -256,6 +258,8 @@ async function connect(provider: ConnectableProvider) {
     ldapProvider.value = provider;
     return;
   }
+  if (starting.value) return;
+  starting.value = true;
   try {
     const { url } = await $fetch<{ url: string }>("/api/auth/connect/start", {
       method: "POST",
@@ -263,6 +267,7 @@ async function connect(provider: ConnectableProvider) {
     });
     globalThis.location.assign(url);
   } catch (error) {
+    starting.value = false;
     alertsStore.reportError("Could not start connecting the sign-in", error);
   }
 }
@@ -347,7 +352,14 @@ async function remove() {
   }
 }
 
+function startAgainAfterBack(event: PageTransitionEvent) {
+  if (event.persisted) starting.value = false;
+}
+
+onBeforeUnmount(() => globalThis.removeEventListener("pageshow", startAgainAfterBack));
+
 onMounted(() => {
+  globalThis.addEventListener("pageshow", startAgainAfterBack);
   if (listError.value) alertsStore.reportError("Could not load your sign-ins", listError.value);
   if (statusError.value) {
     alertsStore.reportError("Could not load the sign-ins you can connect", statusError.value);
