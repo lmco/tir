@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DataTypes, Sequelize, type Transaction } from "sequelize";
 import { vi } from "vitest";
+import { createSequelize } from "../../../db/createSequelize.js";
 import { up as createAuditLog } from "../../../db/migrations/2026.12.02T00.00.00.AuditLog.js";
 import { up as createIdentities } from "../../../db/migrations/2026.12.10T12.00.00.Identities.js";
 import { up as createPendingConnects } from "../../../db/migrations/2026.12.11T00.00.00.PendingConnects.js";
@@ -69,12 +70,10 @@ const TABLES_BEFORE_THE_MIGRATION: Record<string, Record<string, any>> = {
 
 function openSqlite() {
   const dir = mkdtempSync(join(tmpdir(), "tir-identities-"));
-  const sequelize = new Sequelize({
-    dialect: "sqlite",
-    storage: join(dir, "identities.sqlite"),
-    logging: false,
-    pool: oneConnectionLikeTheAppSqlitePool,
-  });
+  const sequelize: Sequelize = createSequelize(
+    { dialect: "sqlite", storage: join(dir, "identities.sqlite") },
+    { logging: false, pool: oneConnectionLikeTheAppSqlitePool },
+  );
   return { sequelize, remove: () => Promise.resolve(rmSync(dir, { recursive: true })) };
 }
 
