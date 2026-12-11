@@ -261,10 +261,21 @@ const NESSUS_NOISE_PATTERNS = [
   /^(?:\*\s*)?(?:note|warning|error|info)\s*:/i,
 ];
 
-function appendArch(version: string, arch?: string): string {
-  const cleanVersion = version.trim();
+const INLINE_ARCH_PATTERN = "amd64|arm64|armhf|armel|i386|all|s390x|ppc64el|riscv64|x64|x86|32-bit|64-bit";
+const DPKG_COLUMN_REGEX = /^([a-z0-9.+-]+)(?::([a-z0-9_-]+))?\s+(\S+)\s+([a-z0-9_-]+)\s+\S/i;
+const SPACE_VERSION_REGEX = new RegExp(
+  `^(.*\\S)\\s+(v?\\d\\S*)(?:\\s+(${INLINE_ARCH_PATTERN})|\\s+\\((${INLINE_ARCH_PATTERN})\\))?$`,
+  "i"
+);
+const BRACKET_PAREN_ARCH_REGEX = new RegExp(
+  `^(.*\\S)\\s+\\((${INLINE_ARCH_PATTERN})(?:\\s+([^()]+))?\\)$`,
+  "i"
+);
+
+function appendArchToName(name: string, arch?: string): string {
+  const cleanName = name.trim();
   const cleanArch = arch?.trim().replace(/^:/, "");
-  return cleanArch ? `${cleanVersion}:${cleanArch}` : cleanVersion;
+  return cleanArch ? `${cleanName}:${cleanArch}` : cleanName;
 }
 
 function extractNameVersion(line: string): { name: string; version: string | null } | null {
@@ -286,25 +297,42 @@ function extractNameVersion(line: string): { name: string; version: string | nul
     return null;
   }
 
-  const dpkgListColumnMatch = /^([a-z0-9.+-]+)(?::([a-z0-9_-]+))?\s+(\S+)\s+(amd64|arm64|i386|all|s390x|ppc64el)\s+\S/i.exec(
-    cleanedEntry
-  );
+  const bracketVersionMatch = /^(.*\S)\s+\[version\s+([^\]]+)\]$/i.exec(cleanedEntry);
+  if (bracketVersionMatch?.[1] && bracketVersionMatch[2]) {
+    let rawName = bracketVersionMatch[1].trim();
+    let inlineArch: string | undefined;
+
+    const trailingParenArchMatch = BRACKET_PAREN_ARCH_REGEX.exec(rawName);
+    if (trailingParenArchMatch?.[1] && trailingParenArchMatch[2]) {
+      inlineArch = trailingParenArchMatch[2];
+      rawName = trailingParenArchMatch[3]
+        ? `${trailingParenArchMatch[1].trim()} (${trailingParenArchMatch[3].trim()})`
+        : trailingParenArchMatch[1].trim();
+    }
+
+    return {
+      name: appendArchToName(rawName, inlineArch),
+      version: bracketVersionMatch[2].trim(),
+    };
+  }
+
+  const dpkgListColumnMatch = DPKG_COLUMN_REGEX.exec(cleanedEntry);
   if (dpkgListColumnMatch?.[1] && dpkgListColumnMatch[3]) {
     return {
-      name: dpkgListColumnMatch[1],
-      version: appendArch(dpkgListColumnMatch[3], dpkgListColumnMatch[2] ?? dpkgListColumnMatch[4]),
+      name: appendArchToName(dpkgListColumnMatch[1], dpkgListColumnMatch[2] ?? dpkgListColumnMatch[4]),
+      version: dpkgListColumnMatch[3].trim(),
     };
   }
 
   const debianParenthesizedMatch = /^([^\s(:]+)(?::([a-z0-9_-]+))?\s*\(([^()]+)\)$/i.exec(cleanedEntry);
   if (debianParenthesizedMatch?.[1] && debianParenthesizedMatch[3]) {
     return {
-      name: debianParenthesizedMatch[1].trim(),
-      version: appendArch(debianParenthesizedMatch[3], debianParenthesizedMatch[2]),
+      name: appendArchToName(debianParenthesizedMatch[1], debianParenthesizedMatch[2]),
+      version: debianParenthesizedMatch[3].trim(),
     };
   }
 
-  if (!cleanedEntry.includes(" ")) {
+  if (!/\s/.test(cleanedEntry)) {
     const rhelNvraMatch = /^([a-z0-9_.+-]+)-((?:\d+:)?\d[\w.+~]*-[\w.+~]+)$/i.exec(cleanedEntry);
     if (rhelNvraMatch?.[1] && rhelNvraMatch[2]) {
       return {
@@ -318,22 +346,20 @@ function extractNameVersion(line: string): { name: string; version: string | nul
     };
   }
 
-  const spaceVersionMatch = /^(.*\S)\s+(v?\d\S*)(?:\s+(amd64|arm64|i386|all|x64|x86)|\s+\((x64|x86|arm64|32-bit|64-bit)\))?$/i.exec(
-    cleanedEntry
-  );
+  const spaceVersionMatch = SPACE_VERSION_REGEX.exec(cleanedEntry);
   if (spaceVersionMatch?.[1] && spaceVersionMatch[2]) {
     const rawName = spaceVersionMatch[1];
     const inlineArch = spaceVersionMatch[3] ?? spaceVersionMatch[4];
     const nameArchMatch = /^(.+?):([a-z0-9_-]+)$/i.exec(rawName);
     if (nameArchMatch?.[1] && nameArchMatch[2]) {
       return {
-        name: nameArchMatch[1].trim(),
-        version: appendArch(spaceVersionMatch[2], nameArchMatch[2]),
+        name: appendArchToName(nameArchMatch[1], nameArchMatch[2]),
+        version: spaceVersionMatch[2].trim(),
       };
     }
     return {
-      name: rawName.trim(),
-      version: appendArch(spaceVersionMatch[2], inlineArch),
+      name: appendArchToName(rawName, inlineArch),
+      version: spaceVersionMatch[2].trim(),
     };
   }
 
