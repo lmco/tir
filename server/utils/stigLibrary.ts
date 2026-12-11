@@ -25,7 +25,7 @@ import type { ProgressStreamer } from "~/server/utils/progressBar";
 export type Classification = "U" | "FOUO" | "CUI";
 
 export type ProcessLibraryResults = {
-  stigProcessed: number;
+  stigProcessed: number; // Successful new, updated, or unchanged STIGs.
   newStigCount: number;
   updatedStigCount: number;
   unchangedStigCount: number;
@@ -288,6 +288,7 @@ async function saveLibraryRow(
 }
 
 function tallyParseResult(results: ProcessLibraryResults, parseResults: ParseStigResults): void {
+  results.stigProcessed++;
   if (parseResults.newStig) {
     results.newStigCount++;
   } else if (parseResults.newCheckCount === 0) {
@@ -304,18 +305,18 @@ async function importXmlFile(
   streamer: ProgressStreamer,
 ): Promise<void> {
   const name = path.basename(xmlFile);
-  let parseResults: ParseStigResults | null = null;
   try {
-    parseResults = await parseXmlStig(xmlFile, library);
+    const parseResults = await parseXmlStig(xmlFile, library);
+    if (parseResults === null) return;
+    if (parseResults.errorCheckCount === 0) {
+      tallyParseResult(results, parseResults);
+      return;
+    }
   } catch {
     logger.error(`Error Parsing STIG: ${name}`);
   }
-  if (!parseResults || parseResults.errorCheckCount > 0) {
-    results.failedStigs.push(name);
-    streamer.status(`Failed to import ${name} - see the server log.`);
-    return;
-  }
-  tallyParseResult(results, parseResults);
+  results.failedStigs.push(name);
+  streamer.status(`Failed to import ${name} - see the server log.`);
 }
 
 function reportRevision(
