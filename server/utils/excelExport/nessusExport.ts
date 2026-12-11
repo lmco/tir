@@ -361,7 +361,7 @@ function splitLastWhitespaceToken(input: string): { head: string; tail: string }
   return head && tail ? { head, tail } : null;
 }
 
-function extractNameVersion(line: string): { name: string; version: string | null } | null {
+function extractNameVersion(line: string): { name: string; version: string } | null {
   const rawTrimmed = line.trim();
   if (isKnownNoiseLine(rawTrimmed)) {
     return null;
@@ -385,9 +385,8 @@ function extractNameVersion(line: string): { name: string; version: string | nul
 
   const bracketVersion = extractBracketVersion(cleanedEntry);
   if (bracketVersion) {
-    const { name, arch } = extractTrailingParenArch(bracketVersion.rawName);
     return {
-      name: appendArchToName(name, arch),
+      name: bracketVersion.rawName,
       version: bracketVersion.version,
     };
   }
@@ -396,7 +395,7 @@ function extractNameVersion(line: string): { name: string; version: string | nul
     const dpkgListColumnMatch = DPKG_COLUMN_REGEX.exec(cleanedEntry);
     if (dpkgListColumnMatch?.[1] && dpkgListColumnMatch[3]) {
       return {
-        name: appendArchToName(dpkgListColumnMatch[1], dpkgListColumnMatch[2] ?? dpkgListColumnMatch[4]),
+        name: appendArchToName(dpkgListColumnMatch[1], dpkgListColumnMatch[2]),
         version: dpkgListColumnMatch[3].trim(),
       };
     }
@@ -418,11 +417,44 @@ function extractNameVersion(line: string): { name: string; version: string | nul
         version: rhelNvraMatch[2],
       };
     }
+    return null;
+  }
+
+  let workingEntry = cleanedEntry;
+
+  const trailingSplit = splitLastWhitespaceToken(workingEntry);
+  if (trailingSplit) {
+    if (INLINE_ARCH_REGEX.test(trailingSplit.tail)) {
+      workingEntry = trailingSplit.head;
+    } else if (PAREN_ARCH_REGEX.test(trailingSplit.tail)) {
+      const parenMatch = PAREN_ARCH_REGEX.exec(trailingSplit.tail);
+      if (parenMatch?.[1] && !parenMatch[2]) {
+        workingEntry = trailingSplit.head;
+      }
+    }
+  }
+
+  const versionSplit = splitLastWhitespaceToken(workingEntry);
+  if (versionSplit && VERSION_TOKEN_REGEX.test(versionSplit.tail)) {
+    const rawName = versionSplit.head;
+    const colonIdx = rawName.lastIndexOf(":");
+    if (colonIdx > 0) {
+      const potentialArch = rawName.slice(colonIdx + 1);
+      if (/^[a-z0-9_-]+$/i.test(potentialArch)) {
+        return {
+          name: appendArchToName(rawName.slice(0, colonIdx), potentialArch),
+          version: versionSplit.tail,
+        };
+      }
+    }
     return {
-      name: cleanedEntry,
-      version: null,
+      name: rawName,
+      version: versionSplit.tail,
     };
   }
+
+  return null;
+}
 
   let workingEntry = cleanedEntry;
   let inlineArch: string | undefined;
