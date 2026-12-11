@@ -344,7 +344,7 @@ function splitLastWhitespaceToken(input: string): { head: string; tail: string }
 
 // Parses Nessus Plugin 22869 entries (dpkg -l, dpkg-query -W, RPM NVRA, and Windows titles),
 // preserving explicit name:arch qualifiers while stripping trailing architecture columns.
-function extractNameVersion(line: string): { name: string; version: string } | null {
+export function extractNameVersion(line: string): { name: string; version: string } | null {
   const rawTrimmed = line.trim();
   if (isKnownNoiseLine(rawTrimmed)) {
     return null;
