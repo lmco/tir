@@ -143,6 +143,7 @@ test("the login page shows no connect notice when no login is held", async ({ pa
   await waitForHydration(page);
   await expect(page.getByRole("heading", { name: "Welcome to TIR" })).toBeVisible();
   expect(await (await lookedUp).json()).toEqual({ pending: null });
+  await expect(page.getByTestId("connect-lookup")).toHaveAttribute("data-lookup", "done");
   await expect(page.getByTestId("connect-notice")).toHaveCount(0);
 });
 
