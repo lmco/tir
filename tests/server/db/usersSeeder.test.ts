@@ -68,4 +68,19 @@ describe("the Users seeder on a database that has the Identities table", () => {
     expect(await db.User.count({ where: { id: [1, 2] } })).toBe(0);
     expect(await db.Identity.count()).toBe(0);
   });
+
+  test("leaves no account when the Identities cannot be inserted, so the seed can run again", async () => {
+    const queryInterface = db.sequelize.getQueryInterface();
+    const bulkInsert = queryInterface.bulkInsert.bind(queryInterface);
+    vi.spyOn(queryInterface, "bulkInsert").mockImplementation((table, ...rest) =>
+      table === "Identities" ? Promise.reject(new Error("disk full")) : bulkInsert(table, ...rest),
+    );
+
+    await expect(seeder.up({ context: db.sequelize })).rejects.toThrow("disk full");
+    expect(await db.User.count({ where: { id: [1, 2] } })).toBe(0);
+
+    vi.restoreAllMocks();
+    await seeder.up({ context: db.sequelize });
+    expect(await db.Identity.count({ where: { UserId: [1, 2] } })).toBe(2);
+  });
 });

@@ -44,19 +44,25 @@ const localIdentities = () =>
     lastUpdate: utcNow,
   }));
 export const up = async ({ context: sequelize }) => {
-  await sequelize.getQueryInterface().bulkInsert("Users", users, { logging: false });
-  await sequelize
-    .getQueryInterface()
-    .bulkInsert("Identities", localIdentities(), { logging: false });
+  const queryInterface = sequelize.getQueryInterface();
+  await sequelize.transaction(async (transaction) => {
+    await queryInterface.bulkInsert("Users", users, { logging: false, transaction });
+    await queryInterface.bulkInsert("Identities", localIdentities(), {
+      logging: false,
+      transaction,
+    });
 
-  if (sequelize.getDialect() === "postgres") {
-    await sequelize.query(`
+    if (sequelize.getDialect() !== "postgres") return;
+    await sequelize.query(
+      `
       SELECT setval(
         pg_get_serial_sequence('"Users"', 'id'),
         (SELECT MAX(id) FROM "Users")
       );
-    `);
-  }
+    `,
+      { transaction },
+    );
+  });
 };
 export const down = async ({ context: sequelize }) => {
   await sequelize.getQueryInterface().bulkDelete("Identities", { UserId: users.map((s) => s.id) });
