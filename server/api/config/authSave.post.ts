@@ -17,8 +17,8 @@ import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
 import { audit } from "~/server/audit/audit";
 
 function availabilityDetail(config: Parameters<typeof signInAvailability>[0]) {
-  const { local, providerUids } = signInAvailability(config);
-  return { local, providerUids: [...providerUids].sort() };
+  const { local, enabledProviderUids } = signInAvailability(config);
+  return { local, providerUids: [...enabledProviderUids].sort() };
 }
 
 export default defineEventHandler(async (event) => {

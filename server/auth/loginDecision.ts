@@ -26,7 +26,6 @@ export interface LoginFacts {
   knownIdentity: { id: number; UserId: number } | null;
   /** Every placeholder Identity, bound or not, that holds one of the login's addresses. */
   placeholders: PlaceholderFact[];
-  /** Every User whose email is one of the login's addresses. */
   emailOwners: { id: number; email: string }[];
   requireVerifiedEmail: boolean;
   createAccounts: boolean;

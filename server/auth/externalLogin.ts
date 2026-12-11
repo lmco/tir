@@ -214,7 +214,7 @@ export async function signInExternal(
   if (decision.outcome === "rejected" || decision.outcome === "connectRequired") return decision;
   if (decision.outcome === "bind") {
     if (!settings.underLockoutGuardLock) throw new BindNeedsLockError();
-    if (!settings.available.providerUids.has(login.providerUid)) {
+    if (!settings.available.enabledProviderUids.has(login.providerUid)) {
       return { outcome: "rejected", reason: "providerDisabled" };
     }
   }

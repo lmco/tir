@@ -16,7 +16,7 @@ const DELETED = "uid-of-a-deleted-provider";
 
 const available = (overrides: Partial<SignInAvailability> = {}): SignInAvailability => ({
   local: true,
-  providerUids: new Set([OIDC, LDAP]),
+  enabledProviderUids: new Set([OIDC, LDAP]),
   ...overrides,
 });
 
@@ -51,9 +51,9 @@ describe("isWorkingIdentity", () => {
 
   test("a bound Identity works while its provider exists and is enabled", () => {
     expect(isWorkingIdentity(boundAt(OIDC), available())).toBe(true);
-    expect(isWorkingIdentity(boundAt(OIDC), available({ providerUids: new Set([LDAP]) }))).toBe(
-      false,
-    );
+    expect(
+      isWorkingIdentity(boundAt(OIDC), available({ enabledProviderUids: new Set([LDAP]) })),
+    ).toBe(false);
   });
 
   test("an Identity at a provider that was deleted does not work", () => {
@@ -127,7 +127,9 @@ describe("anyAdminCanSignIn", () => {
 
   test("is false when the only Admin's provider is disabled or deleted", () => {
     const users = [admin(1, boundAt(OIDC))];
-    expect(anyAdminCanSignIn(users, available({ providerUids: new Set([LDAP]) }))).toBe(false);
+    expect(anyAdminCanSignIn(users, available({ enabledProviderUids: new Set([LDAP]) }))).toBe(
+      false,
+    );
   });
 
   test("counts a local password only while Local sign-in is on", () => {
@@ -171,7 +173,7 @@ describe("demotionLocksOut", () => {
 
   test("the same check refuses deleting the provider that holds the last Admin's logins", () => {
     const users = [admin(1, boundAt(OIDC)), member(2, local())];
-    const afterDelete = available({ providerUids: new Set([LDAP]) });
+    const afterDelete = available({ enabledProviderUids: new Set([LDAP]) });
     expect(anyAdminCanSignIn(users, available())).toBe(true);
     expect(anyAdminCanSignIn(users, afterDelete)).toBe(false);
   });
@@ -196,13 +198,13 @@ describe("signInAvailability", () => {
         oauth: [provider("uid-oauth", true)],
       }),
     );
-    expect([...result.providerUids].sort()).toEqual([LDAP, OIDC, "uid-oauth"].sort());
+    expect([...result.enabledProviderUids].sort()).toEqual([LDAP, OIDC, "uid-oauth"].sort());
     expect(result.local).toBe(true);
   });
 
   test("leaves out a provider that has no identifier yet", () => {
     const result = signInAvailability(config({ oidc: [provider(undefined, true)] }));
-    expect(result.providerUids.size).toBe(0);
+    expect(result.enabledProviderUids.size).toBe(0);
   });
 
   test("turns Local off only when it is disabled and another provider is enabled", () => {

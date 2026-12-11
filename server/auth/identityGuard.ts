@@ -21,8 +21,7 @@ export interface GuardUser {
 
 export interface SignInAvailability {
   local: boolean;
-  /** Identifiers of the providers that exist and are enabled. */
-  providerUids: ReadonlySet<string>;
+  enabledProviderUids: ReadonlySet<string>;
 }
 
 export function signInAvailability(cfg: Partial<AuthConfig>): SignInAvailability {
@@ -32,15 +31,15 @@ export function signInAvailability(cfg: Partial<AuthConfig>): SignInAvailability
   return {
     // The server falls back to local sign-in when nothing is enabled.
     local: cfg.local?.enable === true || !anyProviderEnabled,
-    providerUids: new Set(enabledUids),
+    enabledProviderUids: new Set(enabledUids),
   };
 }
 
 export function isWorkingIdentity(identity: GuardIdentity, available: SignInAvailability): boolean {
   if (identity.kind === "local") return available.local && Boolean(identity.secret);
-  if (identity.providerUid) return available.providerUids.has(identity.providerUid);
+  if (identity.providerUid) return available.enabledProviderUids.has(identity.providerUid);
   if (!identity.placeholder) return false;
-  return identity.pinnedProviderUids.some((uid) => available.providerUids.has(uid));
+  return identity.pinnedProviderUids.some((uid) => available.enabledProviderUids.has(uid));
 }
 
 export function isLastWorkingIdentity(
