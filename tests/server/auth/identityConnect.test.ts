@@ -99,7 +99,7 @@ const hold = (login: Profile, userId: number, now = HELD_AT) =>
   db.inTransaction((t) => connect.holdPendingConnect(login, userId, t, now));
 
 const consume = (token: string | undefined, userId: number, now = WITHIN, config = CONFIG) =>
-  db.inTransaction((t) => connect.connectPendingLogin(token, userId, config, t, now));
+  db.inTransaction((t) => connect.connectPendingLogin(token, userId, config, t, () => now));
 
 const identitiesOf = (userId: number) =>
   db.Identity.findAll({ where: { UserId: userId }, order: [["id", "ASC"]] });
@@ -208,6 +208,28 @@ describe("connectPendingLogin", () => {
     const ann = await withPassword("ann@test");
     const { token } = await hold(oidcLogin(), ann.id);
     expect(await consume(token, ann.id, AFTER)).toMatchObject({ reason: "expired" });
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+  });
+
+  test("attaches nothing when the hold runs out while the account lock is awaited", async () => {
+    const ann = await withPassword("ann@test");
+    const { token } = await hold(oidcLogin(), ann.id);
+    let now = WITHIN;
+    const findByPk = db.User.findByPk.bind(db.User);
+    const lockWait = vi.spyOn(db.User, "findByPk").mockImplementation(async (...args) => {
+      const found = await findByPk(...args);
+      if (args[1]?.lock) now = AFTER;
+      return found;
+    });
+
+    try {
+      const result = await db.inTransaction((t) =>
+        connect.connectPendingLogin(token, ann.id, CONFIG, t, () => now),
+      );
+      expect(result).toMatchObject({ outcome: "refused", reason: "expired" });
+    } finally {
+      lockWait.mockRestore();
+    }
     expect(await identitiesOf(ann.id)).toHaveLength(1);
   });
 
@@ -615,7 +637,7 @@ describe("holdProfileConnect and its hold", () => {
     ).toBeNull();
     expect(
       await db.inTransaction((t) =>
-        connect.connectPendingLogin(profile.token, ann.id, CONFIG, t, WITHIN),
+        connect.connectPendingLogin(profile.token, ann.id, CONFIG, t, () => WITHIN),
       ),
     ).toEqual({ outcome: "none" });
     expect(await db.inTransaction((t) => connect.profileConnectFor(prompt.token, t))).toBeNull();

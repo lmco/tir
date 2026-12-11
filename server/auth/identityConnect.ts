@@ -130,7 +130,7 @@ export async function connectPendingLogin(
   userId: number,
   config: Partial<AuthConfig>,
   transaction: Transaction,
-  now = new Date(),
+  clock = () => new Date(),
 ): Promise<PendingConnectResult> {
   if (!token) return { outcome: "none" };
   await lockAccount(userId, transaction);
@@ -149,7 +149,7 @@ export async function connectPendingLogin(
     provider: providerState(config, pending.providerUid),
     accountHoldsProvider: await holdsProvider(userId, pending.providerUid, transaction),
   };
-  const decision = decidePendingConnect(pending, userId, facts, now);
+  const decision = decidePendingConnect(pending, userId, facts, clock());
   const held = heldLogin(pending);
   if (decision.outcome !== "attach") return { ...decision, pending: held };
 
