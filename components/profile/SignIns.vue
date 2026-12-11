@@ -1,0 +1,267 @@
+<template>
+  <div class="grid grid-cols-3 gap-4 px-4 py-6 sm:px-6" data-testid="sign-ins">
+    <div>
+      <dt class="text-sm font-medium text-black dark:text-white">Sign-ins</dt>
+      <p class="mt-1 text-sm leading-6 text-gray-400">The ways you can sign in to this account.</p>
+    </div>
+    <dd class="col-span-2 mt-1 text-sm leading-6 text-black dark:text-gray-200 sm:mt-0">
+      <table class="min-w-full divide-y divide-gray-700">
+        <thead>
+          <tr>
+            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-black dark:text-white">Type</th>
+            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-black dark:text-white">Provider</th>
+            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-black dark:text-white">State</th>
+            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-black dark:text-white">
+              Last sign-in
+            </th>
+            <th scope="col" class="relative py-3.5 pl-3 pr-4 sm:pr-6">
+              <span class="sr-only">Remove</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-800">
+          <tr v-if="identities.length === 0">
+            <td colspan="5" class="px-3 py-4 text-sm text-gray-500 dark:text-gray-400">No sign-ins.</td>
+          </tr>
+          <tr v-for="identity in identities" :key="identity.id" data-testid="sign-in-row">
+            <td class="whitespace-nowrap px-3 py-4 text-sm">
+              {{ IDENTITY_KIND_LABELS[identity.kind] ?? identity.kind }}
+            </td>
+            <td class="whitespace-nowrap px-3 py-4 text-sm">{{ identity.providerLabels.join(", ") || "-" }}</td>
+            <td class="whitespace-nowrap px-3 py-4 text-sm">{{ stateOf(identity) }}</td>
+            <td class="whitespace-nowrap px-3 py-4 text-sm">
+              <ClientOnly>{{ identity.lastLogin ? formatDate(identity.lastLogin) : "Never" }}</ClientOnly>
+            </td>
+            <td class="whitespace-nowrap px-6 py-4 text-right text-sm font-medium">
+              <button
+                type="button"
+                class="text-red-600 hover:text-red-900"
+                :aria-label="`Remove the ${IDENTITY_KIND_LABELS[identity.kind] ?? identity.kind} sign-in`"
+                @click="removing = identity"
+              >
+                <TrashIcon class="size-5" aria-hidden="true" />
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div v-if="providers.length" class="mt-6">
+        <h4 class="text-sm font-semibold text-black dark:text-white">Connect a sign-in</h4>
+        <p class="mt-1 text-sm text-gray-400">
+          Sign in through a provider to add it to this account. Its email may differ from this account's.
+        </p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button
+            v-for="provider in providers"
+            :key="provider.key"
+            type="button"
+            class="rounded-md bg-indigo-500 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-400"
+            @click="connect(provider)"
+          >
+            {{ provider.label }}
+          </button>
+        </div>
+        <form v-if="ldapProvider" class="mt-4 sm:max-w-sm" @submit.prevent="connectLdap">
+          <p class="text-sm text-black dark:text-white">Your {{ ldapProvider.label }} directory sign-in</p>
+          <label for="connect-ldap-username" class="mt-2 block text-sm font-medium text-black dark:text-white">
+            Username
+          </label>
+          <input
+            id="connect-ldap-username"
+            v-model="ldapUsername"
+            required
+            type="text"
+            autocomplete="off"
+            class="mt-1 block w-full rounded-md border-0 bg-black/5 py-1.5 text-black shadow-sm ring-1 ring-inset ring-black/10 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:bg-white/5 dark:text-white dark:ring-white/10 sm:text-sm sm:leading-6"
+          />
+          <label for="connect-ldap-password" class="mt-2 block text-sm font-medium text-black dark:text-white">
+            Password
+          </label>
+          <input
+            id="connect-ldap-password"
+            v-model="ldapPassword"
+            required
+            type="password"
+            autocomplete="off"
+            class="mt-1 block w-full rounded-md border-0 bg-black/5 py-1.5 text-black shadow-sm ring-1 ring-inset ring-black/10 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:bg-white/5 dark:text-white dark:ring-white/10 sm:text-sm sm:leading-6"
+          />
+          <div class="mt-4 flex">
+            <button
+              type="button"
+              class="mr-4 rounded-md bg-indigo-500 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-400"
+              @click="closeLdap"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              :disabled="connecting"
+              class="rounded-md bg-indigo-500 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-400 disabled:opacity-50"
+            >
+              Connect
+            </button>
+          </div>
+        </form>
+      </div>
+    </dd>
+
+    <ModalDialog
+      :show="removing !== null"
+      title="Remove this sign-in?"
+      :message="removing ? `${describe(removing)} will no longer sign in to this account.` : ''"
+      confirm-text="Remove"
+      busy-text="Removing..."
+      :busy="busy"
+      danger
+      @confirm="remove"
+      @cancel="removing = null"
+    />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { TrashIcon } from "@heroicons/vue/24/outline";
+import { DateTime } from "luxon";
+import ModalDialog from "~/components/ModalDialog.vue";
+import { useAlertsStore } from "~/stores/AlertsStore";
+import { useNotificationStore } from "~/stores/NotificationStore";
+import { IDENTITY_KIND_LABELS } from "~/types/auth";
+import { profileConnectNotice } from "~/utils/identityConnect";
+
+interface SignIn {
+  id: number;
+  kind: string;
+  providerLabels: string[];
+  placeholder: boolean;
+  bound: boolean;
+  working: boolean;
+  lastLogin: string | null;
+}
+
+interface ConnectableProvider {
+  key: string;
+  label: string;
+  type: "ldap" | "oidc" | "oauth";
+  id: string;
+}
+
+const props = defineProps<{ userId: number }>();
+
+const alertsStore = useAlertsStore();
+const notificationStore = useNotificationStore();
+const route = useRoute();
+const router = useRouter();
+
+const {
+  data: listed,
+  refresh,
+  error: listError,
+} = await useFetch<SignIn[]>(() => `/api/users/${props.userId}/identities`);
+const { data: authStatus, error: statusError } = await useFetch("/api/auth/authStatus");
+
+const identities = computed(() => listed.value ?? []);
+const providers = computed<ConnectableProvider[]>(() => {
+  const status = authStatus.value;
+  if (!status) return [];
+  const entries = (type: ConnectableProvider["type"], list: { id: string; label: string }[] = []) =>
+    list.map((provider) => ({ key: `${type}:${provider.id}`, label: provider.label, type, id: provider.id }));
+  return [
+    ...entries("ldap", status.ldapProviders),
+    ...entries("oidc", status.oidcProviders),
+    ...entries("oauth", status.oauthProviders),
+  ];
+});
+
+const removing = ref<SignIn | null>(null);
+const busy = ref(false);
+const ldapProvider = ref<ConnectableProvider | null>(null);
+const ldapUsername = ref("");
+const ldapPassword = ref("");
+const connecting = ref(false);
+
+const formatDate = (iso: string) => DateTime.fromISO(iso).toLocaleString(DateTime.DATETIME_MED);
+
+function describe(identity: SignIn) {
+  const kind = IDENTITY_KIND_LABELS[identity.kind] ?? identity.kind;
+  const providerLabels = identity.providerLabels.join(", ");
+  return providerLabels ? `The ${kind} sign-in through ${providerLabels}` : `The ${kind} sign-in`;
+}
+
+function stateOf(identity: SignIn) {
+  const states = [
+    identity.kind === "local" ? null : identity.bound ? "Connected" : "Waiting for the first sign-in",
+    identity.working ? null : "Not working",
+  ].filter(Boolean);
+  return states.join(", ") || "Set";
+}
+
+function connect(provider: ConnectableProvider) {
+  if (provider.type === "ldap") {
+    ldapProvider.value = provider;
+    return;
+  }
+  const query = `provider=${encodeURIComponent(provider.id)}&connect=true`;
+  globalThis.location.href = `${globalThis.location.origin}/api/auth/login/${provider.type}?${query}`;
+}
+
+function closeLdap() {
+  ldapProvider.value = null;
+  ldapUsername.value = "";
+  ldapPassword.value = "";
+}
+
+function notify(notice: ReturnType<typeof profileConnectNotice>, fallback: string) {
+  notificationStore.addNotification(notice ?? { type: "error", title: "Connect a sign-in", message: fallback });
+}
+
+async function connectLdap() {
+  if (!ldapProvider.value || connecting.value) return;
+  connecting.value = true;
+  try {
+    const answer = await $fetch<{ success: boolean; outcome?: string; message?: string }>(
+      `/api/auth/connect/ldap?provider=${encodeURIComponent(ldapProvider.value.id)}`,
+      {
+        method: "POST",
+        body: { credentials: { username: ldapUsername.value, password: ldapPassword.value } },
+      },
+    );
+    notify(profileConnectNotice(answer.outcome), answer.message ?? "The login could not be connected.");
+    if (answer.success) {
+      closeLdap();
+      await refresh();
+    }
+  } catch (error) {
+    alertsStore.reportError("Could not connect the sign-in", error);
+  } finally {
+    ldapPassword.value = "";
+    connecting.value = false;
+  }
+}
+
+async function remove() {
+  if (!removing.value || busy.value) return;
+  busy.value = true;
+  try {
+    await $fetch(`/api/users/${props.userId}/identities/${removing.value.id}`, { method: "DELETE" });
+    notificationStore.addNotification({ type: "success", message: "The sign-in was removed." });
+    await refresh();
+  } catch (error) {
+    alertsStore.reportError("Could not remove the sign-in", error);
+  } finally {
+    busy.value = false;
+    removing.value = null;
+  }
+}
+
+onMounted(() => {
+  if (listError.value) alertsStore.reportError("Could not load your sign-ins", listError.value);
+  if (statusError.value) {
+    alertsStore.reportError("Could not load the sign-ins you can connect", statusError.value);
+  }
+  const notice = profileConnectNotice(route.query.connect);
+  if (!notice) return;
+  notificationStore.addNotification(notice);
+  router.replace({ query: {} });
+});
+</script>
