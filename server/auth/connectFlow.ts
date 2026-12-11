@@ -315,6 +315,7 @@ export async function heldProfileConnectFor(
   if (!held || sessionRefusal(event, held, user)) return null;
   const provider = configuredProvider(await loadAuthConfig(), held.providerUid);
   return {
+    holdId: held.holdId,
     kind: held.kind,
     providerLabel: provider?.label ?? null,
     email: held.email,
@@ -323,19 +324,28 @@ export async function heldProfileConnectFor(
 }
 
 type ConfirmAttempt =
-  | { outcome: "unusable"; reason: ConnectSessionRefusal; held: HeldProfileConnect | null }
+  | {
+      outcome: "unusable";
+      reason: ConnectSessionRefusal | "holdChanged";
+      held: HeldProfileConnect | null;
+    }
   | (SignedInConnectResult & { held: HeldProfileConnect });
 
 export async function confirmProfileConnect(
   event: H3Event,
-  token: string | undefined,
+  held: { token: string | undefined; holdId: string },
   user: { id: number; email: string },
 ): Promise<ProfileConnectOutcome> {
+  const { token, holdId } = held;
   const attempt = await bindingUnderLockoutGuardLock(async (underLockoutGuardLock) => {
     const config = await loadAuthConfig();
     const available = signInAvailability(config);
     return User.sequelize!.transaction(async (transaction): Promise<ConfirmAttempt> => {
       await lockAccount(user.id, transaction);
+      const shown = await profileConnectFor(token, transaction);
+      if (shown && shown.holdId !== holdId) {
+        return { outcome: "unusable", reason: "holdChanged", held: shown };
+      }
       const held = await takeProfileConnect(token, transaction);
       const refusal = held ? sessionRefusal(event, held, user) : "expired";
       if (!held || refusal) return { outcome: "unusable", reason: refusal ?? "expired", held };

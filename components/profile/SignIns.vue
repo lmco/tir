@@ -175,6 +175,7 @@ interface SignIn {
 }
 
 interface HeldSignIn {
+  holdId: string;
   kind: string;
   providerLabel: string | null;
   email: string;
@@ -273,11 +274,12 @@ async function connect(provider: ConnectableProvider) {
 }
 
 async function confirmHeld() {
-  if (confirming.value) return;
+  if (!held.value || confirming.value) return;
   confirming.value = true;
   try {
     const answer = await $fetch<{ success: boolean; outcome?: string; message?: string }>("/api/auth/connect/confirm", {
       method: "POST",
+      body: { holdId: held.value.holdId },
     });
     notify(profileConnectNotice(answer.outcome), answer.message ?? "The login could not be connected.");
     await refresh();

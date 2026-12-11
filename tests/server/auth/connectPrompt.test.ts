@@ -331,8 +331,9 @@ describe("connecting from the profile through a provider, held until confirmed",
 
   const confirm = async (user: { id: number; email: string }, token: string, session = SESSION) => {
     const { confirmProfileConnect } = await import("../../../server/auth/connectFlow");
+    const { secretHash } = await import("../../../server/auth/connectIntent");
     const event = await signedInEvent(user, { tir_profile_connect: token, tirsession: session });
-    return confirmProfileConnect(event, token, user);
+    return confirmProfileConnect(event, { token, holdId: secretHash(secretHash(token)) }, user);
   };
 
   test("the provider's answer is held, not attached, and nothing is audited yet", async () => {

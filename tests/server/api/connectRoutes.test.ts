@@ -387,6 +387,16 @@ describe("GET /api/auth/login/oidc", () => {
 
 const clearedCookies = () => vi.mocked(deleteCookie).mock.calls.map(([, name]) => name);
 
+const holdIdOf = async (token: string) => {
+  const { secretHash } = await import("../../../server/auth/connectIntent");
+  return secretHash(secretHash(token));
+};
+
+const confirming = async (token: string, cookies: Record<string, string>) => ({
+  ...request(cookies),
+  body: { holdId: await holdIdOf(token) },
+});
+
 describe("the held profile connect", () => {
   const holdForProfile = async (userId: number, sessionId = "current") => {
     const { holdProfileConnect } = await import("../../../server/auth/identityConnect");
@@ -420,7 +430,12 @@ describe("the held profile connect", () => {
     expect(
       await confirmGet(request({ tir_profile_connect: token, tirsession: "current" })),
     ).toMatchObject({
-      pending: { kind: "oidc", providerLabel: "Corporate SSO", email: "other@test" },
+      pending: {
+        holdId: await holdIdOf(token),
+        kind: "oidc",
+        providerLabel: "Corporate SSO",
+        email: "other@test",
+      },
     });
     expect(
       await confirmGet(request({ tir_profile_connect: token, tirsession: "another" })),
@@ -451,9 +466,9 @@ describe("the held profile connect", () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
     const token = await holdForProfile(ann.id);
     signedIn.user = { id: ann.id, email: ann.email };
-    const event = () => request({ tir_profile_connect: token, tirsession: "current" });
+    const event = () => confirming(token, { tir_profile_connect: token, tirsession: "current" });
 
-    expect(await confirmPost(event())).toEqual({
+    expect(await confirmPost(await event())).toEqual({
       success: true,
       outcome: "connected",
       message: "The login is now connected to your account.",
@@ -465,12 +480,67 @@ describe("the held profile connect", () => {
       "identity.connect success",
     ]);
 
-    expect(await confirmPost(event())).toEqual({
+    expect(await confirmPost(await event())).toEqual({
       success: false,
       outcome: "expired",
       message:
         "The sign-in was not connected because the request expired or was already used. Start again from your profile.",
     });
+  });
+
+  test("GET names the hold by an id that is neither its token nor its stored key", async () => {
+    const { secretHash } = await import("../../../server/auth/connectIntent");
+    const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
+    const token = await holdForProfile(ann.id);
+    signedIn.user = { id: ann.id, email: ann.email };
+
+    const { pending } = await confirmGet(request({ tir_profile_connect: token, tirsession: "current" }));
+
+    expect(pending.holdId).toMatch(/^[0-9a-f]{64}$/);
+    expect([token, secretHash(token)]).not.toContain(pending.holdId);
+  });
+
+  test("POST naming a hold the cookie no longer carries connects nothing and keeps the newer hold", async () => {
+    const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
+    signedIn.user = { id: ann.id, email: ann.email };
+    const seen = await holdForProfile(ann.id);
+    const newer = await holdForProfile(ann.id);
+    const cookies = { tir_profile_connect: newer, tirsession: "current" };
+
+    expect(await confirmPost(await confirming(seen, cookies))).toEqual({
+      success: false,
+      outcome: "holdChanged",
+      message:
+        "The sign-in was not connected because a newer one is waiting for confirmation. Check it and connect again.",
+    });
+    expect(await db.Identity.count({ where: { UserId: ann.id } })).toBe(0);
+    expect(await db.PendingConnect.count()).toBe(1);
+    expect(clearedCookies()).toEqual([]);
+    expect(audited.entries).toMatchObject([
+      { entry: { action: "identity.connect", outcome: "denied", detail: { reason: "holdChanged" } } },
+    ]);
+
+    const { pending } = await confirmGet(request(cookies));
+    expect(pending.holdId).toBe(await holdIdOf(newer));
+    expect(await confirmPost(await confirming(newer, cookies))).toMatchObject({
+      success: true,
+      outcome: "connected",
+    });
+  });
+
+  test("POST without the hold id is refused before the hold is read", async () => {
+    const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
+    const token = await holdForProfile(ann.id);
+    signedIn.user = { id: ann.id, email: ann.email };
+    const cookies = { tir_profile_connect: token, tirsession: "current" };
+
+    for (const body of [undefined, {}, { holdId: token.slice(0, 10) }, { holdId: "X".repeat(64) }]) {
+      await expect(confirmPost({ ...request(cookies), body })).rejects.toMatchObject({
+        statusCode: 400,
+      });
+    }
+    expect(await db.PendingConnect.count()).toBe(1);
+    expect(clearedCookies()).toEqual([]);
   });
 
   test("POST from another session attaches nothing and clears the cookie", async () => {
@@ -479,7 +549,9 @@ describe("the held profile connect", () => {
     signedIn.user = { id: ann.id, email: ann.email };
 
     expect(
-      await confirmPost(request({ tir_profile_connect: token, tirsession: "another" })),
+      await confirmPost(
+        await confirming(token, { tir_profile_connect: token, tirsession: "another" }),
+      ),
     ).toMatchObject({ success: false, outcome: "otherSession" });
     expect(await db.Identity.count({ where: { UserId: ann.id } })).toBe(0);
     expect(clearedCookies()).toEqual(["tir_profile_connect"]);
@@ -489,16 +561,16 @@ describe("the held profile connect", () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
     const token = await holdForProfile(ann.id);
     signedIn.user = { id: ann.id, email: ann.email };
-    const event = () => request({ tir_profile_connect: token, tirsession: "current" });
+    const event = () => confirming(token, { tir_profile_connect: token, tirsession: "current" });
     audited.failing = "identity.connect success";
 
-    await expect(confirmPost(event())).rejects.toThrow("disk full");
+    await expect(confirmPost(await event())).rejects.toThrow("disk full");
     expect(await db.Identity.count({ where: { UserId: ann.id } })).toBe(0);
     expect(await db.PendingConnect.count()).toBe(1);
     expect(clearedCookies()).toEqual([]);
 
     audited.failing = null;
-    expect(await confirmPost(event())).toMatchObject({ success: true, outcome: "connected" });
+    expect(await confirmPost(await event())).toMatchObject({ success: true, outcome: "connected" });
     expect(await db.PendingConnect.count()).toBe(0);
     expect(clearedCookies()).toEqual(["tir_profile_connect"]);
   });
@@ -506,7 +578,7 @@ describe("the held profile connect", () => {
   test("POST and DELETE need a session", async () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
     const token = await holdForProfile(ann.id);
-    await expect(confirmPost(request({ tir_profile_connect: token }))).rejects.toThrow(
+    await expect(confirmPost(await confirming(token, { tir_profile_connect: token }))).rejects.toThrow(
       "not signed in",
     );
     await expect(confirmDelete(request({ tir_profile_connect: token }))).rejects.toThrow(

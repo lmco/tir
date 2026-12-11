@@ -25,7 +25,11 @@ function connectAnswers(page: Page) {
     const unknownProvider = await post({ kind: "oidc", provider: "absent" });
     const wrongKind = await post({ kind: "ldap" });
     const held = await fetch("/api/auth/connect/confirm");
-    const confirmed = await fetch("/api/auth/connect/confirm", { method: "POST" });
+    const confirmed = await fetch("/api/auth/connect/confirm", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ holdId: "0".repeat(64) }),
+    });
     return {
       legacy: await legacy.json(),
       unknownProvider: unknownProvider.status,

@@ -51,6 +51,7 @@ export type SignedInConnectResult =
   | { outcome: "refused"; reason: SignedInConnectRefusal };
 
 export interface HeldProfileConnect extends HeldLogin {
+  holdId: string;
   sessionHash: string | null;
   login: ExternalLoginProfile;
 }
@@ -261,6 +262,7 @@ export async function holdProfileConnect(
 function heldProfileConnect(pending: PendingConnect): HeldProfileConnect {
   return {
     ...heldLogin(pending),
+    holdId: secretHash(pending.id),
     sessionHash: pending.sessionHash,
     login: {
       kind: pending.kind as ExternalIdentityKind,
