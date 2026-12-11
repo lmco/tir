@@ -5,6 +5,7 @@ import {
   BindNeedsLockError,
   loginCanLowerARole,
   PlaceholderAlreadyBoundError,
+  SignInRemovedError,
   signInExternal,
   type ExternalLoginProfile,
   type ExternalLoginResult,
@@ -67,6 +68,8 @@ export const NO_PROVIDER_UID_REFUSAL =
   "This sign-in provider has no identifier yet. An administrator has to save the sign-in settings again.";
 export const BIND_RACE_REFUSAL =
   "Another sign-in completed this login at the same moment. Sign in again.";
+export const SIGN_IN_REMOVED_REFUSAL =
+  "This sign-in was removed from its account while you signed in. Sign in again.";
 
 const REJECTION_REFUSALS: Record<LoginRejection, { reason: string; message: string }> = {
   noEmail: {
@@ -254,6 +257,10 @@ export abstract class AuthProvider {
     try {
       attempt = await signIn();
     } catch (error) {
+      if (error instanceof SignInRemovedError) {
+        await this.auditRefusedLogin(event, authMethod, "sign-in removed during login", triedName);
+        throw new H3Error(SIGN_IN_REMOVED_REFUSAL);
+      }
       if (!(error instanceof PlaceholderAlreadyBoundError)) throw error;
       await this.auditRefusedLogin(
         event,

@@ -47,6 +47,12 @@ export class PlaceholderAlreadyBoundError extends Error {
   }
 }
 
+export class SignInRemovedError extends Error {
+  constructor(identityId: number) {
+    super(`Identity ${identityId} was removed or reset during the login.`);
+  }
+}
+
 export class BindNeedsLockError extends Error {
   constructor() {
     super("Binding a placeholder needs the lockout guard lock.");
@@ -163,8 +169,18 @@ export function loginClaims(login: ExternalLoginProfile) {
   };
 }
 
-function recordLogin(identity: Identity, login: ExternalLoginProfile, transaction: Transaction) {
-  return identity.update({ ...loginClaims(login), lastLogin: utcNow() }, { transaction });
+async function recordLogin(
+  identity: Identity,
+  login: ExternalLoginProfile,
+  transaction: Transaction,
+): Promise<void> {
+  const recorded = { ...loginClaims(login), lastLogin: utcNow() };
+  const [changed] = await Identity.update(recorded, {
+    where: { id: identity.id, externalKey: login.externalKey },
+    transaction,
+  });
+  if (changed !== 1) throw new SignInRemovedError(identity.id);
+  identity.set(recorded);
 }
 
 async function syncRole(
