@@ -342,7 +342,11 @@ describe("POST /api/auth/connect/start", () => {
       purpose: "connect",
     });
     const cookies = vi.mocked(setCookie).mock.calls.map(([, name, value]) => [name, value]);
-    expect(cookies.map(([name]) => name)).toEqual(["pkce_state", "oidc_nonce", "oidc_code_verifier"]);
+    expect(cookies.map(([name]) => name)).toEqual([
+      "pkce_state",
+      "oidc_nonce",
+      "oidc_code_verifier",
+    ]);
     expect(startedAsConnect(cookies[0][1])).toBe(true);
     const intents = await db.ConnectIntent.findAll();
     expect(intents).toHaveLength(1);
@@ -380,7 +384,11 @@ describe("GET /api/auth/login/oidc", () => {
 
     expect(await db.ConnectIntent.count()).toBe(0);
     const cookies = vi.mocked(setCookie).mock.calls.map(([, name, value]) => [name, value]);
-    expect(cookies.map(([name]) => name)).toEqual(["pkce_state", "oidc_nonce", "oidc_code_verifier"]);
+    expect(cookies.map(([name]) => name)).toEqual([
+      "pkce_state",
+      "oidc_nonce",
+      "oidc_code_verifier",
+    ]);
     expect(startedAsConnect(cookies[0][1])).toBe(false);
   });
 });
@@ -494,7 +502,9 @@ describe("the held profile connect", () => {
     const token = await holdForProfile(ann.id);
     signedIn.user = { id: ann.id, email: ann.email };
 
-    const { pending } = await confirmGet(request({ tir_profile_connect: token, tirsession: "current" }));
+    const { pending } = await confirmGet(
+      request({ tir_profile_connect: token, tirsession: "current" }),
+    );
 
     expect(pending.holdId).toMatch(/^[0-9a-f]{64}$/);
     expect([token, secretHash(token)]).not.toContain(pending.holdId);
@@ -517,7 +527,9 @@ describe("the held profile connect", () => {
     expect(await db.PendingConnect.count()).toBe(1);
     expect(clearedCookies()).toEqual([]);
     expect(audited.entries).toMatchObject([
-      { entry: { action: "identity.connect", outcome: "denied", detail: { reason: "holdChanged" } } },
+      {
+        entry: { action: "identity.connect", outcome: "denied", detail: { reason: "holdChanged" } },
+      },
     ]);
 
     const { pending } = await confirmGet(request(cookies));
@@ -534,7 +546,12 @@ describe("the held profile connect", () => {
     signedIn.user = { id: ann.id, email: ann.email };
     const cookies = { tir_profile_connect: token, tirsession: "current" };
 
-    for (const body of [undefined, {}, { holdId: token.slice(0, 10) }, { holdId: "X".repeat(64) }]) {
+    for (const body of [
+      undefined,
+      {},
+      { holdId: token.slice(0, 10) },
+      { holdId: "X".repeat(64) },
+    ]) {
       await expect(confirmPost({ ...request(cookies), body })).rejects.toMatchObject({
         statusCode: 400,
       });
@@ -578,9 +595,9 @@ describe("the held profile connect", () => {
   test("POST and DELETE need a session", async () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
     const token = await holdForProfile(ann.id);
-    await expect(confirmPost(await confirming(token, { tir_profile_connect: token }))).rejects.toThrow(
-      "not signed in",
-    );
+    await expect(
+      confirmPost(await confirming(token, { tir_profile_connect: token })),
+    ).rejects.toThrow("not signed in");
     await expect(confirmDelete(request({ tir_profile_connect: token }))).rejects.toThrow(
       "not signed in",
     );

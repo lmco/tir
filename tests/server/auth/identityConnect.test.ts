@@ -658,14 +658,18 @@ describe("one hold used by two sign-ins at once", () => {
 describe("two logins at one provider connected to one account at once", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  const settings = { requireVerifiedEmail: true, available: AVAILABLE, underLockoutGuardLock: true };
+  const settings = {
+    requireVerifiedEmail: true,
+    available: AVAILABLE,
+    underLockoutGuardLock: true,
+  };
   const connectNow = (userId: number, login: Profile) =>
     db.inTransaction((t) => connect.connectSignedInLogin(userId, login, settings, t));
   const atOidc = async (userId: number) =>
     (await identitiesOf(userId)).filter((identity) => identity.providerUid === OIDC.uid);
   const outcomesOf = (results: PromiseSettledResult<{ outcome: string; reason?: string }>[]) =>
     results
-      .map((r) => (r.status === "fulfilled" ? (r.value.reason ?? r.value.outcome) : "error"))
+      .map((r) => (r.status === "fulfilled" ? r.value.reason ?? r.value.outcome : "error"))
       .sort();
 
   test("from the profile, the second is refused as a provider the account holds", async () => {
@@ -685,7 +689,11 @@ describe("two logins at one provider connected to one account at once", () => {
     const ann = await withPassword("ann@test");
     const now = new Date();
     const first = await hold(oidcLogin({ externalKey: "sub-one", email: "ann@test" }), ann.id, now);
-    const second = await hold(oidcLogin({ externalKey: "sub-two", email: "ann@test" }), ann.id, now);
+    const second = await hold(
+      oidcLogin({ externalKey: "sub-two", email: "ann@test" }),
+      ann.id,
+      now,
+    );
     meetAtProviderCheck(db);
 
     const results = await Promise.allSettled([

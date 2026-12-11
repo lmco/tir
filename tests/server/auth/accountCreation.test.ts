@@ -332,7 +332,11 @@ describe("two attaches at one provider to one account at once", () => {
     const results = await Promise.allSettled([attach("one@test"), attach("two@test")]);
 
     const outcomes = results.map((r) =>
-      r.status === "fulfilled" ? (r.value.outcome === "refused" ? r.value.reason : r.value.outcome) : "error",
+      r.status === "fulfilled"
+        ? r.value.outcome === "refused"
+          ? r.value.reason
+          : r.value.outcome
+        : "error",
     );
     expect(outcomes.sort()).toEqual(["attached", "providerAlreadyHeld"]);
     expect(await db.Identity.count({ where: { UserId: ann.id } })).toBe(1);
