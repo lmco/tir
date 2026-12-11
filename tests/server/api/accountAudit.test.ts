@@ -453,6 +453,21 @@ describe("editing an account", () => {
     expect(await named()).toEqual(["user.role.change success"]);
   });
 
+  test("that promotes an account another request already promoted is saved, with its other edits", async () => {
+    afterTheRouteReadsTheAccount(async () => {
+      await User.update({ UserRoleId: ADMIN }, { where: { id: leela.id } });
+      await db.Identity.destroy({ where: { UserId: admin.id } });
+    });
+
+    await editUser(requestBy(admin, { id: leela.id, UserRoleId: ADMIN, firstName: "Turanga" }));
+
+    expect(await User.findByPk(leela.id)).toMatchObject({
+      UserRoleId: ADMIN,
+      firstName: "Turanga",
+    });
+    expect(await entries()).toEqual([]);
+  });
+
   test("to another account's email is refused with 409 and keeps the old address", async () => {
     await expect(
       editUser(requestBy(leela, { id: leela.id, email: "admin@example.com" })),

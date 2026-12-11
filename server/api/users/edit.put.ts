@@ -11,6 +11,7 @@ const ADDRESS_REFUSALS = {
   heldByAnAccount: "Sorry, this email is taken",
   heldByAPlaceholder: "This email is held by a sign-in of another account.",
 };
+const ADMIN_ROLE_ID = 1;
 const LEFT_OUT_OF_THE_EDIT_LINE = ["id", "email", "UserRoleId"];
 
 export default defineEventHandler(async (event) => {
@@ -141,7 +142,9 @@ export default defineEventHandler(async (event) => {
       const lowered = { type: "roleLowered", userId: user.id } as const;
       const guard = await sequelize.transaction(async (transaction) => {
         const stored = await User.findByPk(user.id, { attributes: ["UserRoleId"], transaction });
-        const locksOut = await changeLocksOut(lowered, config, transaction);
+        const lowersAnAdmin =
+          stored?.UserRoleId === ADMIN_ROLE_ID && user.UserRoleId !== ADMIN_ROLE_ID;
+        const locksOut = lowersAnAdmin && (await changeLocksOut(lowered, config, transaction));
         return { storedRoleId: stored?.UserRoleId, locksOut };
       });
       if (guard.locksOut) {
