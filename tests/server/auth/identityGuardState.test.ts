@@ -145,7 +145,7 @@ describe("changeLocksOut", () => {
     expect(await locksOut({ type: "signInSettingsSaved", config: noneLeft }, stored)).toBe(true);
   });
 
-  test("changing the directory identifier of an LDAP provider strands the Admins bound through it", async () => {
+  test("changing the directory type of an LDAP provider strands the Admins bound through it", async () => {
     const admin = await db.addUser({ UserRoleId: ADMIN });
     await db.Identity.create({
       UserId: admin.id,
@@ -160,13 +160,12 @@ describe("changeLocksOut", () => {
       return { type: "signInSettingsSaved" as const, config };
     };
 
-    expect(await locksOut(withLdap({ keyAttribute: "uid" }), stored)).toBe(true);
     expect(await locksOut(withLdap({ template: "msad" }), stored)).toBe(true);
-    expect(await locksOut(withLdap({ keyAttribute: "entryUUID" }), stored)).toBe(false);
-    expect(await locksOut(withLdap({ keyAttribute: " ENTRYUUID " }), stored)).toBe(false);
+    expect(await locksOut(withLdap({ template: "openldap" }), stored)).toBe(false);
+    expect(await locksOut(withLdap({}), withLdap({ template: "msad" }).config)).toBe(true);
   });
 
-  test("a new directory identifier is allowed while another Admin sign-in still works", async () => {
+  test("a new directory type is allowed while another Admin sign-in still works", async () => {
     const bound = await db.addUser({ UserRoleId: ADMIN });
     await db.Identity.create({
       UserId: bound.id,
@@ -184,7 +183,7 @@ describe("changeLocksOut", () => {
     });
     const stored = authConfig([LDAP], false);
     const rekeyed = authConfig([LDAP], false);
-    Object.assign(rekeyed.ldap![0]!, { keyAttribute: "uid" });
+    Object.assign(rekeyed.ldap![0]!, { template: "msad" });
 
     expect(await locksOut({ type: "signInSettingsSaved", config: rekeyed }, stored)).toBe(false);
   });

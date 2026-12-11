@@ -57,11 +57,11 @@ export async function loadAdmins(transaction: Transaction): Promise<GuardUser[]>
   }));
 }
 
-type LdapKeySettings = { uid?: string; template?: string; keyAttribute?: string };
+type LdapDirectorySettings = { uid?: string; template?: string };
 
 function rekeyedProviderUids(stored: Partial<AuthConfig>, saved: Partial<AuthConfig>): Set<string> {
-  const effectiveKey = (provider: LdapKeySettings) =>
-    directoryKeyAttribute({ template: provider.template ?? "", ...provider }).toLowerCase();
+  const effectiveKey = (provider: LdapDirectorySettings) =>
+    directoryKeyAttribute(provider.template ?? "");
   const storedKeys = new Map<string, string>();
   for (const provider of stored.ldap ?? []) {
     if (provider.uid) storedKeys.set(provider.uid, effectiveKey(provider));

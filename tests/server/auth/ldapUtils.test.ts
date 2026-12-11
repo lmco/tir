@@ -59,17 +59,8 @@ describe("ldapClientOptions", () => {
 
 describe("directoryKeyAttribute", () => {
   test("is objectGUID on Active Directory and entryUUID on other directories", () => {
-    expect(directoryKeyAttribute({ template: "msad" })).toBe("objectGUID");
-    expect(directoryKeyAttribute({ template: "openldap", keyAttribute: "" })).toBe("entryUUID");
-  });
-
-  test("is the attribute the provider names, objectGUID in its own spelling", () => {
-    expect(directoryKeyAttribute({ template: "openldap", keyAttribute: " nsUniqueId " })).toBe(
-      "nsUniqueId",
-    );
-    expect(directoryKeyAttribute({ template: "openldap", keyAttribute: "objectguid" })).toBe(
-      "objectGUID",
-    );
+    expect(directoryKeyAttribute("msad")).toBe("objectGUID");
+    expect(directoryKeyAttribute("openldap")).toBe("entryUUID");
   });
 });
 
@@ -93,12 +84,6 @@ describe("directoryKey", () => {
     expect(directoryKey({ entryuuid: Buffer.from(UUID) }, "entryUUID")).toBe(UUID);
   });
 
-  test("reads another binary attribute as hex", () => {
-    expect(directoryKey({ "msDS-ConsistencyGuid": GUID_BYTES }, "msDS-ConsistencyGuid")).toBe(
-      GUID_BYTES.toString("hex"),
-    );
-  });
-
   test.each([
     ["no such attribute", { dn: "cn=fry" }, "entryUUID"],
     ["an empty value list", { entryUUID: [] }, "entryUUID"],
@@ -106,6 +91,9 @@ describe("directoryKey", () => {
     ["two values", { entryUUID: [Buffer.from(UUID), Buffer.from("other")] }, "entryUUID"],
     ["an objectGUID that is not 16 bytes", { objectGUID: Buffer.from("short") }, "objectGUID"],
     ["an objectGUID the client decoded as text", { objectGUID: "\uFFFD%?" }, "objectGUID"],
+    ["an entryUUID that is binary", { entryUUID: GUID_BYTES }, "entryUUID"],
+    ["an entryUUID with a control character", { entryUUID: `${UUID}\n` }, "entryUUID"],
+    ["an empty entryUUID string", { entryUUID: "" }, "entryUUID"],
   ])("is null for %s", (_case, entry, attribute) => {
     expect(directoryKey(entry, attribute)).toBeNull();
   });

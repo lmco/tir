@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { createError } from "h3";
 
-const directory = vi.hoisted(() => ({ entries: [] as Record<string, unknown>[] }));
+const directory = vi.hoisted(() => ({
+  entries: [] as Record<string, unknown>[],
+  searches: [] as Record<string, unknown>[],
+}));
 let fry: Record<string, unknown>;
 vi.hoisted(() =>
   Object.assign(globalThis, {
@@ -15,7 +18,10 @@ vi.mock("ldapts", () => ({
   Client: class {
     bind = () => Promise.resolve();
 
-    search = () => Promise.resolve({ searchEntries: directory.entries });
+    search = (_base: string, options: Record<string, unknown>) => {
+      directory.searches.push(options);
+      return Promise.resolve({ searchEntries: directory.entries });
+    };
 
     unbind = () => Promise.resolve();
 
@@ -53,6 +59,7 @@ const run = (body: Record<string, unknown> = {}) =>
 beforeEach(() => {
   fry = { dn: "uid=fry,ou=people", mail: "fry@planetexpress.com" };
   directory.entries = [fry];
+  directory.searches = [];
 });
 
 describe("LDAP Test Login", () => {
@@ -74,14 +81,26 @@ describe("LDAP Test Login", () => {
     });
   });
 
-  test("warns when the entry has no value for the attribute the provider names", async () => {
-    fry.entryUUID = Buffer.from(UUID);
+  test("warns when the entry has no entryUUID TIR can use", async () => {
+    fry.entryUUID = [UUID, "other"];
 
-    const result = await run({ keyAttribute: "nsUniqueId" });
+    const result = await run();
 
-    expect(result.identifier).toEqual({ attribute: "nsUniqueId", value: null });
+    expect(result.identifier).toEqual({ attribute: "entryUUID", value: null });
     expect(result.warning).toBe(
-      "The entry has no single nsUniqueId value. A login through this provider is refused until the Identifier Attribute names an attribute every entry holds.",
+      "The entry has no single entryUUID value TIR can use, so a login through this provider is refused. The directory must expose entryUUID on every entry that signs in, readable by the bind account.",
     );
+  });
+
+  test("asks for bytes only for the objectGUID, so the profile fields stay text", async () => {
+    fry.entryUUID = UUID;
+    fry.objectGUID = Buffer.from("e004253f894fd3119a0c0305e82c3301", "hex");
+
+    const ldap = await run();
+    const ad = await run({ template: "msad" });
+
+    expect(directory.searches[0]!.explicitBufferAttributes).toBeUndefined();
+    expect(directory.searches[1]!.explicitBufferAttributes).toEqual(["objectGUID"]);
+    expect([ldap.email, ad.email]).toEqual(["fry@planetexpress.com", "fry@planetexpress.com"]);
   });
 });

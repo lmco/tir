@@ -52,10 +52,8 @@ const OBJECT_GUID = "objectGUID";
 const GUID_LENGTH = 16;
 const PRINTABLE = /^[\x20-\x7E]+$/;
 
-export function directoryKeyAttribute(config: { template: string; keyAttribute?: string }): string {
-  const named = config.keyAttribute?.trim();
-  if (!named) return config.template === "msad" ? OBJECT_GUID : "entryUUID";
-  return named.toLowerCase() === OBJECT_GUID.toLowerCase() ? OBJECT_GUID : named;
+export function directoryKeyAttribute(template: string): string {
+  return template === "msad" ? OBJECT_GUID : "entryUUID";
 }
 
 const reversedHex = (bytes: Buffer) => Buffer.from(bytes).reverse().toString("hex");
@@ -78,10 +76,8 @@ export function directoryKey(entry: Record<string, unknown>, attribute: string):
   if (attribute === OBJECT_GUID) {
     return Buffer.isBuffer(value) && value.length === GUID_LENGTH ? guidString(value) : null;
   }
-  if (typeof value === "string") return value || null;
-  if (!Buffer.isBuffer(value) || value.length === 0) return null;
-  const text = value.toString("utf8");
-  return PRINTABLE.test(text) ? text : value.toString("hex");
+  const text = Buffer.isBuffer(value) ? value.toString("utf8") : value;
+  return typeof text === "string" && PRINTABLE.test(text) ? text : null;
 }
 
 export function firstAttr(val: unknown, fallback = ""): string {

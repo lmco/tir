@@ -255,7 +255,6 @@ function addLDAP() {
     sslInsecure: false,
     sslCa: "",
     groupAttribute: "memberOf",
-    keyAttribute: "",
     groupMappings: "",
     fallbackEmailDomain: "",
   });

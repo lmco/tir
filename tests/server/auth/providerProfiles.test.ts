@@ -110,27 +110,18 @@ describe("an LDAP login", () => {
     ]);
   });
 
-  test("asks for entryUUID by name, since a directory returns an operational attribute only then", async () => {
-    directory.entries = [{ dn: DN, entryUUID: Buffer.from(UUID), mail: "fry@planetexpress.com" }];
+  test("asks for entryUUID by name as text, since a directory returns an operational attribute only then", async () => {
+    directory.entries = [{ dn: DN, entryUUID: UUID, mail: "fry@planetexpress.com" }];
     const provider = ldap("openldap");
-    finalizedLogin(provider);
-
-    await provider.authenticate(event(), { username: "fry", password: "pw" });
-
-    expect(directory.searches[0]).toMatchObject({
-      attributes: expect.arrayContaining(["entryUUID"]),
-      explicitBufferAttributes: ["entryUUID"],
-    });
-  });
-
-  test("keys on the attribute the provider names", async () => {
-    directory.entries = [{ dn: DN, nsUniqueId: Buffer.from("a1b2c3d4-e5f611ee-8000-9a1b2c3d") }];
-    const provider = ldap("openldap", { keyAttribute: "nsUniqueId" });
     const login = finalizedLogin(provider);
 
     await provider.authenticate(event(), { username: "fry", password: "pw" });
 
-    expect(login()?.[0]).toMatchObject({ externalKey: "a1b2c3d4-e5f611ee-8000-9a1b2c3d" });
+    expect(login()?.[0]).toMatchObject({ externalKey: UUID });
+    expect(directory.searches[0]).toMatchObject({
+      attributes: expect.arrayContaining(["entryUUID"]),
+    });
+    expect(directory.searches[0]!.explicitBufferAttributes).toBeUndefined();
   });
 
   test("on Active Directory passes every mail value and the objectGUID as a GUID string", async () => {

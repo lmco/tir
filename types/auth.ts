@@ -56,7 +56,6 @@ export interface LDAPProviderConfig {
   sslInsecure: boolean;
   sslCa: string;
   groupAttribute: string;
-  keyAttribute: string;
   groupMappings: string;
   /** Set only on the provider an upgrade carried over, so its accounts with a made-up address keep it. */
   fallbackEmailDomain: string;
@@ -74,7 +73,6 @@ export const LDAP_PROVIDER_SCHEMA = {
   sslInsecure: { type: "bool", default: false },
   sslCa: { type: "str", default: "" },
   groupAttribute: { type: "str", default: "memberOf" },
-  keyAttribute: { type: "str", default: "" },
   groupMappings: { type: "str", default: "" },
   fallbackEmailDomain: { type: "str", default: "", serverOnly: true },
 } as const;

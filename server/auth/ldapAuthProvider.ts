@@ -86,7 +86,7 @@ export class LDAPAuthProvider extends AuthProvider {
     }
 
     const groupAttr = this.config.groupAttribute || "memberOf";
-    const keyAttr = directoryKeyAttribute(this.config);
+    const keyAttr = directoryKeyAttribute(this.config.template);
     let stage: LoginStage = "lookup";
     let client: Client | undefined;
 
@@ -99,7 +99,6 @@ export class LDAPAuthProvider extends AuthProvider {
         scope: "sub",
         filter: `(uid=${escapeFilter(username)})`,
         attributes: ["dn", "cn", "sn", "givenName", "mail", groupAttr, keyAttr],
-        explicitBufferAttributes: [keyAttr],
       });
 
       if (searchEntries.length !== 1) {
@@ -166,7 +165,7 @@ export class LDAPAuthProvider extends AuthProvider {
     }
 
     const groupAttr = this.config.groupAttribute || "memberOf";
-    const keyAttr = directoryKeyAttribute(this.config);
+    const keyAttr = directoryKeyAttribute(this.config.template);
     let stage: LoginStage = "lookup";
     let client: Client | undefined;
 
@@ -255,7 +254,7 @@ export class LDAPAuthProvider extends AuthProvider {
   ): Promise<never> {
     logger.error({
       service: "auth",
-      message: `LDAP '${this.config.label}' refused ${username}: the directory entry ${dn} has no single ${keyAttr} value to identify it. Set the provider's Identifier Attribute to one that every entry holds.`,
+      message: `LDAP '${this.config.label}' refused ${username}: the directory entry ${dn} has no single ${keyAttr} value TIR can use. The directory must expose ${keyAttr} on every entry that signs in, readable by the bind account.`,
     });
     await refused("directory entry has no identifier", `no single ${keyAttr} value on ${dn}`);
     throw new H3Error(NO_DIRECTORY_KEY_REFUSAL);

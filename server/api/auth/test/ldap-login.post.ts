@@ -43,7 +43,6 @@ export default defineEventHandler(async (event) => {
     sslCa,
     template,
     groupAttribute,
-    keyAttribute,
     groupMappings,
     username,
     testPassword,
@@ -69,7 +68,7 @@ export default defineEventHandler(async (event) => {
 
   const tlsConfig = { url, ssl, sslInsecure, sslCa };
   const attr = groupAttribute || "memberOf";
-  const keyAttr = directoryKeyAttribute({ template, keyAttribute });
+  const keyAttr = directoryKeyAttribute(template);
   const client = new Client(ldapClientOptions(tlsConfig, CONNECT_TIMEOUT_MS));
 
   // The saved provider decides the address a real login would make up for an entry with no mail.
@@ -124,7 +123,6 @@ export default defineEventHandler(async (event) => {
         scope: "sub",
         filter: `(uid=${escapeFilter(username)})`,
         attributes: ["dn", "cn", "sn", "givenName", "mail", attr, keyAttr],
-        explicitBufferAttributes: [keyAttr],
       });
 
       if (searchEntries.length !== 1) {
@@ -166,7 +164,7 @@ export default defineEventHandler(async (event) => {
     const identifier = { attribute: keyAttr, value: directoryKey(ldapUser, keyAttr) };
     const warning = identifier.value
       ? undefined
-      : `The entry has no single ${keyAttr} value. A login through this provider is refused until the Identifier Attribute names an attribute every entry holds.`;
+      : `The entry has no single ${keyAttr} value TIR can use, so a login through this provider is refused. The directory must expose ${keyAttr} on every entry that signs in, readable by the bind account.`;
 
     return {
       ok: true,

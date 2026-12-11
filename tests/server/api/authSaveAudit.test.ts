@@ -265,7 +265,7 @@ describe("saving the sign-in settings", () => {
   });
 });
 
-describe("changing the directory identifier of an LDAP provider", () => {
+describe("changing the directory type of an LDAP provider", () => {
   const ldap = (overrides: Record<string, unknown> = {}) => ({
     id: "ldap-1",
     label: "Directory",
@@ -294,16 +294,12 @@ describe("changing the directory identifier of an LDAP provider", () => {
     const identity = await adminBoundThroughLdap();
     await save({ local: { enable: false } });
 
-    await expect(save({ ldap: [ldap({ keyAttribute: "uid" })] })).rejects.toMatchObject({
+    await expect(save({ ldap: [ldap({ template: "msad" })] })).rejects.toMatchObject({
       statusCode: 400,
       message: "This change would leave no administrator able to sign in.",
     });
-    await expect(save({ ldap: [ldap({ template: "msad" })] })).rejects.toMatchObject({
-      statusCode: 400,
-    });
 
-    const stored = (await loadAuthConfig()).ldap[0]!;
-    expect([stored.keyAttribute, stored.template]).toEqual(["", "openldap"]);
+    expect((await loadAuthConfig()).ldap[0]!.template).toBe("openldap");
     expect((await entries()).at(-1)).toMatchObject({
       action: "provider.update",
       outcome: "denied",
@@ -315,19 +311,19 @@ describe("changing the directory identifier of an LDAP provider", () => {
   test("is allowed while another Admin sign-in still works", async () => {
     const identity = await adminBoundThroughLdap();
 
-    await save({ ldap: [ldap({ keyAttribute: "uid" })] });
+    await save({ ldap: [ldap({ template: "msad" })] });
 
-    expect((await loadAuthConfig()).ldap[0]!.keyAttribute).toBe("uid");
+    expect((await loadAuthConfig()).ldap[0]!.template).toBe("msad");
     await identity.destroy();
   });
 
-  test("is allowed when the attribute in effect stays the same", async () => {
+  test("does not apply to a save that keeps the type", async () => {
     const identity = await adminBoundThroughLdap();
     await save({ local: { enable: false } });
 
-    await save({ ldap: [ldap({ keyAttribute: "entryUUID" })] });
+    await save({ ldap: [ldap({ label: "Renamed" })] });
 
-    expect((await loadAuthConfig()).ldap[0]!.keyAttribute).toBe("entryUUID");
+    expect((await loadAuthConfig()).ldap[0]!.label).toBe("Renamed");
     await identity.destroy();
   });
 });
