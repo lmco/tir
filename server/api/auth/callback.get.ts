@@ -1,6 +1,8 @@
 import { defineEventHandler, getCookie, H3Error, sendRedirect, setResponseHeader } from "h3";
 import { getAuthServiceManager } from "~/server/auth/authServiceManager";
-import { AUTH_COOKIES, clearAuthCookie } from "~/server/utils/authCookies";
+import { ConnectPromptError, ConnectRefusedError } from "~/server/auth/connectPromptError";
+import { SESSION_COOKIE_NAME } from "~/server/auth/sessionService";
+import { AUTH_COOKIES, CONNECT_MODE_COOKIE, clearAuthCookie } from "~/server/utils/authCookies";
 import { testResultPage } from "~/server/utils/testResultPage";
 
 export default defineEventHandler(async (event) => {
@@ -44,6 +46,22 @@ export default defineEventHandler(async (event) => {
       throw new H3Error(`Provider '${providerKey}' does not support callback authentication.`);
     }
 
+    if (getCookie(event, CONNECT_MODE_COOKIE) === "1") {
+      clearAuthCookie(event, CONNECT_MODE_COOKIE);
+      const { user } = await requireSessionUser(event);
+      event.context.connectFor = { sessionId: getCookie(event, SESSION_COOKIE_NAME), user };
+      const profile = `/profile/${encodeURIComponent(user.email)}`;
+      const outcome = await provider.handleCallback(event).then(
+        (result) => result?.connect ?? "failed",
+        (error) => {
+          if (error instanceof ConnectRefusedError) return error.outcome;
+          logger.error({ service: "auth", message: `Connect callback error: ${error?.message}` });
+          return "failed";
+        },
+      );
+      return sendRedirect(event, `${profile}?connect=${outcome}`);
+    }
+
     const result = await provider.handleCallback(event);
 
     if (!result?.sessionId) {
@@ -51,8 +69,9 @@ export default defineEventHandler(async (event) => {
     }
 
     logger.debug({ service: "auth", message: `Auth callback complete for '${providerKey}', redirecting to /home` });
-    return sendRedirect(event, "/home");
+    return sendRedirect(event, result.connect ? `/home?connect=${result.connect}` : "/home");
   } catch (error) {
+    if (error instanceof ConnectPromptError) return sendRedirect(event, "/?connect=pending");
     const errorMessage =
       error instanceof H3Error || error instanceof Error
         ? error.message

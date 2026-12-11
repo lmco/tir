@@ -29,6 +29,7 @@ export const AUDIT_EVENTS = {
   "user.password.set": { success: CHANGED, failure: STOPPED },
   "identity.bind": { success: CHANGED, failure: STOPPED },
   "identity.attach": { success: CHANGED, failure: STOPPED },
+  "identity.connect": { success: CHANGED, denied: REFUSED, failure: STOPPED },
   "token.create": { success: CHANGED, failure: STOPPED },
   "token.delete": { success: CHANGED, failure: STOPPED },
   "provider.create": { success: CHANGED, failure: STOPPED },

@@ -48,6 +48,7 @@ let provider: { signIn: (fields?: Partial<Profile>) => Promise<{ sessionId: stri
 beforeAll(async () => {
   db = await openIdentityDb();
   await db.addAuditAndSessionTables();
+  await db.addPendingConnectTable();
   authProvider = await import("../../../server/auth/authProvider");
   ({ auditLogger } = await import("../../../server/audit/auditLogger"));
   ({ withLockoutGuardLock } = await import("../../../server/auth/lockoutGuardLock"));

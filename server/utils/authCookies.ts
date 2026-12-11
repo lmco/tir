@@ -8,6 +8,9 @@ export const AUTH_COOKIES = {
   TEST_MODE: "tir_auth_test",
 } as const;
 
+export const CONNECT_COOKIE = "tir_connect";
+export const CONNECT_MODE_COOKIE = "tir_connect_mode";
+
 /** For the short-lived cookies of a login in progress. Secure matches the session cookie. */
 export const LOGIN_COOKIE_OPTIONS = {
   httpOnly: true,

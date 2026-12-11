@@ -9,6 +9,14 @@ import {
   type ExternalLoginProfile,
   type ExternalLoginResult,
 } from "./externalLogin";
+import {
+  auditHeldLoginConnected,
+  connectHeldLogin,
+  connectSignedInThrough,
+  finishHeldLoginConnect,
+  holdConnectPrompt,
+} from "./connectFlow";
+import { ConnectPromptError } from "./connectPromptError";
 import { signInAvailability } from "./identityGuard";
 import { loginAddresses, type ExternalIdentityKind, type LoginRejection } from "./loginDecision";
 import { withLockoutGuardLock } from "./lockoutGuardLock";
@@ -53,7 +61,7 @@ export function emailVerifiedClaim(claims: Record<string, any>): boolean | null 
 }
 
 export const CONNECT_REQUIRED_REFUSAL =
-  "This email address belongs to an existing account. Sign in to that account the way you usually do, or ask an administrator to connect this login to it.";
+  "This email address belongs to an existing account. To connect this login to it, sign in to that account the way you usually do within 10 minutes, or ask an administrator to connect it.";
 export const NO_PROVIDER_UID_REFUSAL =
   "This sign-in provider has no identifier yet. An administrator has to save the sign-in settings again.";
 export const BIND_RACE_REFUSAL =
@@ -173,12 +181,22 @@ export abstract class AuthProvider {
     event: AuthEvent,
     login: ExternalLoginProfile,
     requireVerifiedEmail: boolean,
-  ): Promise<{ sessionId: string; user: User }> {
+  ): Promise<{ sessionId: string; user: User; connect: string | null }> {
     const authMethod = login.kind;
     const triedName = loginAddresses(login.email)[0] ?? "";
     if (!login.providerUid) {
       await this.auditRefusedLogin(event, authMethod, "provider has no identifier", triedName);
       throw new H3Error(NO_PROVIDER_UID_REFUSAL);
+    }
+    const connectFor = event.context?.connectFor as { sessionId: string; user: User } | undefined;
+    if (connectFor) {
+      const connected = await connectSignedInThrough(
+        event,
+        login,
+        requireVerifiedEmail,
+        connectFor.user,
+      );
+      return { ...connectFor, connect: connected.outcome };
     }
     const sessionData = {
       authMethod,
@@ -187,7 +205,8 @@ export abstract class AuthProvider {
     };
 
     const signInWithChanges = async (underLockoutGuardLock: boolean) => {
-      const available = signInAvailability(await loadAuthConfig());
+      const config = await loadAuthConfig();
+      const available = signInAvailability(config);
       return User.sequelize!.transaction(async (transaction) => {
         const settings = {
           requireVerifiedEmail,
@@ -197,12 +216,19 @@ export abstract class AuthProvider {
         };
         const result = await signInExternal(login, settings, transaction);
         if (result.outcome === "connectRequired" || result.outcome === "rejected") {
-          return { result, sessionId: null };
+          return { result, sessionId: null, held: null };
         }
-        const sessionId = (await auditLoginChanges(result, login, transaction))
-          ? await sessionService.openSession(result.user, event, sessionData, transaction)
-          : await sessionService.openSessionOn(transaction, result.user, event, sessionData);
-        return { result, sessionId };
+        const held = await connectHeldLogin(event, result.user.id, config, transaction);
+        const changed = await auditLoginChanges(result, login, transaction);
+        const sessionId =
+          changed || held.outcome === "connected"
+            ? await sessionService.openSession(result.user, event, sessionData, transaction)
+            : await sessionService.openSessionOn(transaction, result.user, event, sessionData);
+        if (held.outcome === "connected") {
+          const session = { id: sessionId, authMethod };
+          await auditHeldLoginConnected(event, result.user, session, held, transaction);
+        }
+        return { result, sessionId, held };
       });
     };
 
@@ -237,7 +263,8 @@ export abstract class AuthProvider {
         await this.auditRefusedLogin(event, authMethod, "login must be connected", triedName, {
           userId: result.userId,
         });
-        throw new H3Error(CONNECT_REQUIRED_REFUSAL);
+        await holdConnectPrompt(event, login, result.userId);
+        throw new ConnectPromptError(CONNECT_REQUIRED_REFUSAL);
       }
       const { reason, message } = REJECTION_REFUSALS[result.reason];
       await this.auditRefusedLogin(event, authMethod, reason, triedName);
@@ -247,7 +274,9 @@ export abstract class AuthProvider {
     const { result, sessionId } = attempt;
     if (result.role.demotionKept) await auditKeptDemotion(result.user, login);
     sessionService.setSessionCookie(event, sessionId);
-    return { sessionId, user: result.user };
+    const session = { id: sessionId, authMethod };
+    const connect = await finishHeldLoginConnect(event, result.user, session, attempt.held);
+    return { sessionId, user: result.user, connect };
   }
 }
 

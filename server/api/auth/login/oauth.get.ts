@@ -1,6 +1,12 @@
 import { defineEventHandler, getQuery, setCookie, sendRedirect, setResponseHeader } from "h3";
 import { getAuthServiceManager } from "~/server/auth/authServiceManager";
-import { AUTH_COOKIES, LOGIN_COOKIE_OPTIONS, clearLoginCookies } from "~/server/utils/authCookies";
+import {
+  AUTH_COOKIES,
+  CONNECT_MODE_COOKIE,
+  LOGIN_COOKIE_OPTIONS,
+  clearAuthCookie,
+  clearLoginCookies,
+} from "~/server/utils/authCookies";
 import { testResultPage } from "~/server/utils/testResultPage";
 
 export default defineEventHandler(async (event) => {
@@ -11,6 +17,9 @@ export default defineEventHandler(async (event) => {
     const query = getQuery(event);
     // Test Login returns the profile and the role the mappings would grant, which is for Admins.
     if (query.test === "true") await requireAdmin(event);
+    const connect = query.connect === "true";
+    if (connect) await requireSessionUser(event);
+    clearAuthCookie(event, CONNECT_MODE_COOKIE);
 
     let providerId = query.provider as string | undefined;
     if (!providerId) {
@@ -27,6 +36,9 @@ export default defineEventHandler(async (event) => {
       setCookie(event, AUTH_COOKIES.STATE, event.context.auth.state, LOGIN_COOKIE_OPTIONS);
       if (query.test === "true") {
         setCookie(event, AUTH_COOKIES.TEST_MODE, "1", { ...LOGIN_COOKIE_OPTIONS, maxAge: 300 });
+      }
+      if (connect) {
+        setCookie(event, CONNECT_MODE_COOKIE, "1", { ...LOGIN_COOKIE_OPTIONS, maxAge: 600 });
       }
       return sendRedirect(event, result.redirect);
     }

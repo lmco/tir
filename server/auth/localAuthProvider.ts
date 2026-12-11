@@ -2,6 +2,8 @@ import { H3Event } from "h3";
 import { User } from "../../db/models";
 import { UserRole } from "../../db/models/userRole";
 import { AuthProvider } from "./authProvider";
+import { auditHeldLoginConnected, connectHeldLogin, finishHeldLoginConnect } from "./connectFlow";
+import type { PendingConnectResult } from "./identityConnect";
 import { signInAvailability } from "./identityGuard";
 import { signInLocal, type LocalLoginRefusal } from "./localLogin";
 import { SessionService } from "./sessionService";
@@ -43,28 +45,39 @@ export class LocalAuthProvider extends AuthProvider {
 
   async authenticate(event: H3Event, credentials: { email: string; password: string }) {
     const { email, password } = credentials;
+    const authConfig = await loadAuthConfig();
     const settings = {
       secretKey: config.secret_key!,
-      available: signInAvailability(await loadAuthConfig()),
+      available: signInAvailability(authConfig),
     };
 
-    let signedIn: { user: User; sessionId: string };
+    let signedIn: { user: User; sessionId: string; held: PendingConnectResult };
     try {
       signedIn = await User.sequelize!.transaction(async (transaction) => {
         const result = await signInLocal({ email, password }, settings, transaction);
         if (result.outcome === "refused") throw new RefusedLogin(result.reason, result.userId);
         const role = await UserRole.findByPk(result.user.UserRoleId, { transaction });
         if (!role) throw new RefusedLogin("noRole", result.user.id);
-        const sessionId = await sessionService.openSessionOn(transaction, result.user, event);
-        return { user: result.user, sessionId };
+        const held = await connectHeldLogin(event, result.user.id, authConfig, transaction);
+        const sessionId =
+          held.outcome === "connected"
+            ? await sessionService.openSession(result.user, event, {}, transaction)
+            : await sessionService.openSessionOn(transaction, result.user, event);
+        if (held.outcome === "connected") {
+          const session = { id: sessionId, authMethod: "local" };
+          await auditHeldLoginConnected(event, result.user, session, held, transaction);
+        }
+        return { user: result.user, sessionId, held };
       });
     } catch (error) {
       if (!(error instanceof RefusedLogin)) throw error;
       return this.refuse(event, email, error);
     }
 
+    const session = { id: signedIn.sessionId, authMethod: "local" };
+    const connect = await finishHeldLoginConnect(event, signedIn.user, session, signedIn.held);
     sessionService.setSessionCookie(event, signedIn.sessionId);
-    return { sessionId: signedIn.sessionId, userId: signedIn.user.id };
+    return { sessionId: signedIn.sessionId, userId: signedIn.user.id, connect };
   }
 
   private async refuse(event: H3Event, email: string, refusal: RefusedLogin): Promise<never> {
