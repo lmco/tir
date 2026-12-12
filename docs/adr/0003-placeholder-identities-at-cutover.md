@@ -152,30 +152,33 @@ paragraph describes.
 
 A wrongly bound person holds the account until the reset and can use it as its
 owner would. The reset therefore also undoes what it mechanically can. It
-removes every Identity connected to the account since the bind, ends the
-account's sessions, revokes every API token created since the bind, and clears
-a local password set since the bind, so that it has to be set again. A local
-Identity that existed before the bind is kept. If its password was changed
-since the bind it is kept without one, and until one is set it does not count
-as a working Identity for the lockout guard or the last-working-Identity rule
-(ADR 0001). Every Identity added since the bind is removed, whoever attached
-it and also when a merge moved it onto the account, unless the resetting Admin
-chooses to keep it. They would keep the corrected placeholder that releases an
-address collision, and the logins of a person whose account was rightly merged
-in, who would otherwise be left with none. Nothing is kept on the word of
-another Admin account, because a wrongly bound person on an Admin's account
-can create one and can run a merge. It goes by time and not by which session
-made the change, because a wrongly bound person can connect a second login and
-carry on through that one. Anything the owner added in that window goes too
-and can be added again. A placeholder an Admin added after the bind is an
-Identity added since the bind even if a login bound it later: the resetting
-Admin sees it and can keep it, and otherwise it goes. A placeholder that
-existed before the bind and was first bound after it cannot yet be offered that
-way, so while one exists the reset is refused rather than remove it or leave it
-bound (lmco/tir#192). The reset does not undo other edits made since the bind,
-such as a changed `primaryEmail` or an Identity that was removed. The audit
-entry lists them for the resetting Admin, and the owner gets back in by binding
-the placeholder again.
+removes every external Identity connected to the account since the bind, ends
+the account's sessions, revokes every API token created since the bind, and
+clears a local password set since the bind, so that it has to be set again. A
+local Identity is always kept, so that the account keeps one row to set a new
+password on and nothing the wrong person set survives. One that existed before
+the bind keeps its password unless that was set since the bind. One added
+since the bind is kept without its password, and the resetting Admin is not
+asked whether to keep it. Until a password is set, a local Identity without
+one does not count as a working Identity for the lockout guard or the
+last-working-Identity rule (ADR 0001). Every external Identity added since the
+bind is removed, whoever attached it and also when a merge moved it onto the
+account, unless the resetting Admin chooses to keep it. They would keep the
+corrected placeholder that releases an address collision, and the logins of a
+person whose account was rightly merged in, who would otherwise be left with
+none. Nothing is kept on the word of another Admin account, because a wrongly
+bound person on an Admin's account can create one and can run a merge. It goes
+by time and not by which session made the change, because a wrongly bound
+person can connect a second login and carry on through that one. Anything the
+owner added in that window goes too and can be added again. A placeholder an
+Admin added after the bind is an Identity added since the bind even if a login
+bound it later: the resetting Admin sees it and can keep it, and otherwise it
+goes. A placeholder that existed before the bind and was first bound after it
+cannot yet be offered that way, so while one exists the reset is refused rather
+than remove it or leave it bound (lmco/tir#192). The reset does not undo other
+edits made since the bind, such as a changed `primaryEmail` or an Identity that
+was removed. The audit entry lists them for the resetting Admin, and the owner
+gets back in by binding the placeholder again.
 
 An Admin cannot know a person's subject or DN in advance, so attaching an
 external Identity under ADR 0001 means choosing a provider and entering the
@@ -254,7 +257,8 @@ account's only way in.
   Admin each is fixed, by attaching a login or by the reset. For a sole Admin
   an operator correcting the row in the database is the interim answer.
 - Bad, because a reset cannot give back what a wrongly bound person changed or
-  removed by hand, and it also removes what the owner added since the bind.
+  removed by hand, and it also removes or clears what the owner added since
+  the bind.
   It lists the edits in the audit entry and leaves them to the owner and the
   resetting Admin.
 
@@ -299,17 +303,19 @@ account's only way in.
 - A User cannot remove an Identity that began as a placeholder from the
   profile page, bound or not. An Admin can, on any account but their own.
 - After a reset, the key that was cleared cannot bind the placeholder again. A
-  local Identity that existed before the bind is kept, with its password
-  unchanged unless that was set since the bind. One whose password was cleared
-  does not count as a working Identity until a password is set. A reset that
-  would leave no Admin who can sign in is refused (ADR 0001).
-- A reset removes every Identity connected to the account since the placeholder
-  bound, including one connected through a login that was itself connected
-  since then, ends the account's sessions, revokes the API tokens created
-  since then, clears a local password set since then, and lists the other
-  edits made since then in its audit entry. An Identity added since then, one
-  a merge moved onto the account included, is kept only when the resetting
-  Admin chooses it.
+  local Identity is always kept. One that existed before the bind keeps its
+  password unless that was set since the bind, and one added since the bind is
+  kept without its password and is not offered to the resetting Admin to keep.
+  One whose password was cleared does not count as a working Identity until a
+  password is set. A reset that would leave no Admin who can sign in is
+  refused (ADR 0001).
+- A reset removes every external Identity connected to the account since the
+  placeholder bound, including one connected through a login that was itself
+  connected since then, ends the account's sessions, revokes the API tokens
+  created since then, clears a local password set since then, and lists the
+  other edits made since then in its audit entry. An external Identity added
+  since then, one a merge moved onto the account included, is kept only when
+  the resetting Admin chooses it.
 - A login that resolves to no Identity, binds nothing and presents an address a
   placeholder holds creates no account and is asked to sign in to that
   placeholder's User. Local sign-up with such an address is refused.
