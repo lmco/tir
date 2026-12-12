@@ -163,8 +163,9 @@ falls back to local sign-in so that a misconfigured install stays reachable.
 The lockout guard below uses the same test. Whether its owner can sign in
 through it today is otherwise the provider's to decide, by its group mappings
 for example, and is not part of this test. A local Identity whose password a
-reset cleared (ADR 0003) has none and so does not count. ADR 0003 names one
-more that does not count: an unbound placeholder that a merge moved. The one
+reset cleared (ADR 0003) has none and so does not count. ADR 0003 names two
+more that do not count: an unbound placeholder that a merge moved, and for the
+lockout guard's judgement of a reset, the placeholder being reset. The one
 exception is a merge source, which ADR 0002 retires with no Identities.
 Re-sync still applies to an attached Identity, under the role rules below. If
 its provider claims map to Admin, the User is promoted at the next login,

@@ -193,7 +193,9 @@ unbound placeholder counts as a working Identity at every provider in its pin
 that exists and is enabled, and a retired merge source is not a live account.
 An unbound placeholder that a merge moved does not count, since it binds only
 after a sign-in with another of the target's credentials and so cannot be the
-account's only way in.
+account's only way in. The lockout guard judges a reset without the placeholder
+being reset, whoever performs it, because the key it clears is refused from then
+on and nobody else may be able to bind it.
 
 ### Consequences
 
@@ -254,8 +256,12 @@ account's only way in.
   the cutover. The other is its address colliding with another User's, which
   no action these ADRs allow produces. The third is a wrong first bind on that
   Admin's placeholder, since only another Admin can reset it. With a second
-  Admin each is fixed, by attaching a login or by the reset. For a sole Admin
-  an operator correcting the row in the database is the interim answer.
+  Admin each is fixed, by attaching a login or by the reset. Since the lockout
+  guard does not count the placeholder being reset, the only Admin who can sign
+  in and would have no other working Identity left after the reset cannot
+  reset their own placeholder either, and has to make a second Admin, or give
+  the account another working sign-in, first. For a sole Admin an operator
+  correcting the row in the database is the interim answer.
 - Bad, because a reset cannot give back what a wrongly bound person changed or
   removed by hand, and it also removes or clears what the owner added since
   the bind.
@@ -307,8 +313,8 @@ account's only way in.
   password unless that was set since the bind, and one added since the bind is
   kept without its password and is not offered to the resetting Admin to keep.
   One whose password was cleared does not count as a working Identity until a
-  password is set. A reset that would leave no Admin who can sign in is
-  refused (ADR 0001).
+  password is set. A reset that would leave no Admin who can sign in, not
+  counting the placeholder being reset, is refused (ADR 0001).
 - A reset removes every external Identity connected to the account since the
   placeholder bound, including one connected through a login that was itself
   connected since then, ends the account's sessions, revokes the API tokens
