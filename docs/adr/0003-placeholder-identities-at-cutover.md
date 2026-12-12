@@ -167,10 +167,15 @@ another Admin account, because a wrongly bound person on an Admin's account
 can create one and can run a merge. It goes by time and not by which session
 made the change, because a wrongly bound person can connect a second login and
 carry on through that one. Anything the owner added in that window goes too
-and can be added again. It does not undo other edits made since the bind, such
-as a changed `primaryEmail` or an Identity that was removed. The audit entry
-lists them for the resetting Admin, and the owner gets back in by binding the
-placeholder again.
+and can be added again. A placeholder an Admin added after the bind is an
+Identity added since the bind even if a login bound it later: the resetting
+Admin sees it and can keep it, and otherwise it goes. A placeholder that
+existed before the bind and was first bound after it cannot yet be offered that
+way, so while one exists the reset is refused rather than remove it or leave it
+bound (lmco/tir#192). The reset does not undo other edits made since the bind,
+such as a changed `primaryEmail` or an Identity that was removed. The audit
+entry lists them for the resetting Admin, and the owner gets back in by binding
+the placeholder again.
 
 An Admin cannot know a person's subject or DN in advance, so attaching an
 external Identity under ADR 0001 means choosing a provider and entering the

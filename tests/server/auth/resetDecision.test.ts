@@ -242,6 +242,25 @@ describe("decideReset undoes what was added since the bind", () => {
     expect(plan.keptIdentityIds).toEqual([4]);
   });
 
+  test("offers a placeholder added since the bind and bound later to keep, and removes it otherwise", () => {
+    const addedSince = candidate({
+      id: 2,
+      placeholder: true,
+      pinnedProviderUids: [LDAP],
+      providerUid: LDAP,
+      externalKey: "uid=added-since",
+      creationDate: SINCE_IN_UTC,
+      boundAt: "2026-12-11T15:00:00.000Z",
+    });
+
+    const removed = planOf(decide([wronglyBound(), addedSince]));
+    expect(removed.addedSinceBindIds).toEqual([2]);
+    expect(removed.removedIdentityIds).toEqual([2]);
+    const kept = planOf(decide([wronglyBound(), addedSince], { keep: [2] }));
+    expect(kept.keptIdentityIds).toEqual([2]);
+    expect(kept.removedIdentityIds).toEqual([]);
+  });
+
   test("keeps a password sign-in added since the bind but clears its password", () => {
     const plan = planOf(decide([wronglyBound(), localAt(2, SINCE_IN_UTC, SINCE_IN_UTC)]));
     expect(plan.removedIdentityIds).toEqual([]);
