@@ -15,7 +15,7 @@ export interface IdentitySummary {
   working: boolean;
 }
 
-function providerLabelsByUid(config: Partial<AuthConfig>): Map<string, string> {
+export function providerLabelsByUid(config: Partial<AuthConfig>): Map<string, string> {
   const providers = [...(config.ldap ?? []), ...(config.oidc ?? []), ...(config.oauth ?? [])];
   return new Map(providers.filter((p) => p.uid).map((p) => [p.uid as string, p.label]));
 }
