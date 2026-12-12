@@ -5,7 +5,7 @@ import {
   signsInThrough,
   type GuardUser,
 } from "./identityGuard";
-import { guardStateAfter, type GuardState } from "./identityGuardState";
+import { guardStateAfter, withoutRekeyedIdentities, type GuardState } from "./identityGuardState";
 import type { AuthConfig } from "~/types/auth";
 
 export interface ProviderUsage {
@@ -28,13 +28,14 @@ export function configWithout(config: AuthConfig, providerUid: string): AuthConf
 export function accountsLosingSignIn(
   providerUid: string,
   accounts: GuardUser[],
+  storedConfig: AuthConfig,
   configAfter: AuthConfig,
 ): Pick<ProviderUsage, "accounts" | "withoutOtherSignIn"> {
   const reached = accounts.filter((account) =>
     account.Identities.some((identity) => signsInThrough(identity, providerUid)),
   );
   const availableAfter = signInAvailability(configAfter);
-  const stranded = reached.filter(
+  const stranded = withoutRekeyedIdentities(reached, storedConfig, configAfter).filter(
     (account) =>
       !account.Identities.some((identity) => isWorkingIdentity(identity, availableAfter)),
   );
@@ -55,5 +56,5 @@ export function providerUsage(
     anyAdminCanSignIn(before.admins, before.available) &&
     !anyAdminCanSignIn(after.admins, after.available);
 
-  return { ...accountsLosingSignIn(providerUid, accounts, remaining), locksOut };
+  return { ...accountsLosingSignIn(providerUid, accounts, config, remaining), locksOut };
 }

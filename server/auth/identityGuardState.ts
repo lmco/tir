@@ -97,19 +97,27 @@ function rekeyedProviderUids(stored: Partial<AuthConfig>, saved: Partial<AuthCon
   return new Set(rekeyed.map((provider) => provider.uid as string));
 }
 
+export function withoutRekeyedIdentities(
+  users: GuardUser[],
+  storedConfig: Partial<AuthConfig>,
+  savedConfig: Partial<AuthConfig>,
+): GuardUser[] {
+  const rekeyed = rekeyedProviderUids(storedConfig, savedConfig);
+  return users.map((user) => ({
+    ...user,
+    Identities: user.Identities.filter(
+      (identity) => !identity.providerUid || !rekeyed.has(identity.providerUid),
+    ),
+  }));
+}
+
 export function guardStateAfter(
   state: GuardState,
   change: GuardedChange,
   storedConfig: Partial<AuthConfig>,
 ): GuardState {
   if (change.type === "signInSettingsSaved") {
-    const rekeyed = rekeyedProviderUids(storedConfig, change.config);
-    const admins = state.admins.map((admin) => ({
-      ...admin,
-      Identities: admin.Identities.filter(
-        (identity) => !identity.providerUid || !rekeyed.has(identity.providerUid),
-      ),
-    }));
+    const admins = withoutRekeyedIdentities(state.admins, storedConfig, change.config);
     return { admins, available: signInAvailability(change.config) };
   }
   if (change.type === "identityRemoved") {

@@ -22,6 +22,7 @@ import type { AuthConfig } from "~/types/auth";
 
 async function usageOfDeleted(
   changes: ProviderChange[],
+  stored: AuthConfig,
   resulting: AuthConfig,
   transaction: Transaction,
 ) {
@@ -29,7 +30,7 @@ async function usageOfDeleted(
   for (const { action, uid } of changes) {
     if (action !== "provider.delete" || !uid) continue;
     const accounts = await loadAccountsSigningInThrough(uid, transaction);
-    usage.set(uid, accountsLosingSignIn(uid, accounts, resulting));
+    usage.set(uid, accountsLosingSignIn(uid, accounts, stored, resulting));
   }
   return usage;
 }
@@ -100,7 +101,7 @@ export default defineEventHandler(async (event) => {
 
     const changes = providerChanges(current, input);
     await sequelize.transaction(async (transaction) => {
-      const deletedUsage = await usageOfDeleted(changes, resulting, transaction);
+      const deletedUsage = await usageOfDeleted(changes, current, resulting, transaction);
       await saveAuthConfig(input, transaction);
       for (const { action, kind, id, uid, label, detail } of changes) {
         const savedUid = uid ?? (kind === "local" ? id : await providerUid(kind, id, transaction));

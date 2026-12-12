@@ -149,9 +149,52 @@ describe("the accounts losing a sign-in, judged against the settings a save resu
     const accounts = [account(1, [boundAt(DOOMED), boundAt(OTHER)])];
     const resulting = { ...config(), ldap: [], oidc: [] } as AuthConfig;
 
-    expect(accountsLosingSignIn(DOOMED, accounts, resulting)).toEqual({
+    expect(accountsLosingSignIn(DOOMED, accounts, config(), resulting)).toEqual({
       accounts: 1,
       withoutOtherSignIn: 1,
+    });
+  });
+
+  const DIRECTORY = "uid-directory";
+  const withDirectory = (template: string) =>
+    ({
+      local: { enable: false },
+      ldap: [
+        { id: "1", uid: DOOMED, enable: true, template: "openldap" },
+        { id: "2", uid: DIRECTORY, enable: true, template },
+      ],
+      oidc: [],
+      oauth: [],
+      defaultLoginProvider: "ldap",
+    }) as unknown as AuthConfig;
+  const deletingDoomed = (template: string) => {
+    const resulting = withDirectory(template);
+    return { ...resulting, ldap: resulting.ldap.filter((p) => p.uid !== DOOMED) } as AuthConfig;
+  };
+
+  test("counts an account whose other sign-in is at a directory the same save moves from openldap to msad", () => {
+    const accounts = [account(1, [boundAt(DOOMED), boundAt(DIRECTORY)])];
+
+    expect(
+      accountsLosingSignIn(DOOMED, accounts, withDirectory("openldap"), deletingDoomed("msad")),
+    ).toEqual({ accounts: 1, withoutOtherSignIn: 1 });
+  });
+
+  test("leaves out an account whose other sign-in is at a directory that keeps its type", () => {
+    const accounts = [account(1, [boundAt(DOOMED), boundAt(DIRECTORY)])];
+
+    expect(
+      accountsLosingSignIn(DOOMED, accounts, withDirectory("openldap"), deletingDoomed("openldap")),
+    ).toEqual({ accounts: 1, withoutOtherSignIn: 0 });
+  });
+
+  test("leaves out an account with a password when the save turns Local on and rekeys its directory", () => {
+    const accounts = [account(1, [boundAt(DOOMED), boundAt(DIRECTORY), password()])];
+    const resulting = { ...deletingDoomed("msad"), local: { enable: true } } as AuthConfig;
+
+    expect(accountsLosingSignIn(DOOMED, accounts, withDirectory("openldap"), resulting)).toEqual({
+      accounts: 1,
+      withoutOtherSignIn: 0,
     });
   });
 });
