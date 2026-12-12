@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { audit } from "~/server/audit/audit";
-import { lockAccountForCaller } from "~/server/auth/accountLock";
+import {
+  auditLostAdminRole,
+  lockAccountForAdmin,
+  lockAccountForCaller,
+} from "~/server/auth/accountLock";
 import { LOCKOUT_REFUSAL } from "~/server/auth/identityGuard";
 import { removeIdentity } from "~/server/auth/identityRemoval";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
@@ -42,11 +46,13 @@ export default defineEventHandler(async (event) => {
   const checkResult = await requireSelfOrAdmin(event, params.id);
   const by = { userId: checkResult.user.id, asAdmin: checkResult.UserRoleId === 1 };
   const target = { userId: params.id, identityId: params.identityId };
+  const lockAccount = params.id === by.userId ? lockAccountForCaller : lockAccountForAdmin;
+  const auditTarget = { type: "Identity", id: target.identityId, affectedUserId: target.userId };
 
   const result = await withLockoutGuardLock(async () => {
     const config = await loadAuthConfig();
     return sequelize.transaction(async (transaction) => {
-      await lockAccountForCaller(event, checkResult.user, params.id, transaction);
+      await lockAccount(event, checkResult.user, params.id, transaction);
       const removal = await removeIdentity(by, target, config, transaction);
       if (removal.outcome === "refused") return removal;
       const { identity } = removal;
@@ -64,7 +70,9 @@ export default defineEventHandler(async (event) => {
       );
       return removal;
     });
-  });
+  }).catch((error) =>
+    auditLostAdminRole(event, error, { action: "identity.remove", target: auditTarget }),
+  );
 
   if (result.outcome === "removed") return { success: true };
   const { reason, UserId } = result;

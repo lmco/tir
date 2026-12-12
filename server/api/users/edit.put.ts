@@ -5,7 +5,11 @@ import { LOCKOUT_REFUSAL } from "~/server/auth/identityGuard";
 import { changeLocksOut } from "~/server/auth/identityGuardState";
 import { loadAuthConfig } from "~/server/utils/config/authConfig";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
-import { lockAccountForCaller } from "~/server/auth/accountLock";
+import {
+  auditLostAdminRole,
+  lockAccountForAdmin,
+  lockAccountForCaller,
+} from "~/server/auth/accountLock";
 import { audit } from "~/server/audit/audit";
 
 const ADDRESS_REFUSALS = {
@@ -94,9 +98,11 @@ export default defineEventHandler(async (event) => {
 
   user.lastUpdate = DateTime.now().toISO();
   const target = { type: "User", id: user.id, label: orginalUser, affectedUserId: user.id };
+  const asAdmin = roleChange || user.id !== checkResult.user.id;
+  const lockAccount = asAdmin ? lockAccountForAdmin : lockAccountForCaller;
   const saveWithEntries = () =>
     sequelize.transaction(async (transaction) => {
-      await lockAccountForCaller(event, checkResult.user, user.id, transaction);
+      await lockAccount(event, checkResult.user, user.id, transaction);
       const rowBeforeSave = await User.findByPk(user.id, {
         attributes: ["UserRoleId", "email"],
         transaction,
@@ -162,7 +168,13 @@ export default defineEventHandler(async (event) => {
         throw createError({ statusCode: 400, statusMessage: LOCKOUT_REFUSAL });
       }
       await saveWithEntries();
-    });
+    }).catch((error) =>
+      auditLostAdminRole(event, error, {
+        action: "user.role.change",
+        target,
+        detail: { to: { UserRoleId: user.UserRoleId } },
+      }),
+    );
   }
 
   const attributes = Object.keys(body).filter((key) => !LEFT_OUT_OF_THE_EDIT_LINE.includes(key));

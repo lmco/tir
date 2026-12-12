@@ -531,6 +531,42 @@ describe.runIf(process.env.IDENTITY_TEST_POSTGRES_URL)(
       expect(await db.User.count({ where: { id: bob.id } })).toBe(1);
     });
 
+    test("an account delete by an Admin demoted while it waited is refused with a denied entry and deletes nothing", async () => {
+      const { ann } = await wronglyBoundAdmin();
+      const bob = await db.addUser({ email: "bob@test", UserRoleId: USER });
+      let demoted!: () => void;
+      let release!: () => void;
+      const holding = new Promise<void>((resolve) => (demoted = resolve));
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const demoting = db.inTransaction(async (transaction) => {
+        await lockAccount(ann.id, transaction);
+        await db.User.update({ UserRoleId: USER }, { where: { id: ann.id }, transaction });
+        demoted();
+        await gate;
+      });
+      await holding;
+
+      const deleting = routes.deleteUser(routeRequestBy(ann, { body: { id: bob.id } }));
+      await untilALockIsAwaited(db);
+      release();
+      await demoting;
+
+      await expect(deleting).rejects.toMatchObject({
+        statusCode: 403,
+        statusMessage: "Administrator role required.",
+      });
+      expect(await db.User.count({ where: { id: bob.id } })).toBe(1);
+      const entries = (await db.auditEntries()).filter((entry) => entry.action === "user.delete");
+      expect(entries).toMatchObject([
+        {
+          outcome: "denied",
+          actorUserId: ann.id,
+          targetUserId: bob.id,
+          detail: { reason: "no longer an administrator" },
+        },
+      ]);
+    });
+
     test("a sign-in settings save by a session the reset is ending is refused and saves nothing", async () => {
       const { ann, placeholder } = await wronglyBoundAdmin();
       const { TirConfig } = await import("../../../db/models/tirConfig");

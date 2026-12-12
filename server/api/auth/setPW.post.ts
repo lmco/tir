@@ -4,7 +4,7 @@ import { setLocalPassword } from "~/server/auth/localLogin";
 import { audit } from "~/server/audit/audit";
 import { tokenAuditTarget } from "~/server/utils/token";
 import { SessionService } from "~/server/auth/sessionService";
-import { lockAccountForCaller } from "~/server/auth/accountLock";
+import { assertCallerStillAdmin, lockAccountForCaller } from "~/server/auth/accountLock";
 
 const sessionService = new SessionService();
 
@@ -64,6 +64,7 @@ export default defineEventHandler(async (event) => {
         statusMessage: "Only an Admin can give this account a password.",
       });
     }
+    if (!isSelf || !localIdentity) await assertCallerStillAdmin(checkResult.user, transaction);
     const { created } = await setLocalPassword(user.id, body.password, SECRET_KEY, transaction);
     const revokeAccess = body.revokeAccess === true;
     if (revokeAccess && isSelf) {

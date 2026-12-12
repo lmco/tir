@@ -7,6 +7,7 @@ import {
   authConfig,
   openIdentityDb,
   previewedBind,
+  untilALockIsAwaited,
   type IdentityDb,
 } from "../helpers/identityDb";
 
@@ -51,6 +52,7 @@ let auditLogger: typeof import("../../../server/audit/auditLogger").auditLogger;
 let preview: any;
 let reset: any;
 let createToken: any;
+let lockAccount: typeof import("../../../server/auth/accountLock").lockAccount;
 
 beforeAll(async () => {
   db = await openIdentityDb();
@@ -68,6 +70,7 @@ beforeAll(async () => {
   reset = (await import("../../../server/api/users/[id]/identities/[identityId]/reset.post"))
     .default;
   createToken = (await import("../../../server/api/users/tokens/index.post")).default;
+  ({ lockAccount } = await import("../../../server/auth/accountLock"));
 });
 
 beforeEach(async () => {
@@ -748,5 +751,46 @@ describe.runIf(process.env.IDENTITY_TEST_POSTGRES_URL)("a write waiting on a res
       statusMessage: "Sign in again.",
     });
     expect(await db.Identity.findByPk(bobs.id)).toMatchObject({ externalKey: "sub-bob" });
+  });
+
+  test("a reset by an Admin demoted while it waited is refused with a denied entry and resets nothing", async () => {
+    const { resetter, ann, placeholder, added, newerToken } = await scene();
+    const resetterSession = await signedInAs(resetter);
+    const body = await confirmed(placeholder.id);
+    let demoted!: () => void;
+    let release!: () => void;
+    const holding = new Promise<void>((resolve) => (demoted = resolve));
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const demoting = db.inTransaction(async (transaction) => {
+      await lockAccount(resetter.id, transaction);
+      await db.User.update({ UserRoleId: USER }, { where: { id: resetter.id }, transaction });
+      demoted();
+      await gate;
+    });
+    await holding;
+
+    const resetting = reset(
+      requestBy(resetter, resetterSession, { params: paramsOf(ann, placeholder.id), body }),
+    );
+    await untilALockIsAwaited(db);
+    release();
+    await demoting;
+
+    expect(await statusOf(resetting)).toEqual([403, "Administrator role required."]);
+    expect(await db.Identity.findByPk(placeholder.id)).toMatchObject({
+      externalKey: "sub-wrong-person",
+    });
+    expect(await db.Identity.findByPk(added.id)).not.toBeNull();
+    expect(await db.Token.count({ where: { id: newerToken.id } })).toBe(1);
+    expect(await db.Session.count({ where: { UserId: ann.id } })).toBe(1);
+    expect(await resetEntries()).toMatchObject([
+      {
+        outcome: "denied",
+        actorUserId: resetter.id,
+        targetId: String(placeholder.id),
+        targetUserId: ann.id,
+        detail: { reason: "no longer an administrator", keep: [] },
+      },
+    ]);
   });
 });

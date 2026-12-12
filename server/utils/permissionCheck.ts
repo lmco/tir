@@ -8,6 +8,7 @@ import {
   Tier_User,
 } from "../../db/models";
 import { SessionService } from "../auth/sessionService";
+import { assertAdminRole } from "../auth/adminRole";
 import { setAuditActor, setTokenAuditActor } from "../audit/audit";
 import { readBearerToken, requestContext, resolveToken } from "./token";
 
@@ -151,17 +152,13 @@ export async function userCheck(
 
 export async function requireAdmin(event: any) {
   const checkResult = await requireSessionUser(event);
-  if (checkResult.UserRoleId !== 1) {
-    throw createError({ statusCode: 403, statusMessage: "Administrator role required." });
-  }
+  assertAdminRole(checkResult.UserRoleId);
   return checkResult;
 }
 
 export async function requireSelfOrAdmin(event: any, userId: number) {
   const checkResult = await requireSessionUser(event);
-  if (checkResult.user.id !== userId && checkResult.UserRoleId !== 1) {
-    throw createError({ statusCode: 403, statusMessage: "Administrator role required." });
-  }
+  if (checkResult.user.id !== userId) assertAdminRole(checkResult.UserRoleId);
   return checkResult;
 }
 

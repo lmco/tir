@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { User } from "~/db/models";
 import { audit } from "~/server/audit/audit";
-import { lockAccountForCaller } from "~/server/auth/accountLock";
+import { lockAccountForAdmin } from "~/server/auth/accountLock";
 import { attachPlaceholder, type AttachRefusal } from "~/server/auth/accountCreation";
 import { parseOrThrow } from "~/server/utils/apiValidation";
 import { loadAuthConfig } from "~/server/utils/config/authConfig";
@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
   const config = await loadAuthConfig();
 
   const identity = await sequelize.transaction(async (transaction) => {
-    await lockAccountForCaller(event, admin.user, id, transaction);
+    await lockAccountForAdmin(event, admin.user, id, transaction);
     const user = await User.findByPk(id, { attributes: ["id", "email"], transaction });
     if (!user) throw createError({ statusCode: 404, statusMessage: "User not found." });
 

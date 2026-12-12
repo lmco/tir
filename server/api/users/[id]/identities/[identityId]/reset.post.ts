@@ -2,7 +2,7 @@ import type { Transaction } from "sequelize";
 import { z } from "zod";
 import { audit } from "~/server/audit/audit";
 import { accountTrailSince } from "~/server/audit/accountTrail";
-import { lockAccountForCaller } from "~/server/auth/accountLock";
+import { auditLostAdminRole, lockAccountForAdmin } from "~/server/auth/accountLock";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
 import { resetPlaceholder, type ResetSummary } from "~/server/auth/placeholderReset";
 import { RESET_NOT_FOUND, RESET_REFUSALS } from "~/server/auth/resetRefusals";
@@ -55,11 +55,12 @@ export default defineEventHandler(async (event) => {
   const { keep, ...previewed } = body;
   const request = { userId: params.id, identityId: params.identityId, keep, previewed };
   const ownAccount = admin.user.id === params.id;
+  const target = { type: "Identity", id: request.identityId, affectedUserId: request.userId };
 
   const result = await withLockoutGuardLock(async () => {
     const config = await loadAuthConfig();
     return sequelize.transaction(async (transaction) => {
-      await lockAccountForCaller(event, admin.user, params.id, transaction);
+      await lockAccountForAdmin(event, admin.user, params.id, transaction);
       const reset = await resetPlaceholder(request, config, transaction);
       if (reset.outcome === "refused") return reset;
       const { summary } = reset;
@@ -93,7 +94,9 @@ export default defineEventHandler(async (event) => {
       await auditTokensRevoked(event, summary, transaction);
       return reset;
     });
-  });
+  }).catch((error) =>
+    auditLostAdminRole(event, error, { action: "identity.reset", target, detail: { keep } }),
+  );
 
   if (result.outcome === "reset") return { success: true, signedOut: ownAccount };
   const refusal = RESET_REFUSALS[result.reason];
@@ -101,7 +104,7 @@ export default defineEventHandler(async (event) => {
     await audit(event, {
       action: "identity.reset",
       outcome: "denied",
-      target: { type: "Identity", id: request.identityId, affectedUserId: request.userId },
+      target,
       detail: { reason: result.reason, keep: request.keep },
     });
   }
