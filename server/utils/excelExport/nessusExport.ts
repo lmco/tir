@@ -449,20 +449,9 @@ export function extractNameVersion(line: string): { name: string; version: strin
   }
 
   let workingEntry = cleanedEntry;
-  let inlineArch: string | undefined;
-
   const trailingSplit = splitLastWhitespaceToken(workingEntry);
-  if (trailingSplit) {
-    if (INLINE_ARCH_REGEX.test(trailingSplit.tail)) {
-      inlineArch = trailingSplit.tail;
-      workingEntry = trailingSplit.head;
-    } else {
-      const parenMatch = PAREN_ARCH_REGEX.exec(trailingSplit.tail);
-      if (parenMatch?.[1]) {
-        inlineArch = parenMatch[1];
-        workingEntry = trailingSplit.head;
-      }
-    }
+  if (trailingSplit && INLINE_ARCH_REGEX.test(trailingSplit.tail)) {
+    workingEntry = trailingSplit.head;
   }
 
   const versionSplit = splitLastWhitespaceToken(workingEntry);
@@ -472,7 +461,7 @@ export function extractNameVersion(line: string): { name: string; version: strin
     !INLINE_ARCH_REGEX.test(versionSplit.tail)
   ) {
     const rawName = versionSplit.head;
-    if (rawName.endsWith(":")) {
+    if (!/^[^\s:]+(?::[a-z0-9_-]+)?$/i.test(rawName)) {
       return null;
     }
     const colonIdx = rawName.lastIndexOf(":");
@@ -484,9 +473,10 @@ export function extractNameVersion(line: string): { name: string; version: strin
           version: versionSplit.tail,
         };
       }
+      return null;
     }
     return {
-      name: appendArchToName(rawName, inlineArch),
+      name: rawName,
       version: versionSplit.tail,
     };
   }
