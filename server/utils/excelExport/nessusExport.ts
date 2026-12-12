@@ -484,12 +484,6 @@ export function extractNameVersion(line: string): { name: string; version: strin
   return null;
 }
 
-function isSoftwareInventoryIntro(line: string): boolean {
-  return /^(?:the following|here is|(?:list of )?installed (?:software|packages))/i.test(
-    line.trim(),
-  );
-}
-
 function formatOutput(
   longString: string,
   system: string,
@@ -518,8 +512,6 @@ function formatOutput(
     let rejectedCount = 0;
 
     for (const myVal of splitted) {
-      if (isSoftwareInventoryIntro(myVal)) continue;
-
       const parsed = extractNameVersion(myVal.trim());
       if (parsed) {
         const printName = `"${parsed.name}"`;
