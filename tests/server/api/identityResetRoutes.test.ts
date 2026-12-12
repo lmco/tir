@@ -481,7 +481,7 @@ describe("POST /api/users/:id/identities/:identityId/reset", () => {
     });
   });
 
-  test("lists at most 200 entries about the account and counts the rest, reading only rows since the bind", async () => {
+  test("lists at most 200 entries about the account and counts the rest, reading at most 200 rows", async () => {
     const { resetter, ann, placeholder } = await scene();
     const bind = Date.parse(BOUND_AT);
     for (let i = 1; i <= 300; i++) {
@@ -504,7 +504,7 @@ describe("POST /api/users/:id/identities/:identityId/reset", () => {
 
     await resetBy(resetter, ann, placeholder.id);
 
-    expect(rowsRead).toEqual([205, 1]);
+    expect(rowsRead).toEqual([200]);
     vi.mocked(db.AuditLog.findAll).mockRestore();
     const { aboutTheAccount, byTheAccountElsewhere } = (await resetEntries())[0].detail.sinceBind;
     expect(aboutTheAccount.entries).toHaveLength(200);

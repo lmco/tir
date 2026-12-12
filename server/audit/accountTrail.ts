@@ -1,5 +1,4 @@
 import { Op, type Transaction } from "sequelize";
-import { atOrAfter } from "../auth/resetDecision";
 import { AuditLog } from "~/db/models";
 
 export const TRAIL_LIMIT = 200;
@@ -24,36 +23,33 @@ export async function accountTrailSince(
   since: string,
   transaction: Transaction,
 ): Promise<AccountTrail> {
-  const instant = Date.parse(since);
-  const inTheTrail = { [Op.gte]: new Date(instant).toISOString() };
-  const about = await AuditLog.findAll({
-    where: { targetUserId: userId, time: inTheTrail },
+  const inTheTrail = { [Op.gte]: new Date(Date.parse(since)).toISOString() };
+  const aboutTheAccount = { targetUserId: userId, time: inTheTrail };
+  const entries = await AuditLog.findAll({
+    where: aboutTheAccount,
     attributes: ["id", "time", "action", "outcome", "actorLabel", "targetType", "targetId"],
     order: [["id", "ASC"]],
+    limit: TRAIL_LIMIT,
     transaction,
   });
-  const sinceBind = about.filter((entry) => atOrAfter(instant, entry.time));
+  const total = await AuditLog.count({ where: aboutTheAccount, transaction });
 
-  const elsewhere = await AuditLog.findAll({
+  const elsewhere = await AuditLog.count({
     where: {
       actorUserId: userId,
       time: inTheTrail,
       [Op.or]: [{ targetUserId: null }, { targetUserId: { [Op.ne]: userId } }],
     },
-    attributes: ["time", "action"],
+    attributes: ["action"],
+    group: ["action"],
     transaction,
   });
   const byAction: Record<string, number> = {};
-  let total = 0;
-  for (const entry of elsewhere) {
-    if (!atOrAfter(instant, entry.time)) continue;
-    total++;
-    byAction[entry.action] = (byAction[entry.action] ?? 0) + 1;
-  }
+  for (const { action, count } of elsewhere) byAction[String(action)] = count;
 
   return {
     aboutTheAccount: {
-      entries: sinceBind.slice(0, TRAIL_LIMIT).map((entry) => ({
+      entries: entries.map((entry) => ({
         id: entry.id,
         time: entry.time,
         action: entry.action,
@@ -62,9 +58,12 @@ export async function accountTrailSince(
         targetType: entry.targetType,
         targetId: entry.targetId,
       })),
-      total: sinceBind.length,
-      omitted: Math.max(0, sinceBind.length - TRAIL_LIMIT),
+      total,
+      omitted: Math.max(0, total - TRAIL_LIMIT),
     },
-    byTheAccountElsewhere: { total, byAction },
+    byTheAccountElsewhere: {
+      total: elsewhere.reduce((sum, { count }) => sum + count, 0),
+      byAction,
+    },
   };
 }
