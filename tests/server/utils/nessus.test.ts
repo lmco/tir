@@ -121,6 +121,9 @@ describe("extractNameVersion", () => {
       "ii  adduser  3.112  add and remove users",
       { name: "adduser", version: "3.112" },
     ],
+    ["vim\t2:9.0.1378-2", { name: "vim", version: "2:9.0.1378-2" }],
+    ["iU  libssl3  3.0.11-1~deb12u2  amd64  Secure Sockets Layer toolkit - shared libraries 3", null],
+    ["iF  openssh-server  1:9.2p1-2  amd64  secure shell (SSH) server, step 2", null],
     ["", null],
   ])("parses %j -> %j", (input, expected) => {
     expect(extractNameVersion(input)).toEqual(expected);

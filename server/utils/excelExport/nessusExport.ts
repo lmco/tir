@@ -255,18 +255,18 @@ const NESSUS_NOISE_PATTERNS = [
   /^desired=/i,
   /^\|[/=|]/,
   /^\+{2,}-={2,}/,
-  /^(?:rc|un|pn|in|ic|pc)\s{2,}/,
+  /^(?!ii\s|hi\s|ai\s)[uihrp][ncHiWtFU]\s{2,}/,
   /^(?:\*\s*)?(?:note|warning|error|info)\s*:(?:\s+|$)/i,
 ];
 
+const DPKG_INSTALLED_PREFIX_REGEX = /^(?:ii|hi|ai)\s+/i;
+const DPKG_COLUMN_REGEX =
+  /^([^\s:]+)(?::([a-z0-9_-]+))?\s+((?:\d+:)?\d\S*)(?:\s+(amd64|x86_64|x64|i386|i686|x86|arm64|aarch64|armhf|armel|riscv64|ppc64el|s390x|all))?(?:\s+.*)?$/i;
 const INLINE_ARCH_REGEX =
   /^(?:amd64|x86_64|x64|i386|i686|x86|arm64|aarch64|armhf|armel|riscv64|ppc64el|s390x|64-bit|32-bit)$/i;
 const PAREN_ARCH_REGEX =
   /^\((64-bit|32-bit|x64|x86|amd64|arm64|aarch64|i386|i686)\)$/i;
-const DPKG_INSTALLED_PREFIX_REGEX = /^(?:ii|hi|ai)\s+/i;
-const DPKG_COLUMN_REGEX =
-  /^([^\s:]+)(?::([a-z0-9_-]+))?\s+((?:\d+:)?\d\S*)(?:\s+(amd64|x86_64|x64|i386|i686|x86|arm64|aarch64|armhf|armel|riscv64|ppc64el|s390x|all))?(?:\s+.*)?$/i;
-const VERSION_TOKEN_REGEX = /^v?\d[\w.+~^-]*$/i;
+const VERSION_TOKEN_REGEX = /^v?(?:\d+:)?\d[\w.+~^-]*$/i;
 
 function isKnownNoiseLine(line: string): boolean {
   const trimmed = line.trim();
@@ -282,11 +282,15 @@ function appendArchToName(name: string, arch?: string): string {
   }
   return `${cleanName}:${cleanArch}`;
 }
+
 function splitNameAndArch(quotedName: string): { base: string; arch: string } {
   const unquoted = quotedName.replaceAll('"', "");
   const colonIdx = unquoted.lastIndexOf(":");
   if (colonIdx > 0) {
-    return { base: unquoted.slice(0, colonIdx), arch: unquoted.slice(colonIdx + 1) };
+    const potentialArch = unquoted.slice(colonIdx + 1);
+    if (INLINE_ARCH_REGEX.test(potentialArch)) {
+      return { base: unquoted.slice(0, colonIdx), arch: potentialArch };
+    }
   }
   return { base: unquoted, arch: "" };
 }
@@ -477,7 +481,7 @@ export function extractNameVersion(line: string): { name: string; version: strin
     const colonIdx = rawName.lastIndexOf(":");
     if (colonIdx > 0) {
       const potentialArch = rawName.slice(colonIdx + 1);
-      if (/^[a-z0-9_-]+$/i.test(potentialArch)) {
+      if (INLINE_ARCH_REGEX.test(potentialArch)) {
         return {
           name: appendArchToName(rawName.slice(0, colonIdx), potentialArch),
           version: versionSplit.tail,
