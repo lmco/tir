@@ -334,10 +334,11 @@ describe("up", () => {
     expect(placeholders[0].pinnedProviderUids).toContain("uid-oidc-1");
     expect(placeholders[0].rejectedKeys).toEqual([]);
 
-    placeholders[0].rejectedKeys = ["sub-wrong"];
+    const rejected = { providerUid: "uid-oidc-1", externalKey: "sub-wrong" };
+    placeholders[0].rejectedKeys = [rejected];
     await placeholders[0].save();
     const reloaded = await Identity.findByPk(placeholders[0].id);
-    expect(reloaded!.rejectedKeys).toEqual(["sub-wrong"]);
+    expect(reloaded!.rejectedKeys).toEqual([rejected]);
   });
 });
 

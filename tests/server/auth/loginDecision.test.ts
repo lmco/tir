@@ -138,7 +138,17 @@ describe("bind: the first login through a pinned provider", () => {
   });
 
   test("binds a reset placeholder under a key the reset did not clear", () => {
-    const reset = placeholder({ rejectedKeys: ["sub-wrong-person"] });
+    const reset = placeholder({
+      rejectedKeys: [{ providerUid: PROVIDER, externalKey: "sub-wrong-person" }],
+    });
+    expect(decideLogin(login(), facts({ placeholders: [reset] }))).toEqual(bind(1, ALICE));
+  });
+
+  test("binds the cleared key when it comes from another pinned provider", () => {
+    const reset = placeholder({
+      pinnedProviderUids: [PROVIDER, OTHER_PROVIDER],
+      rejectedKeys: [{ providerUid: OTHER_PROVIDER, externalKey: "sub-alice" }],
+    });
     expect(decideLogin(login(), facts({ placeholders: [reset] }))).toEqual(bind(1, ALICE));
   });
 });
@@ -165,8 +175,10 @@ describe("no bind: the login presents a reserved address and is asked to sign in
     expect(decideLogin(login(), facts({ placeholders: [bound] }))).toEqual(connectTo(ALICE));
   });
 
-  test("the key a reset cleared", () => {
-    const reset = placeholder({ rejectedKeys: ["sub-alice"] });
+  test("the key a reset cleared at this provider", () => {
+    const reset = placeholder({
+      rejectedKeys: [{ providerUid: PROVIDER, externalKey: "sub-alice" }],
+    });
     expect(decideLogin(login(), facts({ placeholders: [reset] }))).toEqual(connectTo(ALICE));
   });
 

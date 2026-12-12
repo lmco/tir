@@ -15,28 +15,49 @@ import type { User } from "./user";
 export const IDENTITY_KINDS = ["local", "ldap", "oidc", "oauth"] as const;
 export type IdentityKind = (typeof IDENTITY_KINDS)[number];
 
-function parseList(stored: unknown): string[] {
+export interface RejectedKey {
+  providerUid: string;
+  externalKey: string;
+}
+
+function parseArray(stored: unknown): unknown[] {
   if (typeof stored !== "string" || !stored) return [];
   try {
     const parsed = JSON.parse(stored);
-    return Array.isArray(parsed) ? parsed.map(String) : [];
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
 }
 
-function listColumn(name: "pinnedProviderUids" | "rejectedKeys" | "claimGroups") {
+const isRejectedKey = (value: any): value is RejectedKey =>
+  typeof value?.providerUid === "string" && typeof value?.externalKey === "string";
+
+function jsonColumn<T>(
+  name: "pinnedProviderUids" | "rejectedKeys" | "claimGroups",
+  read: (stored: unknown[]) => T[],
+) {
   return {
     type: DataTypes.TEXT,
     allowNull: true,
-    get(this: Identity): string[] {
-      return parseList(this.getDataValue(name));
+    get(this: Identity): T[] {
+      return read(parseArray(this.getDataValue(name)));
     },
-    set(this: Identity, values: string[] | null) {
+    set(this: Identity, values: T[] | null) {
       this.setDataValue(name, (values ? JSON.stringify(values) : null) as never);
     },
   };
 }
+
+const listColumn = (name: "pinnedProviderUids" | "claimGroups") =>
+  jsonColumn(name, (stored) => stored.map(String));
+
+const rejectedKeysColumn = () =>
+  jsonColumn("rejectedKeys", (stored) =>
+    stored
+      .filter(isRejectedKey)
+      .map(({ providerUid, externalKey }) => ({ providerUid, externalKey })),
+  );
 
 function stampCreated(identity: Identity) {
   const now = utcNow();
@@ -56,7 +77,7 @@ export class Identity extends Model<InferAttributes<Identity>, InferCreationAttr
   declare placeholderEmail: CreationOptional<string | null>;
   declare pinnedProviderUids: CreationOptional<string[]>;
   declare boundAt: CreationOptional<string | null>;
-  declare rejectedKeys: CreationOptional<string[]>;
+  declare rejectedKeys: CreationOptional<RejectedKey[]>;
   declare claimName: CreationOptional<string | null>;
   declare claimGroups: CreationOptional<string[]>;
   declare grantedRoleId: CreationOptional<number | null>;
@@ -108,7 +129,7 @@ Identity.init(
       type: DataTypes.TEXT,
       allowNull: true,
     },
-    rejectedKeys: listColumn("rejectedKeys"),
+    rejectedKeys: rejectedKeysColumn(),
     claimName: {
       type: DataTypes.TEXT,
       allowNull: true,

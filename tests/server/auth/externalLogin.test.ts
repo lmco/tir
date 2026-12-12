@@ -246,7 +246,9 @@ describe("a login that binds a placeholder", () => {
 
   test("does not bind a key that a reset cleared", async () => {
     const user = await db.addUser({ email: "ann@test" });
-    const placeholder = await placeholderFor(user, { rejectedKeys: ["sub-1"] });
+    const placeholder = await placeholderFor(user, {
+      rejectedKeys: [{ providerUid: OIDC.uid, externalKey: "sub-1" }],
+    });
     const before = await counts();
 
     expect(await signIn(oidcLogin())).toEqual({ outcome: "connectRequired", userId: user.id });
@@ -702,7 +704,7 @@ describe("loadLoginFacts", () => {
     await db.addUser({ email: "bystander@test" });
     const unbound = await placeholderFor(holder, {
       placeholderEmail: "ann@test",
-      rejectedKeys: ["sub-old"],
+      rejectedKeys: [{ providerUid: OIDC.uid, externalKey: "sub-old" }],
     });
     const bound = await placeholderFor(holder, {
       placeholderEmail: "second@test",
@@ -723,7 +725,7 @@ describe("loadLoginFacts", () => {
         placeholderEmail: "ann@test",
         externalKey: null,
         pinnedProviderUids: [OIDC.uid],
-        rejectedKeys: ["sub-old"],
+        rejectedKeys: [{ providerUid: OIDC.uid, externalKey: "sub-old" }],
       },
       {
         id: bound.id,

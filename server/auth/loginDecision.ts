@@ -1,3 +1,5 @@
+import type { RejectedKey } from "../../db/models/identity";
+
 export type ExternalIdentityKind = "ldap" | "oidc" | "oauth";
 
 export interface ExternalLogin {
@@ -19,7 +21,7 @@ export interface PlaceholderFact {
   placeholderEmail: string;
   externalKey: string | null;
   pinnedProviderUids: string[];
-  rejectedKeys: string[];
+  rejectedKeys: RejectedKey[];
 }
 
 export interface LoginFacts {
@@ -48,6 +50,15 @@ export type LoginDecision =
 export function loginAddresses(email: string | string[]): string[] {
   const values = Array.isArray(email) ? email : [email];
   return [...new Set(values.filter(Boolean))];
+}
+
+export function rejectsKey(
+  rejectedKeys: RejectedKey[],
+  login: Pick<ExternalLogin, "providerUid" | "externalKey">,
+): boolean {
+  return rejectedKeys.some(
+    (key) => key.providerUid === login.providerUid && key.externalKey === login.externalKey,
+  );
 }
 
 export function decideLogin(
@@ -81,7 +92,7 @@ export function decideLogin(
         p.externalKey === null &&
         addresses.includes(p.placeholderEmail) &&
         p.pinnedProviderUids.includes(login.providerUid) &&
-        !p.rejectedKeys.includes(login.externalKey) &&
+        !rejectsKey(p.rejectedKeys, login) &&
         usersNamedBy(p.placeholderEmail).size === 1,
     )
     .sort((a, b) => a.id - b.id);
