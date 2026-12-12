@@ -14,6 +14,7 @@
         <div class="ml-auto flex items-center gap-2">
           <UIRemoveProviderConfirm
             :name="provider.label"
+            :uid="provider.uid"
             as-icon
             @remove="$emit('remove')"
           />
