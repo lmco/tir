@@ -1249,6 +1249,7 @@ import inflection from "inflection";
 import { DateTime } from "luxon";
 import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
 import { useAliasStore } from "~/stores/AliasStorage";
+import { compareInstantsUnreadableLast } from "~/utils/instantSort";
 const aliasStore = useAliasStore();
 const route = useRoute();
 const router = useRouter();
@@ -1650,11 +1651,9 @@ function sortTable(column) {
       nameA.value = a.owner.email.toUpperCase(); // ignore upper and lowercase
       nameB.value = b.owner.email.toUpperCase(); // ignore upper and lowercase
     } else if (column === "Created") {
-      nameA.value = Date.parse(a.creationDate);
-      nameB.value = Date.parse(b.creationDate);
+      return compareInstantsUnreadableLast(a.creationDate, b.creationDate, typeCount.value !== 0);
     } else if (column === "Update") {
-      nameA.value = Date.parse(a.lastUpdate);
-      nameB.value = Date.parse(b.lastUpdate);
+      return compareInstantsUnreadableLast(a.lastUpdate, b.lastUpdate, typeCount.value !== 0);
     }
     if (nameA.value < nameB.value) {
       if (typeCount.value === 0) {
