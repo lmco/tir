@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { assertEmailVerified } from "../../../server/auth/authProvider";
+import { emailVerifiedClaim } from "../../../server/auth/authProvider";
 import { fetchPages } from "../../../server/auth/oauthAuthProvider";
 import { GroupClaimExtractor } from "../../../server/auth/groupClaimExtractor";
 
@@ -27,34 +27,20 @@ vi.mock("../../../server/utils/logger", () => ({
   },
 }));
 
-describe("assertEmailVerified", () => {
-  test("allows claims when required is false", () => {
-    expect(() => assertEmailVerified({ email_verified: false }, false)).not.toThrow();
+describe("emailVerifiedClaim", () => {
+  test("reads true and the string 'true' as verified", () => {
+    expect(emailVerifiedClaim({ email_verified: true })).toBe(true);
+    expect(emailVerifiedClaim({ email_verified: "true" })).toBe(true);
   });
 
-  test("allows verified boolean true", () => {
-    expect(() => assertEmailVerified({ email_verified: true }, true)).not.toThrow();
+  test("reads a missing claim as saying nothing", () => {
+    expect(emailVerifiedClaim({})).toBeNull();
+    expect(emailVerifiedClaim({ email_verified: undefined })).toBeNull();
   });
 
-  test("allows verified string 'true'", () => {
-    expect(() => assertEmailVerified({ email_verified: "true" }, true)).not.toThrow();
-  });
-
-  test("allows missing email_verified claim", () => {
-    expect(() => assertEmailVerified({}, true)).not.toThrow();
-    expect(() => assertEmailVerified({ email_verified: undefined }, true)).not.toThrow();
-  });
-
-  test("rejects verified boolean false", () => {
-    expect(() => assertEmailVerified({ email_verified: false }, true)).toThrow(
-      "The identity provider has not verified this email address.",
-    );
-  });
-
-  test("rejects unverified string values", () => {
-    expect(() => assertEmailVerified({ email_verified: "false" }, true)).toThrow(
-      "The identity provider has not verified this email address.",
-    );
+  test("reads false and any other value as unverified", () => {
+    expect(emailVerifiedClaim({ email_verified: false })).toBe(false);
+    expect(emailVerifiedClaim({ email_verified: "false" })).toBe(false);
   });
 });
 

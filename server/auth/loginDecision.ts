@@ -34,6 +34,7 @@ export interface LoginFacts {
 export type LoginRejection =
   | "noEmail"
   | "addressHeldByTwoUsers"
+  | "addressUnverified"
   | "accountCreationOff"
   | "providerDisabled";
 
@@ -97,6 +98,7 @@ export function decideLogin(
   if (holders.length > 1) return { outcome: "rejected", reason: "addressHeldByTwoUsers" };
   if (holders.length === 1) return { outcome: "connectRequired", userId: holders[0] };
 
+  if (addressUnverified) return { outcome: "rejected", reason: "addressUnverified" };
   if (!facts.createAccounts) return { outcome: "rejected", reason: "accountCreationOff" };
   return { outcome: "create", email: primary };
 }

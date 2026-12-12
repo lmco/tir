@@ -68,6 +68,11 @@ describe("known: provider and key already resolve to an Identity", () => {
     );
     expect(decision).toEqual({ outcome: "known", identityId: 7, userId: ALICE });
   });
+
+  test("signs in when the provider reports the address unverified, with the setting on", () => {
+    const decision = decideLogin(login({ emailVerified: false }), facts({ knownIdentity }));
+    expect(decision).toEqual({ outcome: "known", identityId: 7, userId: ALICE });
+  });
 });
 
 describe("bind: the first login through a pinned provider", () => {
@@ -202,6 +207,11 @@ describe("connect required: the email matches an existing User", () => {
     expect(decision).toEqual(connectTo(ALICE));
   });
 
+  test("also when the provider reports the address unverified, with the setting on", () => {
+    const decision = decideLogin(login({ emailVerified: false }), facts({ emailOwners: [alice] }));
+    expect(decision).toEqual(connectTo(ALICE));
+  });
+
   test("an unbound placeholder of one User and the email of another bind nothing and point at the other User", () => {
     const bobHoldsAlicesAddress = placeholder({ UserId: BOB });
     const decision = decideLogin(
@@ -265,6 +275,29 @@ describe("an unrecognised identity whose email matches nothing", () => {
   test("is rejected when the switch is off", () => {
     const decision = decideLogin(login(), facts({ createAccounts: false }));
     expect(decision).toEqual(rejected("accountCreationOff"));
+  });
+
+  test("is rejected with the switch on when the provider reports the address unverified, with the setting on", () => {
+    const decision = decideLogin(login({ emailVerified: false }), facts());
+    expect(decision).toEqual(rejected("addressUnverified"));
+  });
+
+  test("is rejected as unverified before the switch is looked at", () => {
+    const decision = decideLogin(login({ emailVerified: false }), facts({ createAccounts: false }));
+    expect(decision).toEqual(rejected("addressUnverified"));
+  });
+
+  test("gets an account on an unverified address when the provider's verified-email setting is off", () => {
+    const decision = decideLogin(
+      login({ emailVerified: false }),
+      facts({ requireVerifiedEmail: false }),
+    );
+    expect(decision).toEqual({ outcome: "create", email: "alice@example.org" });
+  });
+
+  test("gets an account on an address the provider says nothing about", () => {
+    const decision = decideLogin(login({ emailVerified: null }), facts());
+    expect(decision).toEqual({ outcome: "create", email: "alice@example.org" });
   });
 
   test("is rejected when the profile has no email", () => {

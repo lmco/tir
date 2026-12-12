@@ -1,10 +1,5 @@
 import { H3Event, H3Error, getQuery } from "h3";
-import {
-  AuthProvider,
-  assertEmailVerified,
-  emailVerifiedClaim,
-  noEmailWarning,
-} from "./authProvider";
+import { AuthProvider, emailVerifiedClaim, testLoginWarning } from "./authProvider";
 import type { ExternalLoginProfile } from "./externalLogin";
 import type { TestLoginResult } from "./authProvider";
 import { redirectState, type RedirectPurpose } from "./redirectState";
@@ -134,7 +129,6 @@ export class OAuthAuthProvider extends AuthProvider {
       const token = await this.exchangeToken(code, "post");
       const userInfo = await this.fetchUserInfo(this.config.userInfoUrl, token);
       profile = extractCustomProfile(userInfo);
-      assertEmailVerified(userInfo, this.config.requireVerifiedEmail);
       userGroups = extractClaimGroups(userInfo, this.config.groupClaimPath);
     }
 
@@ -179,7 +173,7 @@ export class OAuthAuthProvider extends AuthProvider {
       groups: userGroups,
       userRoleId,
       denied,
-      warning: noEmailWarning(profile.email),
+      warning: testLoginWarning(profile, this.config.requireVerifiedEmail),
     };
   }
 
@@ -262,9 +256,6 @@ export class OAuthAuthProvider extends AuthProvider {
     const res = await fetch(`${api}/user`, { headers: bearerHeaders(token) });
     if (!res.ok) throw new Error("Failed to fetch GitLab user info.");
     const u = await res.json();
-    if (u.email && this.config.requireVerifiedEmail && !u.confirmed_at) {
-      throw new Error("GitLab has not confirmed this user's email address.");
-    }
     return {
       externalKey: accountId(u.id, "GitLab"),
       email: u.email ?? "",

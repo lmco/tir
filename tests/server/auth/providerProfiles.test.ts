@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { NO_EMAIL_TEST_WARNING } from "../../../server/auth/authProvider";
+import {
+  NO_EMAIL_TEST_WARNING,
+  UNVERIFIED_EMAIL_TEST_WARNING,
+} from "../../../server/auth/authProvider";
 import { LDAPAuthProvider } from "../../../server/auth/ldapAuthProvider";
 import { OAuthAuthProvider } from "../../../server/auth/oauthAuthProvider";
 import { OIDCAuthProvider } from "../../../server/auth/oidcAuthProvider";
@@ -299,7 +302,7 @@ describe("an address the provider reports as unverified, with the setting on", (
     );
   });
 
-  test("rejects an OIDC login before the Identity lookup, so a known key does not sign in", async () => {
+  const oidc = async (requireVerifiedEmail = true) => {
     const provider = new OIDCAuthProvider({
       id: "oidc-1",
       uid: "uid-oidc",
@@ -309,19 +312,15 @@ describe("an address the provider reports as unverified, with the setting on", (
       groupMappings: "",
       groupClaimType: "claim",
       groupClaimPath: "groups",
-      requireVerifiedEmail: true,
+      requireVerifiedEmail,
+      createAccounts: true,
     } as any);
     (provider as any).cachedMetadata = {};
     await provider.init();
-    const login = finalizedLogin(provider);
-
-    await expect(provider.handleCallback(event())).rejects.toThrow("not verified");
-
-    expect(login()).toBeUndefined();
-  });
-
-  test("rejects a custom OAuth login before the Identity lookup", async () => {
-    const provider = new OAuthAuthProvider({
+    return provider;
+  };
+  const customOauth = (requireVerifiedEmail = true) =>
+    new OAuthAuthProvider({
       id: "oauth-1",
       uid: "uid-oauth",
       label: "Custom",
@@ -330,13 +329,85 @@ describe("an address the provider reports as unverified, with the setting on", (
       userInfoUrl: "https://idp.example.com/userinfo",
       groupMappings: "",
       groupClaimPath: "",
-      requireVerifiedEmail: true,
+      requireVerifiedEmail,
+      createAccounts: true,
     } as any);
+  const gitlab = (requireVerifiedEmail = true) => {
+    userInfo.body = { id: 7, email: "fry@planetexpress.com", confirmed_at: null, username: "fry" };
+    return new OAuthAuthProvider({
+      id: "oauth-2",
+      uid: "uid-gitlab",
+      label: "GitLab",
+      providerType: "gitlab",
+      baseUrl: "https://gitlab.example.com",
+      groupMappings: "",
+      groupClaimPath: "",
+      requireVerifiedEmail,
+      createAccounts: true,
+    } as any);
+  };
+
+  test("passes an OIDC login on to the Identity lookup with the address marked unverified", async () => {
+    const provider = await oidc();
     const login = finalizedLogin(provider);
 
-    await expect(provider.handleCallback(event())).rejects.toThrow("not verified");
+    await provider.handleCallback(event());
 
-    expect(login()).toBeUndefined();
+    expect(login()).toEqual([
+      expect.objectContaining({ externalKey: "sub-1", emailVerified: false }),
+      { requireVerifiedEmail: true, createAccounts: true },
+    ]);
+  });
+
+  test("passes a custom OAuth login on to the Identity lookup with the address marked unverified", async () => {
+    const provider = customOauth();
+    const login = finalizedLogin(provider);
+
+    await provider.handleCallback(event());
+
+    expect(login()).toEqual([
+      expect.objectContaining({ externalKey: "acct-7", emailVerified: false }),
+      { requireVerifiedEmail: true, createAccounts: true },
+    ]);
+  });
+
+  test("passes a GitLab login whose address GitLab has not confirmed on to the Identity lookup", async () => {
+    const provider = gitlab();
+    const login = finalizedLogin(provider);
+
+    await provider.handleCallback(event());
+
+    expect(login()?.[0]).toMatchObject({ externalKey: "7", emailVerified: false });
+  });
+
+  test.each([
+    ["OIDC", () => oidc()],
+    ["custom OAuth", async () => customOauth()],
+    ["GitLab", async () => gitlab()],
+  ])("in %s Test Login warns a first login cannot create or connect", async (_name, provider) => {
+    expect(await (await provider()).handleTestCallback(event())).toMatchObject({
+      email: "fry@planetexpress.com",
+      denied: false,
+      warning: UNVERIFIED_EMAIL_TEST_WARNING,
+    });
+  });
+
+  test.each([
+    ["OIDC", () => oidc(false)],
+    ["custom OAuth", async () => customOauth(false)],
+    ["GitLab", async () => gitlab(false)],
+  ])("in %s Test Login gives no warning with the setting off", async (_name, provider) => {
+    const result = await (await provider()).handleTestCallback(event());
+
+    expect(result.warning).toBeUndefined();
+  });
+
+  test("in Test Login with no email warns about the missing address only", async () => {
+    delete userInfo.body.email;
+
+    expect(await customOauth().handleTestCallback(event())).toMatchObject({
+      warning: NO_EMAIL_TEST_WARNING,
+    });
   });
 });
 

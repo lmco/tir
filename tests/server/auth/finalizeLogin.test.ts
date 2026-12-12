@@ -229,6 +229,48 @@ describe("a provider with its create-accounts switch off", () => {
   });
 });
 
+describe("a login whose address the provider reports unverified, with the setting on", () => {
+  const unverified = { emailVerified: false };
+  const settingOn = { requireVerifiedEmail: true };
+
+  test("signs in when its key is already known", async () => {
+    const fry = await knownAccount(FRY, USER);
+
+    const { user } = await provider.signIn(unverified, settingOn);
+
+    expect(user.id).toBe(fry.id);
+  });
+
+  test("that matches nobody is refused and creates no account, with the create switch on", async () => {
+    await expect(provider.signIn(unverified, settingOn)).rejects.toThrow(
+      "The sign-in provider has not verified this email address. Verify it with the provider and sign in again.",
+    );
+
+    expect(await db.User.count()).toBe(0);
+    expect(await db.Identity.count()).toBe(0);
+    streamed({ detail: { authMethod: "ldap", reason: "address unverified" } });
+  });
+
+  test("whose address is an existing account's email asks to connect", async () => {
+    await db.addUser({ email: FRY });
+
+    await expect(provider.signIn(unverified, settingOn)).rejects.toThrow(
+      authProvider.CONNECT_REQUIRED_REFUSAL,
+    );
+  });
+
+  test("never binds a placeholder", async () => {
+    const fry = await db.addUser({ email: FRY });
+    await placeholderFor(fry);
+
+    await expect(provider.signIn(unverified, settingOn)).rejects.toThrow(
+      authProvider.CONNECT_REQUIRED_REFUSAL,
+    );
+
+    expect(await db.Identity.count({ where: { externalKey: DN } })).toBe(0);
+  });
+});
+
 describe("a first external login that binds a placeholder", () => {
   test("writes the bind as a system event on the account, with the login entry and the session", async () => {
     const fry = await db.addUser({ email: FRY });

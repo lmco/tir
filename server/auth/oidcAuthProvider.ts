@@ -2,12 +2,7 @@ import { webcrypto } from "crypto";
 import https from "node:https";
 import http from "node:http";
 import { H3Error } from "h3";
-import {
-  AuthProvider,
-  assertEmailVerified,
-  emailVerifiedClaim,
-  noEmailWarning,
-} from "./authProvider";
+import { AuthProvider, emailVerifiedClaim, testLoginWarning } from "./authProvider";
 import type { TestLoginResult } from "./authProvider";
 import { GroupClaimExtractor } from "./groupClaimExtractor";
 import { redirectState, type RedirectPurpose } from "./redirectState";
@@ -215,8 +210,6 @@ export class OIDCAuthProvider extends AuthProvider {
     const name = typeof idTokenClaims.name === "string" ? idTokenClaims.name : null;
     const emailVerified = emailVerifiedClaim(idTokenClaims);
 
-    assertEmailVerified(idTokenClaims, config.requireVerifiedEmail);
-
     return { sub, email, emailVerified, firstName, lastName, name, groups, userRoleId };
   }
 
@@ -248,7 +241,8 @@ export class OIDCAuthProvider extends AuthProvider {
 
   async handleTestCallback(event: AuthEvent): Promise<TestLoginResult> {
     const config = this.config;
-    const { email, firstName, lastName, groups, userRoleId } = await this.resolveFromTokens(event);
+    const { email, emailVerified, firstName, lastName, groups, userRoleId } =
+      await this.resolveFromTokens(event);
     const denied = (config.groupMappings || "").length > 0 && userRoleId === null;
 
     return {
@@ -259,7 +253,7 @@ export class OIDCAuthProvider extends AuthProvider {
       groups,
       userRoleId,
       denied,
-      warning: noEmailWarning(email),
+      warning: testLoginWarning({ email, emailVerified }, config.requireVerifiedEmail),
     };
   }
 }

@@ -148,8 +148,9 @@
             v-model="provider.requireVerifiedEmail"
           />
           <p class="text-xs text-gray-400">
-            Rejects sign-in when the provider reports the email as unverified. Turn off only for a provider
-            that never verifies emails, since an unverified address can match an existing TIR account.
+            An address the provider reports as unverified neither connects to an existing account by its email
+            nor creates an account. A login already connected to an account still signs in. Turn off only for a
+            provider that never verifies emails.
           </p>
         </div>
       </div>
