@@ -108,7 +108,12 @@ export function identitiesAfterReset<T extends GuardIdentity>(
 export function guardAfterReset(state: GuardState, plan: ResetPlan): GuardState {
   const admins = state.admins.map((admin) =>
     admin.id === plan.userId
-      ? { ...admin, Identities: identitiesAfterReset(admin.Identities, plan) }
+      ? {
+          ...admin,
+          Identities: identitiesAfterReset(admin.Identities, plan).filter(
+            (identity) => identity.id !== plan.identityId,
+          ),
+        }
       : admin,
   );
   return { admins, available: state.available };

@@ -354,9 +354,44 @@ describe("decideReset and the lockout guard", () => {
     expect(decide(owned, { keep: [2], guard: adminsOf(owned) }).outcome).toBe("reset");
   });
 
-  test("counts the unbound placeholder at an enabled pinned provider as a way in", () => {
+  test("refuses the only Admin resetting their own placeholder bound at an enabled provider", () => {
     const owned = [wronglyBound(), localAt(2, SINCE_IN_UTC, SINCE_IN_UTC)];
+    expect(decide(owned, { guard: adminsOf(owned) })).toEqual({
+      outcome: "refused",
+      reason: "lockoutGuard",
+      keepable: [],
+    });
+  });
+
+  test("lets the only Admin keep a sign-in added since the bind to pass, at an enabled provider", () => {
+    const owned = [wronglyBound(), connectedAt(2, SINCE_IN_UTC)];
+    expect(decide(owned, { guard: adminsOf(owned) })).toEqual({
+      outcome: "refused",
+      reason: "lockoutGuard",
+      keepable: [2],
+    });
+    expect(decide(owned, { keep: [2], guard: adminsOf(owned) }).outcome).toBe("reset");
+  });
+
+  test("allows the only Admin's own reset with a working password set before the bind", () => {
+    const owned = [wronglyBound(), localAt(2, BEFORE_IN_UTC, BEFORE_IN_UTC)];
     expect(decide(owned, { guard: adminsOf(owned) }).outcome).toBe("reset");
+  });
+
+  test("still counts another unbound placeholder of the Admin at an enabled pinned provider", () => {
+    const waiting = candidate({ id: 2, placeholder: true, pinnedProviderUids: [LDAP] });
+    const owned = [wronglyBound(), waiting];
+    expect(decide(owned, { guard: adminsOf(owned) }).outcome).toBe("reset");
+  });
+
+  test("allows an Admin's own reset at an enabled provider while a second Admin can sign in", () => {
+    const owned = [wronglyBound()];
+    const second = {
+      id: OTHER_ADMIN,
+      UserRoleId: ADMIN,
+      Identities: [candidate({ id: 9, UserId: OTHER_ADMIN, kind: "local", secret: SECRET })],
+    };
+    expect(decide(owned, { guard: adminsOf(owned, [second]) }).outcome).toBe("reset");
   });
 
   test("allows the reset while another Admin can still sign in", () => {
@@ -380,14 +415,14 @@ describe("decideReset and the lockout guard", () => {
   });
 
   test("leaves the role out of the plan", () => {
-    const owned = [wronglyBound()];
+    const owned = [wronglyBound(), localAt(2, BEFORE_IN_UTC, BEFORE_IN_UTC)];
     const plan = planOf(decide(owned, { guard: adminsOf(owned) }));
     expect(Object.keys(plan).some((key) => /role/i.test(key))).toBe(false);
   });
 });
 
 describe("guardAfterReset", () => {
-  test("unbinds the placeholder, drops removed sign-ins and clears passwords of that account only", () => {
+  test("leaves out the placeholder being reset, drops removed sign-ins and clears passwords of that account only", () => {
     const owned = [
       wronglyBound(),
       connectedAt(2, SINCE_IN_UTC),
@@ -404,7 +439,6 @@ describe("guardAfterReset", () => {
     const after = guardAfterReset(guard, plan);
 
     expect(after.admins[0].Identities.map((i) => [i.id, i.providerUid, i.secret])).toEqual([
-      [1, null, null],
       [3, null, null],
     ]);
     expect(after.admins[1]).toBe(other);
@@ -431,6 +465,19 @@ describe("a non-Admin account", () => {
       id: OTHER_ADMIN,
       UserRoleId: ADMIN,
       Identities: [candidate({ id: 9, UserId: OTHER_ADMIN, kind: "local", secret: SECRET })],
+    };
+    const guard = { admins: [admin], available: AVAILABLE };
+    expect(decide(owned, { guard }).outcome).toBe("reset");
+  });
+
+  test("is reset at an enabled provider while the only Admin's way in is a waiting placeholder", () => {
+    const owned = [wronglyBound()];
+    const admin = {
+      id: OTHER_ADMIN,
+      UserRoleId: ADMIN,
+      Identities: [
+        candidate({ id: 9, UserId: OTHER_ADMIN, placeholder: true, pinnedProviderUids: [OIDC] }),
+      ],
     };
     const guard = { admins: [admin], available: AVAILABLE };
     expect(decide(owned, { guard }).outcome).toBe("reset");

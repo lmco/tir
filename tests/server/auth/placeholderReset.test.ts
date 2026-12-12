@@ -360,6 +360,20 @@ describe("resetPlaceholder", () => {
     expect(result.summary.sessionsEnded).toBe(1);
   });
 
+  test("refuses, and writes nothing, the only Admin's own reset at an enabled provider", async () => {
+    const admin = await db.addUser({ email: "admin@test", UserRoleId: ADMIN });
+    const placeholder = await wronglyBoundPlaceholder(admin);
+    await sessionOf(admin);
+    const before = await snapshot();
+
+    expect(await runReset(admin, placeholder.id)).toEqual({
+      outcome: "refused",
+      reason: "lockoutGuard",
+      keepable: [],
+    });
+    expect(await snapshot()).toEqual(before);
+  });
+
   test("refuses, and writes nothing, when no Admin could sign in afterwards", async () => {
     const admin = await db.addUser({ email: "admin@test", UserRoleId: ADMIN });
     const placeholder = await wronglyBoundPlaceholder(admin, {

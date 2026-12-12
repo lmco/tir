@@ -365,6 +365,29 @@ describe("GET /api/users/:id/identities/:identityId/reset", () => {
     expect(await db.auditEntries()).toEqual([]);
   });
 
+  test("refuses the only Admin's own reset at an enabled provider, and keeping a sign-in added since passes", async () => {
+    const only = await db.addUser({ email: "only@test", UserRoleId: ADMIN });
+    const placeholder = await wronglyBound(only);
+    const added = await at(
+      await db.Identity.create({
+        UserId: only.id,
+        kind: "ldap",
+        providerUid: LDAP.uid,
+        externalKey: "uid=only",
+        boundAt: SINCE,
+      }),
+      SINCE,
+    );
+
+    const refusal = await previewBy(only, only, placeholder.id).catch((error) => error);
+    expect([refusal.statusCode, refusal.statusMessage]).toEqual([400, LOCKOUT]);
+    expect(refusal.data.keepable.map((identity: { id: number }) => identity.id)).toEqual([
+      added.id,
+    ]);
+    const kept = await previewBy(only, only, placeholder.id, String(added.id));
+    expect(kept).toMatchObject({ keptIds: [added.id], ownAccount: true });
+  });
+
   test("is only for an Admin", async () => {
     const { ann, placeholder } = await scene();
     expect((await statusOf(previewBy(ann, ann, placeholder.id)))[0]).toBe(403);
@@ -512,6 +535,49 @@ describe("POST /api/users/:id/identities/:identityId/reset", () => {
 
     expect(await resetBy(own, own, placeholder.id)).toEqual({ success: true, signedOut: true });
     expect(await db.Session.count({ where: { UserId: own.id } })).toBe(0);
+  });
+
+  test("the only Admin with a password set before the bind resets their own placeholder", async () => {
+    const only = await db.addUser({ email: "only@test", UserRoleId: ADMIN });
+    const placeholder = await wronglyBound(only);
+    await at(
+      await db.Identity.create({
+        UserId: only.id,
+        kind: "local",
+        secret: SECRET,
+        passwordChangedAt: BEFORE,
+      }),
+      BEFORE,
+    );
+
+    expect(await resetBy(only, only, placeholder.id)).toEqual({ success: true, signedOut: true });
+  });
+
+  test("an Admin resets the placeholder of the sole other Admin", async () => {
+    const resetter = await admin();
+    const other = await db.addUser({ email: "other@test", UserRoleId: ADMIN });
+    const placeholder = await wronglyBound(other);
+
+    expect(await resetBy(resetter, other, placeholder.id)).toEqual({
+      success: true,
+      signedOut: false,
+    });
+  });
+
+  test("is refused for the only Admin's own placeholder bound at an enabled provider, with a denied entry", async () => {
+    const only = await db.addUser({ email: "only@test", UserRoleId: ADMIN });
+    const placeholder = await wronglyBound(only);
+    const sessionId = await signedInAs(only);
+
+    expect(await statusOf(resetBy(only, only, placeholder.id))).toEqual([400, LOCKOUT]);
+    expect(await db.Identity.findByPk(placeholder.id)).toMatchObject({
+      providerUid: OIDC.uid,
+      externalKey: "sub-wrong-person",
+    });
+    expect(await db.Session.findByPk(sessionId)).not.toBeNull();
+    expect(await resetEntries()).toMatchObject([
+      { outcome: "denied", detail: { reason: "lockoutGuard", keep: [] } },
+    ]);
   });
 
   test("is refused when no Admin could sign in afterwards, with a denied entry", async () => {
