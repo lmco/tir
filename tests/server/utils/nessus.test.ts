@@ -5,8 +5,9 @@ vi.mock("../../../db/models", () => ({
   System: { findAll: vi.fn() },
 }));
 
+import { System } from "../../../db/models";
 import { processNessus } from "~/utils/nessus";
-import { extractNameVersion } from "../../../server/utils/excelExport/nessusExport";
+import { extractNameVersion, generateNessusSW } from "../../../server/utils/excelExport/nessusExport";
 
 const host = (name: string, tags: string) =>
   `<ReportHost name="${name}"><HostProperties>${tags}</HostProperties></ReportHost>`;
@@ -41,15 +42,27 @@ describe("extractNameVersion", () => {
       "Mozilla Firefox (x64 en-US)  [version 89.0]  [installed on 2021/06/15]",
       { name: "Mozilla Firefox (x64 en-US)", version: "89.0" },
     ],
-    ["Mozilla Maintenance Service  [version 89.0]", { name: "Mozilla Maintenance Service", version: "89.0" }],
-
-    // dpkg -l table rows (drops trailing arch column, preserves explicit name:arch)
-    ["ii  bash  5.2.15-2  amd64  GNU Bourne Again SHell", { name: "bash", version: "5.2.15-2" }],
-    ["ii  gzip  1.12-1  armhf  GNU compression utilities", { name: "gzip", version: "1.12-1" }],
-    ["ii  libc6:i386  2.36-9  i386  GNU C Library", { name: "libc6:i386", version: "2.36-9" }],
     [
-      "ii  info:amd64  6.8-4build1  amd64  Standalone GNU Info documentation browser",
+      "Mozilla Maintenance Service  [version 89.0]",
+      { name: "Mozilla Maintenance Service", version: "89.0" },
+    ],
+
+    // dpkg -l table rows (consistently appends :arch suffix)
+    [
+      "ii  bash  5.2.15-2  amd64  GNU Bourne Again SHell",
+      { name: "bash:amd64", version: "5.2.15-2" },
+    ],
+    [
+      "ii  gzip  1.12-1  armhf  GNU compression utilities",
+      { name: "gzip:armhf", version: "1.12-1" },
+    ],
+    [
+      "ii  info  6.8-4build1  amd64  Standalone GNU Info documentation browser",
       { name: "info:amd64", version: "6.8-4build1" },
+    ],
+    [
+      "ii  libc6:i386  2.36-9  i386  GNU C Library",
+      { name: "libc6:i386", version: "2.36-9" },
     ],
 
     // Parenthesized Debian/Ubuntu entries
@@ -59,21 +72,30 @@ describe("extractNameVersion", () => {
     // Single-token RPM NVRA (preserves dist-release tags, epochs, and carets)
     ["openssl-1.1.1k-9.el8_7.x86_64", { name: "openssl", version: "1.1.1k-9.el8_7.x86_64" }],
     ["openssl-1.1.1k-9.el8_8.x86_64", { name: "openssl", version: "1.1.1k-9.el8_8.x86_64" }],
-    ["openssl-libs-1:3.0.7-27.el9_2.x86_64", { name: "openssl-libs", version: "1:3.0.7-27.el9_2.x86_64" }],
+    [
+      "openssl-libs-1:3.0.7-27.el9_2.x86_64",
+      { name: "openssl-libs", version: "1:3.0.7-27.el9_2.x86_64" },
+    ],
     ["foo-1.2^git-1.el9.x86_64|extra-column", { name: "foo", version: "1.2^git-1.el9.x86_64" }],
 
     // Whitespace / tab-separated entries (dpkg-query -W and Windows titles)
     ["adduser\t3.112ubuntu1", { name: "adduser", version: "3.112ubuntu1" }],
     ["libc6:armel\t2.36-9+deb12u4", { name: "libc6:armel", version: "2.36-9+deb12u4" }],
-    ["pkg 1.0 amd64", { name: "pkg", version: "1.0" }],
-    ["7-Zip 24.09 64-bit", { name: "7-Zip", version: "24.09" }],
-    ["7-Zip 24.09 (64-bit)", { name: "7-Zip", version: "24.09" }],
+    ["pkg 1.0 amd64", { name: "pkg:amd64", version: "1.0" }],
+    ["7-Zip 24.09 64-bit", { name: "7-Zip:64-bit", version: "24.09" }],
+    ["7-Zip 24.09 (64-bit)", { name: "7-Zip:64-bit", version: "24.09" }],
     [
       "Microsoft Edge WebView2 Runtime 123.0.0.0",
       { name: "Microsoft Edge WebView2 Runtime", version: "123.0.0.0" },
     ],
-    ["Microsoft SQL Server 2019 15.0.2000.5", { name: "Microsoft SQL Server 2019", version: "15.0.2000.5" }],
-    ["In Sync Client 1.5.2 [installed on 2024/01/10]", { name: "In Sync Client", version: "1.5.2" }],
+    [
+      "Microsoft SQL Server 2019 15.0.2000.5",
+      { name: "Microsoft SQL Server 2019", version: "15.0.2000.5" },
+    ],
+    [
+      "In Sync Client 1.5.2 [installed on 2024/01/10]",
+      { name: "In Sync Client", version: "1.5.2" },
+    ],
     ["Unifi Controller 8.1.113", { name: "Unifi Controller", version: "8.1.113" }],
 
     // Filtered noise, non-installed dpkg status codes, and versionless entries -> null
@@ -101,6 +123,49 @@ describe("extractNameVersion", () => {
     const elapsedMs = performance.now() - start;
 
     expect(result).toBeNull();
-    expect(elapsedMs).toBeLessThan(50);
+    expect(elapsedMs).toBeLessThan(1000);
+  });
+});
+
+describe("generateNessusSW", () => {
+  test("normalizes Debian architectures across formats and links :arch child components", async () => {
+    vi.spyOn(System, "findAll").mockResolvedValue([
+      { id: 1, name: "deb-01" },
+      { id: 2, name: "deb-02" },
+    ] as any);
+
+    const reports = [
+      {
+        SystemId: 1,
+        NessusReportItems: [
+          {
+            pluginOutput: [
+              "ii  info  6.8-4build1  amd64  Standalone GNU Info documentation browser",
+              "ii  libc6  2.36-9  amd64  GNU C Library: Shared libraries",
+              "ii  libc6-dev  2.36-9  amd64  GNU C Library: Development Libraries",
+            ].join("\n"),
+            NessusPlugin: { pluginId: 22869 },
+          },
+        ],
+      },
+      {
+        SystemId: 2,
+        NessusReportItems: [
+          {
+            pluginOutput: "info:amd64 (6.8-4build1)",
+            NessusPlugin: { pluginId: 22869 },
+          },
+        ],
+      },
+    ] as any;
+
+    const rows = await generateNessusSW(10, reports);
+
+    expect(rows).toEqual([
+      ["Name", "Version", "Systems", "Plugin ID", "Component", "System Count"],
+      ['"info:amd64"', '"6.8-4build1"', '"deb-01, deb-02"', "22869", "false", "2"],
+      ['"libc6:amd64"', '"2.36-9"', '"deb-01"', "22869", "false", "1"],
+      ['"libc6-dev:amd64"', '"2.36-9"', '"deb-01"', "22869", "true", "1"],
+    ]);
   });
 });

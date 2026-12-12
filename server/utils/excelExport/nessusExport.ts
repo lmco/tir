@@ -176,17 +176,13 @@ export async function generateNessusCsv(
 }
 
 function getNames(longName: string): string[] {
+  const { base, arch } = splitNameAndArch(longName);
+  const archSuffix = arch ? `:${arch}` : "";
+
   const names: string[] = [];
-  const splitName = longName.split("-");
+  const splitName = base.split("-");
   for (let i = splitName.length - 1; i >= 0; i--) {
-    let myName = "";
-    for (let j = 0; j <= i; j++) {
-      myName += splitName[j].replaceAll('"', "");
-      if (j < i) {
-        myName += "-";
-      }
-    }
-    names.push(myName);
+    names.push(splitName.slice(0, i + 1).join("-") + archSuffix);
   }
   return names;
 }
@@ -281,6 +277,15 @@ function appendArchToName(name: string, arch?: string): string {
   return cleanArch ? `${cleanName}:${cleanArch}` : cleanName;
 }
 
+function splitNameAndArch(quotedName: string): { base: string; arch: string } {
+  const unquoted = quotedName.replaceAll('"', "");
+  const colonIdx = unquoted.lastIndexOf(":");
+  if (colonIdx > 0) {
+    return { base: unquoted.slice(0, colonIdx), arch: unquoted.slice(colonIdx + 1) };
+  }
+  return { base: unquoted, arch: "" };
+}
+
 function stripTrailingBracketTag(input: string, prefixLower: string): string {
   if (!input.endsWith("]")) {
     return input;
@@ -343,7 +348,7 @@ function splitLastWhitespaceToken(input: string): { head: string; tail: string }
 }
 
 // Parses Nessus Plugin 22869 entries (dpkg -l, dpkg-query -W, RPM NVRA, and Windows titles),
-// preserving explicit name:arch qualifiers while stripping trailing architecture columns.
+// normalizing package names with a :arch suffix whenever an architecture is present.
 export function extractNameVersion(line: string): { name: string; version: string } | null {
   const rawTrimmed = line.trim();
   if (isKnownNoiseLine(rawTrimmed)) {
@@ -378,7 +383,10 @@ export function extractNameVersion(line: string): { name: string; version: strin
     const dpkgListColumnMatch = DPKG_COLUMN_REGEX.exec(cleanedEntry);
     if (dpkgListColumnMatch?.[1] && dpkgListColumnMatch[3]) {
       return {
-        name: appendArchToName(dpkgListColumnMatch[1], dpkgListColumnMatch[2]),
+        name: appendArchToName(
+          dpkgListColumnMatch[1],
+          dpkgListColumnMatch[2] ?? dpkgListColumnMatch[4],
+        ),
         version: dpkgListColumnMatch[3].trim(),
       };
     }
@@ -408,12 +416,20 @@ export function extractNameVersion(line: string): { name: string; version: strin
   }
 
   let workingEntry = cleanedEntry;
+  let inlineArch: string | undefined;
+
   const trailingSplit = splitLastWhitespaceToken(workingEntry);
-  if (
-    trailingSplit &&
-    (INLINE_ARCH_REGEX.test(trailingSplit.tail) || PAREN_ARCH_REGEX.test(trailingSplit.tail))
-  ) {
-    workingEntry = trailingSplit.head;
+  if (trailingSplit) {
+    if (INLINE_ARCH_REGEX.test(trailingSplit.tail)) {
+      inlineArch = trailingSplit.tail;
+      workingEntry = trailingSplit.head;
+    } else {
+      const parenMatch = PAREN_ARCH_REGEX.exec(trailingSplit.tail);
+      if (parenMatch?.[1]) {
+        inlineArch = parenMatch[1];
+        workingEntry = trailingSplit.head;
+      }
+    }
   }
 
   const versionSplit = splitLastWhitespaceToken(workingEntry);
@@ -430,7 +446,7 @@ export function extractNameVersion(line: string): { name: string; version: strin
       }
     }
     return {
-      name: rawName,
+      name: appendArchToName(rawName, inlineArch),
       version: versionSplit.tail,
     };
   }
@@ -522,14 +538,17 @@ function formatOutput(
   }
 
   softwareItems.sort((a, b) => {
-    if (a.name < b.name) {
-      return -1;
+    const aParts = splitNameAndArch(a.name);
+    const bParts = splitNameAndArch(b.name);
+    if (aParts.base !== bParts.base) {
+      return aParts.base < bParts.base ? -1 : 1;
     }
-    if (a.name > b.name) {
-      return 1;
+    if (aParts.arch !== bParts.arch) {
+      return aParts.arch < bParts.arch ? -1 : 1;
     }
     return 0;
   });
+
   return softwareItems;
 }
 
