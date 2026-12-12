@@ -428,7 +428,7 @@ export function extractNameVersion(line: string): { name: string; version: strin
   const firstToken = hasPipe ? cleanedEntry.split(/\s+/, 1)[0] : cleanedEntry;
   if (firstToken && !/\s/.test(firstToken)) {
     const rhelNvraMatch =
-      /^(?:(gpg-pubkey)-([0-9a-f]{8}-[0-9a-f]{8})|([a-z0-9_.+-]+)-((?:\d+:)?\d[\w.+~^]*-[\w.+~^]+))$/i.exec(
+      /^(?:(gpg-pubkey)-([0-9a-f]{8}-[0-9a-f]{8})|([a-z0-9_.+-]+)-((?:\d+:)?[a-z0-9][\w.+~^]*-[\w.+~^]+))$/i.exec(
         firstToken,
       );
     if (rhelNvraMatch?.[1] && rhelNvraMatch[2]) {
@@ -449,9 +449,16 @@ export function extractNameVersion(line: string): { name: string; version: strin
   }
 
   let workingEntry = cleanedEntry;
+  let trailingBuildSuffix = "";
+
   const trailingSplit = splitLastWhitespaceToken(workingEntry);
-  if (trailingSplit && INLINE_ARCH_REGEX.test(trailingSplit.tail)) {
-    workingEntry = trailingSplit.head;
+  if (trailingSplit) {
+    if (INLINE_ARCH_REGEX.test(trailingSplit.tail) || PAREN_ARCH_REGEX.test(trailingSplit.tail)) {
+      workingEntry = trailingSplit.head;
+    } else if (/^\(\d[\w.+~^-]*\)$/.test(trailingSplit.tail)) {
+      trailingBuildSuffix = ` ${trailingSplit.tail}`;
+      workingEntry = trailingSplit.head;
+    }
   }
 
   const versionSplit = splitLastWhitespaceToken(workingEntry);
@@ -461,23 +468,52 @@ export function extractNameVersion(line: string): { name: string; version: strin
     !INLINE_ARCH_REGEX.test(versionSplit.tail)
   ) {
     const rawName = versionSplit.head;
-    if (!/^[^\s:]+(?::[a-z0-9_-]+)?$/i.test(rawName)) {
-      return null;
-    }
-    const colonIdx = rawName.lastIndexOf(":");
-    if (colonIdx > 0) {
-      const potentialArch = rawName.slice(colonIdx + 1);
-      if (INLINE_ARCH_REGEX.test(potentialArch)) {
-        return {
-          name: appendArchToName(rawName.slice(0, colonIdx), potentialArch),
-          version: versionSplit.tail,
-        };
+    const fullVersion = `${versionSplit.tail}${trailingBuildSuffix}`;
+
+    if (!/\s/.test(rawName)) {
+      if (rawName.endsWith(":")) {
+        return null;
       }
-      return null;
+      const colonIdx = rawName.lastIndexOf(":");
+      if (colonIdx > 0) {
+        const potentialArch = rawName.slice(colonIdx + 1);
+        if (INLINE_ARCH_REGEX.test(potentialArch)) {
+          return {
+            name: appendArchToName(rawName.slice(0, colonIdx), potentialArch),
+            version: fullVersion,
+          };
+        }
+        return null;
+      }
+      return {
+        name: rawName,
+        version: fullVersion,
+      };
     }
+
+    if (/\d[._-]\d/.test(versionSplit.tail) && !rawName.endsWith(":")) {
+      return {
+        name: rawName,
+        version: fullVersion,
+      };
+    }
+  }
+
+  const hasUnbalancedBrackets =
+    cleanedEntry.split("[").length !== cleanedEntry.split("]").length ||
+    cleanedEntry.split("(").length !== cleanedEntry.split(")").length;
+
+  if (
+    cleanedEntry.length <= 512 &&
+    !hasUnbalancedBrackets &&
+    /\s/.test(cleanedEntry) &&
+    /^[a-z]/i.test(cleanedEntry) &&
+    !/^[uihrp][ncHiWtFU]\s+/i.test(cleanedEntry) &&
+    !/:\s/.test(cleanedEntry)
+  ) {
     return {
-      name: rawName,
-      version: versionSplit.tail,
+      name: cleanedEntry,
+      version: "",
     };
   }
 
