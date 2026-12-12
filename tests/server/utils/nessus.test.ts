@@ -117,6 +117,10 @@ describe("extractNameVersion", () => {
     ["Notepad++ (64-bit)", null],
     ["Notepad++ (64-bit x64)", null],
     ["Update for Microsoft Office 2016 (KB4011035) 64-Bit Edition", null],
+    [
+      "ii  adduser  3.112  add and remove users",
+      { name: "adduser", version: "3.112" },
+    ],
     ["", null],
   ])("parses %j -> %j", (input, expected) => {
     expect(extractNameVersion(input)).toEqual(expected);

@@ -265,7 +265,7 @@ const PAREN_ARCH_REGEX =
   /^\((64-bit|32-bit|x64|x86|amd64|arm64|aarch64|i386|i686)\)$/i;
 const DPKG_INSTALLED_PREFIX_REGEX = /^(?:ii|hi|ai)\s+/i;
 const DPKG_COLUMN_REGEX =
-  /^([^\s:]+)(?::([a-z0-9_-]+))?\s+((?:\d+:)?\d\S*)\s+([a-z0-9_-]+)(?:\s+.*)?$/i;
+  /^([^\s:]+)(?::([a-z0-9_-]+))?\s+((?:\d+:)?\d\S*)(?:\s+(amd64|x86_64|x64|i386|i686|x86|arm64|aarch64|armhf|armel|riscv64|ppc64el|s390x|all))?(?:\s+.*)?$/i;
 const VERSION_TOKEN_REGEX = /^v?\d[\w.+~^-]*$/i;
 
 function isKnownNoiseLine(line: string): boolean {
