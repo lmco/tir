@@ -242,7 +242,8 @@ export class OIDCAuthProvider extends AuthProvider {
       grantedRoleId: userRoleId,
       ...profile,
     };
-    return this.finalizeLogin(event, login, config.requireVerifiedEmail);
+    const { requireVerifiedEmail, createAccounts } = config;
+    return this.finalizeLogin(event, login, { requireVerifiedEmail, createAccounts });
   }
 
   async handleTestCallback(event: AuthEvent): Promise<TestLoginResult> {

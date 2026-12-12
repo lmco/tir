@@ -5,6 +5,7 @@ import { ADMIN, USER, authConfig, openIdentityDb, type IdentityDb } from "../hel
 
 type Profile = import("../../../server/auth/externalLogin").ExternalLoginProfile;
 type AuthProviderModule = typeof import("../../../server/auth/authProvider");
+type LoginPolicy = import("../../../server/auth/authProvider").LoginPolicy;
 
 const generalLog = vi.hoisted(() => {
   const logger = { info: vi.fn(), warning: vi.fn(), error: vi.fn(), debug: vi.fn() };
@@ -44,7 +45,12 @@ let db: IdentityDb;
 let authProvider: AuthProviderModule;
 let auditLogger: typeof import("../../../server/audit/auditLogger").auditLogger;
 let withLockoutGuardLock: typeof import("../../../server/auth/lockoutGuardLock").withLockoutGuardLock;
-let provider: { signIn: (fields?: Partial<Profile>) => Promise<{ sessionId: string; user: any }> };
+let provider: {
+  signIn: (
+    fields?: Partial<Profile>,
+    policy?: Partial<LoginPolicy>,
+  ) => Promise<{ sessionId: string; user: any }>;
+};
 
 beforeAll(async () => {
   db = await openIdentityDb();
@@ -57,8 +63,12 @@ beforeAll(async () => {
   class TestProvider extends authProvider.AuthProvider {
     init = () => Promise.resolve();
     authenticate = () => Promise.resolve(null);
-    signIn(fields: Partial<Profile> = {}) {
-      return this.finalizeLogin(request(), ldapLogin(fields), false);
+    signIn(fields: Partial<Profile> = {}, policy: Partial<LoginPolicy> = {}) {
+      return this.finalizeLogin(request(), ldapLogin(fields), {
+        requireVerifiedEmail: false,
+        createAccounts: true,
+        ...policy,
+      });
     }
   }
   provider = new TestProvider();
@@ -174,6 +184,49 @@ describe("a first external login that matches nothing", () => {
       expect(setCookie).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("a provider with its create-accounts switch off", () => {
+  const switchedOff = { createAccounts: false };
+
+  test("refuses a first login that matches nothing and creates no account", async () => {
+    await expect(provider.signIn({}, switchedOff)).rejects.toThrow(
+      "No account exists for this login. Ask an administrator to create one.",
+    );
+
+    expect(await db.User.count()).toBe(0);
+    expect(await db.Identity.count()).toBe(0);
+    expect(await sessions()).toBe(0);
+    streamed({ detail: { authMethod: "ldap", reason: "account creation off" } });
+  });
+
+  test("still binds an unbound placeholder", async () => {
+    const fry = await db.addUser({ email: FRY });
+    await placeholderFor(fry);
+
+    const { user } = await provider.signIn({}, switchedOff);
+
+    expect(user.id).toBe(fry.id);
+    expect(await actions()).toEqual(["identity.bind success", "auth.login success"]);
+  });
+
+  test("still signs in a known login", async () => {
+    const fry = await knownAccount(FRY, USER);
+
+    const { user } = await provider.signIn({}, switchedOff);
+
+    expect(user.id).toBe(fry.id);
+  });
+
+  test("still asks to connect a login whose address is an existing account's email", async () => {
+    await db.addUser({ email: FRY });
+
+    await expect(provider.signIn({}, switchedOff)).rejects.toThrow(
+      authProvider.CONNECT_REQUIRED_REFUSAL,
+    );
+
+    expect(await db.User.count()).toBe(1);
+  });
 });
 
 describe("a first external login that binds a placeholder", () => {

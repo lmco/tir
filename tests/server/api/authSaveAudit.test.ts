@@ -131,6 +131,27 @@ describe("saving the sign-in settings", () => {
     expect(await everythingWritten()).not.toContain(CLIENT_SECRET);
   });
 
+  test("loads a stored provider saved without the create-accounts switch as on", async () => {
+    await save({ oidc: [oidc({ secret: CLIENT_SECRET })] });
+
+    expect(await TirConfig.findOne({ where: { key: "auth:oidc:oidc-1:createAccounts" } })).toBe(
+      null,
+    );
+    expect((await loadAuthConfig()).oidc[0]).toMatchObject({ createAccounts: true });
+  });
+
+  test("writes provider.update with the create-accounts switch turned off", async () => {
+    await save({ oidc: [oidc({ secret: CLIENT_SECRET })] });
+
+    await save({ oidc: [oidc({ secretSet: true, createAccounts: false })] });
+
+    expect((await entries())[1]).toMatchObject({
+      action: "provider.update",
+      detail: { from: { createAccounts: true }, to: { createAccounts: false } },
+    });
+    expect((await loadAuthConfig()).oidc[0]).toMatchObject({ createAccounts: false });
+  });
+
   test("writes no entry for a provider that is sent back unchanged", async () => {
     await save({ oidc: [oidc({ secret: CLIENT_SECRET })] });
 

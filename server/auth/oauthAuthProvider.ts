@@ -163,7 +163,8 @@ export class OAuthAuthProvider extends AuthProvider {
       grantedRoleId: userRoleId,
       ...profile,
     };
-    return this.finalizeLogin(event, login, this.config.requireVerifiedEmail);
+    const { requireVerifiedEmail, createAccounts } = this.config;
+    return this.finalizeLogin(event, login, { requireVerifiedEmail, createAccounts });
   }
 
   async handleTestCallback(event: H3Event): Promise<TestLoginResult> {

@@ -71,6 +71,11 @@ export const BIND_RACE_REFUSAL =
 export const SIGN_IN_REMOVED_REFUSAL =
   "This sign-in was removed from its account while you signed in. Sign in again.";
 
+export interface LoginPolicy {
+  requireVerifiedEmail: boolean;
+  createAccounts: boolean;
+}
+
 const REJECTION_REFUSALS: Record<LoginRejection, { reason: string; message: string }> = {
   noEmail: {
     reason: "profile has no email address",
@@ -184,8 +189,9 @@ export abstract class AuthProvider {
   protected async finalizeLogin(
     event: AuthEvent,
     login: ExternalLoginProfile,
-    requireVerifiedEmail: boolean,
+    policy: LoginPolicy,
   ): Promise<{ sessionId: string; user: User; connect: string | null }> {
+    const { requireVerifiedEmail, createAccounts } = policy;
     const authMethod = login.kind;
     const triedName = loginAddresses(login.email)[0] ?? "";
     if (!login.providerUid) {
@@ -220,7 +226,7 @@ export abstract class AuthProvider {
       return User.sequelize!.transaction(async (transaction) => {
         const settings = {
           requireVerifiedEmail,
-          createAccounts: true,
+          createAccounts,
           available,
           underLockoutGuardLock,
         };

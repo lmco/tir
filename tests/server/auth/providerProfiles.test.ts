@@ -70,6 +70,7 @@ describe("an LDAP login", () => {
       password: "bind-password",
       baseDn: "ou=people",
       groupMappings: "",
+      createAccounts: true,
       ...overrides,
     } as any);
 
@@ -106,8 +107,18 @@ describe("an LDAP login", () => {
         groups: ["cn=crew"],
         grantedRoleId: null,
       },
-      false,
+      { requireVerifiedEmail: false, createAccounts: true },
     ]);
+  });
+
+  test("passes the provider's create-accounts switch", async () => {
+    directory.entries = [{ dn: DN, entryUUID: UUID, mail: "fry@planetexpress.com" }];
+    const provider = ldap("openldap", { createAccounts: false });
+    const login = finalizedLogin(provider);
+
+    await provider.authenticate(event(), { username: "fry", password: "pw" });
+
+    expect(login()?.[1]).toEqual({ requireVerifiedEmail: false, createAccounts: false });
   });
 
   test("asks for entryUUID by name as text, since a directory returns an operational attribute only then", async () => {
@@ -187,6 +198,7 @@ describe("an OIDC login", () => {
       groupClaimType: "claim",
       groupClaimPath: "groups",
       requireVerifiedEmail: true,
+      createAccounts: true,
       ...overrides,
     } as any);
     (provider as any).cachedMetadata = {};
@@ -224,8 +236,18 @@ describe("an OIDC login", () => {
         groups: [],
         grantedRoleId: null,
       },
-      true,
+      { requireVerifiedEmail: true, createAccounts: true },
     ]);
+  });
+
+  test("passes the provider's create-accounts switch", async () => {
+    const provider = oidc({ createAccounts: false });
+    await provider.init();
+    const login = finalizedLogin(provider);
+
+    await provider.handleCallback(event());
+
+    expect(login()?.[1]).toEqual({ requireVerifiedEmail: true, createAccounts: false });
   });
 
   test("with no email claim still reaches the Identity lookup, which decides by the key", async () => {
@@ -333,7 +355,7 @@ describe("a custom OAuth login", () => {
     );
   });
 
-  const oauth = () =>
+  const oauth = (overrides: Record<string, unknown> = {}) =>
     new OAuthAuthProvider({
       id: "oauth-1",
       uid: "uid-oauth",
@@ -344,6 +366,8 @@ describe("a custom OAuth login", () => {
       groupMappings: "",
       groupClaimPath: "",
       requireVerifiedEmail: false,
+      createAccounts: true,
+      ...overrides,
     } as any);
 
   test("passes the account id as the key", async () => {
@@ -365,8 +389,17 @@ describe("a custom OAuth login", () => {
         groups: [],
         grantedRoleId: null,
       },
-      false,
+      { requireVerifiedEmail: false, createAccounts: true },
     ]);
+  });
+
+  test("passes the provider's create-accounts switch", async () => {
+    const provider = oauth({ createAccounts: false });
+    const login = finalizedLogin(provider);
+
+    await provider.handleCallback(event());
+
+    expect(login()?.[1]).toEqual({ requireVerifiedEmail: false, createAccounts: false });
   });
 
   test("with no account id is refused before the Identity lookup", async () => {
