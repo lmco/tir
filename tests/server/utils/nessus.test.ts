@@ -104,7 +104,7 @@ describe("extractNameVersion", () => {
     ["un  apache2  <none>  <none>  (no description available)", null],
     ["info: No packages were enumerated", null],
     ["* Note: Partial scan results", null],
-    ["gpg-pubkey-fd431d51-4ae0493b", null],
+    ["gpg-pubkey-fd431d51-4ae0493b", { name: "gpg-pubkey", version: "fd431d51-4ae0493b" }],
     ["Notepad++ (64-bit)", null],
     ["Notepad++ (64-bit x64)", null],
     ["Update for Microsoft Office 2016 (KB4011035) 64-Bit Edition", null],

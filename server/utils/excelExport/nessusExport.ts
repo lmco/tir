@@ -405,15 +405,22 @@ const debianParenthesizedMatch =
       };
     }
   }
-  
+
   if (!/\s/.test(cleanedEntry)) {
-    const rhelNvraMatch = /^([a-z0-9_.+-]+)-((?:\d+:)?\d[\w.+~^]*-[\w.+~^]+)$/i.exec(
-      cleanedEntry,
-    );
+    const rhelNvraMatch =
+      /^(?:(gpg-pubkey)-([0-9a-f]{8}-[0-9a-f]{8})|([a-z0-9_.+-]+)-((?:\d+:)?\d[\w.+~^]*-[\w.+~^]+))$/i.exec(
+        cleanedEntry,
+      );
     if (rhelNvraMatch?.[1] && rhelNvraMatch[2]) {
       return {
         name: rhelNvraMatch[1],
         version: rhelNvraMatch[2],
+      };
+    }
+    if (rhelNvraMatch?.[3] && rhelNvraMatch[4]) {
+      return {
+        name: rhelNvraMatch[3],
+        version: rhelNvraMatch[4],
       };
     }
     return null;
