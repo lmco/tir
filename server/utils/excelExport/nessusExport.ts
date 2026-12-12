@@ -250,6 +250,8 @@ const NESSUS_NOISE_PATTERNS = [
   /^the following\b/i,
   /^here is\b/i,
   /^(?:list of )?installed (?:software|packages)\b/i,
+  /^total\s+(?:installed\s+)?(?:software|packages)\b/i,
+  /^packages\s+found\b/i,
   /^desired=/i,
   /^\|[/=|]/,
   /^\+{2,}-={2,}/,
@@ -392,14 +394,17 @@ export function extractNameVersion(line: string): { name: string; version: strin
     }
   }
 
-  const debianParenthesizedMatch = /^([^\s(:]+)(?::([a-z0-9_-]+))?\s*\(([^()]+)\)$/i.exec(
+const debianParenthesizedMatch = /^([^\s(:]+)(?::([a-z0-9_-]+))?\s*\(([^()]+)\)$/i.exec(
     cleanedEntry,
   );
   if (debianParenthesizedMatch?.[1] && debianParenthesizedMatch[3]) {
-    return {
-      name: appendArchToName(debianParenthesizedMatch[1], debianParenthesizedMatch[2]),
-      version: debianParenthesizedMatch[3].trim(),
-    };
+    const insideParens = debianParenthesizedMatch[3].trim();
+    if (!INLINE_ARCH_REGEX.test(insideParens)) {
+      return {
+        name: appendArchToName(debianParenthesizedMatch[1], debianParenthesizedMatch[2]),
+        version: insideParens,
+      };
+    }
   }
 
   if (!/\s/.test(cleanedEntry)) {
@@ -433,8 +438,15 @@ export function extractNameVersion(line: string): { name: string; version: strin
   }
 
   const versionSplit = splitLastWhitespaceToken(workingEntry);
-  if (versionSplit && VERSION_TOKEN_REGEX.test(versionSplit.tail)) {
+  if (
+    versionSplit &&
+    VERSION_TOKEN_REGEX.test(versionSplit.tail) &&
+    !INLINE_ARCH_REGEX.test(versionSplit.tail)
+  ) {
     const rawName = versionSplit.head;
+    if (rawName.endsWith(":")) {
+      return null;
+    }
     const colonIdx = rawName.lastIndexOf(":");
     if (colonIdx > 0) {
       const potentialArch = rawName.slice(colonIdx + 1);
