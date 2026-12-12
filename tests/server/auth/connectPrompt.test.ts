@@ -57,7 +57,10 @@ beforeAll(async () => {
     init = () => Promise.resolve();
     authenticate = () => Promise.resolve(null);
     signIn(event: any, fields: Partial<Profile> = {}) {
-      return this.finalizeLogin(event, oidcLogin(fields), false);
+      return this.finalizeLogin(event, oidcLogin(fields), {
+        requireVerifiedEmail: false,
+        createAccounts: true,
+      });
     }
   }
   external = new TestProvider();

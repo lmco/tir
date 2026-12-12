@@ -14,6 +14,7 @@
         <div class="ml-auto flex items-center gap-2">
           <UIRemoveProviderConfirm
             :name="provider.label"
+            :uid="provider.uid"
             as-icon
             @remove="$emit('remove')"
           />
@@ -190,6 +191,23 @@
           <p class="text-xs text-gray-400">
             Format: <code>fullDN:roleId</code> — pipe-separated. RoleId 1=Admin, 2=User. Leave empty to grant all
             authenticated users the User role.
+          </p>
+        </div>
+      </div>
+      <div class="flex items-start gap-4">
+        <label
+          :for="`ldap-${provider.id}-create-accounts`"
+          class="w-48 pt-1 text-left text-sm font-medium"
+          >Create Accounts</label
+        >
+        <div class="flex flex-1 flex-col gap-1">
+          <UISlideSwitch
+            :id="`ldap-${provider.id}-create-accounts`"
+            v-model="provider.createAccounts"
+          />
+          <p class="text-xs text-gray-400">
+            Creates an account at the first sign-in of a person who has none. When off, an administrator
+            creates the account with a sign-in through this provider before the person first signs in.
           </p>
         </div>
       </div>

@@ -8,6 +8,9 @@ in TIR (separation of duties): `admin@tir.local` administers, `user@tir.local` i
 who can be a boundary member. The fixtures `adminPage` and `userPage` sign in as each, in
 separate browser contexts. Both accounts carry the instance's `INIT_PASSWORD`.
 
+TIR keeps one session per account, so a login in one worker would end the session another
+worker is using. The suite therefore runs on a single worker, one test at a time.
+
 | Variable        | Default                 | Meaning                         |
 | --------------- | ----------------------- | ------------------------------- |
 | `BASE_URL`      | `http://localhost:3000` | Instance under test             |

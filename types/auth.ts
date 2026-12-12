@@ -59,6 +59,7 @@ export interface LDAPProviderConfig {
   groupMappings: string;
   /** Set only on the provider an upgrade carried over, so its accounts with a made-up address keep it. */
   fallbackEmailDomain: string;
+  createAccounts: boolean;
 }
 
 export const LDAP_PROVIDER_SCHEMA = {
@@ -75,6 +76,7 @@ export const LDAP_PROVIDER_SCHEMA = {
   groupAttribute: { type: "str", default: "memberOf" },
   groupMappings: { type: "str", default: "" },
   fallbackEmailDomain: { type: "str", default: "", serverOnly: true },
+  createAccounts: { type: "bool", default: true },
 } as const;
 
 export type OIDCGroupClaimType = "scope" | "claim";
@@ -94,6 +96,7 @@ export interface OIDCProviderConfig {
   groupClaimPath: string;
   sslInsecure: boolean;
   requireVerifiedEmail: boolean;
+  createAccounts: boolean;
 }
 
 export const OIDC_PROVIDER_SCHEMA = {
@@ -108,6 +111,7 @@ export const OIDC_PROVIDER_SCHEMA = {
   groupClaimPath: { type: "str", default: "" },
   sslInsecure: { type: "bool", default: false },
   requireVerifiedEmail: { type: "bool", default: true },
+  createAccounts: { type: "bool", default: true },
 } as const;
 
 export type OAuthProviderType = "github" | "gitlab" | "bitbucket" | "custom";
@@ -130,6 +134,7 @@ export interface OAuthProviderConfig {
   scope: string;
   groupClaimPath: string;
   requireVerifiedEmail: boolean;
+  createAccounts: boolean;
 }
 
 export const OAUTH_PROVIDER_SCHEMA = {
@@ -147,6 +152,7 @@ export const OAUTH_PROVIDER_SCHEMA = {
   scope: { type: "str", default: "" },
   groupClaimPath: { type: "str", default: "" },
   requireVerifiedEmail: { type: "bool", default: true },
+  createAccounts: { type: "bool", default: true },
 } as const;
 
 export const IDENTITY_KIND_LABELS: Record<string, string> = {

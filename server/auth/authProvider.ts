@@ -41,20 +41,22 @@ export interface TestLoginResult {
 export const NO_EMAIL_TEST_WARNING =
   "The profile has no email address. A login already connected to an account can sign in, but a first login cannot create or connect an account.";
 
-export function noEmailWarning(email: string): string | undefined {
-  return email ? undefined : NO_EMAIL_TEST_WARNING;
+export const UNVERIFIED_EMAIL_TEST_WARNING =
+  "The provider reports this email address as unverified. A login already connected to an account can sign in, but a first login cannot create an account or connect by its email.";
+
+export const NO_VERIFIED_EMAIL_TEST_WARNING =
+  "The provider reports no verified primary email address. A login already connected to an account can sign in, but a first login cannot create or connect an account.";
+
+export function testLoginWarning(
+  profile: { email: string; emailVerified?: boolean | null },
+  requireVerifiedEmail: boolean,
+): string | undefined {
+  if (!profile.email) return NO_EMAIL_TEST_WARNING;
+  if (requireVerifiedEmail && profile.emailVerified === false) return UNVERIFIED_EMAIL_TEST_WARNING;
+  return undefined;
 }
 
 const sessionService = new SessionService();
-
-/** Rejects a profile whose provider reports email_verified as anything but true. A missing claim is allowed. */
-export function assertEmailVerified(claims: Record<string, any>, required: boolean): void {
-  if (!required) return;
-  const verified = claims?.email_verified;
-  if (verified === undefined || verified === null) return;
-  if (verified === true || verified === "true") return;
-  throw new Error("The identity provider has not verified this email address.");
-}
 
 export function emailVerifiedClaim(claims: Record<string, any>): boolean | null {
   const verified = claims?.email_verified;
@@ -71,6 +73,11 @@ export const BIND_RACE_REFUSAL =
 export const SIGN_IN_REMOVED_REFUSAL =
   "This sign-in was removed from its account while you signed in. Sign in again.";
 
+export interface LoginPolicy {
+  requireVerifiedEmail: boolean;
+  createAccounts: boolean;
+}
+
 const REJECTION_REFUSALS: Record<LoginRejection, { reason: string; message: string }> = {
   noEmail: {
     reason: "profile has no email address",
@@ -80,6 +87,11 @@ const REJECTION_REFUSALS: Record<LoginRejection, { reason: string; message: stri
     reason: "address held by two accounts",
     message:
       "This email address is held by more than one account. Ask an administrator to resolve it.",
+  },
+  addressUnverified: {
+    reason: "address unverified",
+    message:
+      "The sign-in provider has not verified this email address. Verify it with the provider and sign in again.",
   },
   accountCreationOff: {
     reason: "account creation off",
@@ -184,8 +196,9 @@ export abstract class AuthProvider {
   protected async finalizeLogin(
     event: AuthEvent,
     login: ExternalLoginProfile,
-    requireVerifiedEmail: boolean,
+    policy: LoginPolicy,
   ): Promise<{ sessionId: string; user: User; connect: string | null }> {
+    const { requireVerifiedEmail, createAccounts } = policy;
     const authMethod = login.kind;
     const triedName = loginAddresses(login.email)[0] ?? "";
     if (!login.providerUid) {
@@ -220,7 +233,7 @@ export abstract class AuthProvider {
       return User.sequelize!.transaction(async (transaction) => {
         const settings = {
           requireVerifiedEmail,
-          createAccounts: true,
+          createAccounts,
           available,
           underLockoutGuardLock,
         };

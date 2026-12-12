@@ -127,9 +127,11 @@ happens when an unrecognised identity signs in:
   is set to: the person is asked to connect the login by signing in with one of
   that User's existing credentials. If they cannot, the login is rejected. The
   match only triggers the question and never links.
-- No match, switch on: the account is created without a prompt, as today. The
-  provider's group mappings still decide who is admitted and which role they
-  get, so an unmapped user on a mapped provider is rejected.
+- No match, switch on: the account is created without a prompt, as today,
+  unless the provider's verified-email setting is on and the provider reports
+  the address as unverified, which rejects the login. The provider's group
+  mappings still decide who is admitted and which role they get, so an unmapped
+  user on a mapped provider is rejected.
 - No match, switch off: the login is rejected, and an Admin has to create the
   account. The switch wins over group mappings, so a user in a mapped group is
   rejected too.

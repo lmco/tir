@@ -1,9 +1,10 @@
-import type { Transaction } from "sequelize";
+import { Op, type Transaction, type WhereOptions } from "sequelize";
 import { Identity, User } from "../../db/models";
 import {
   anyAdminCanSignIn,
   isLastWorkingIdentity,
   signInAvailability,
+  signsInThrough,
   type GuardIdentity,
   type GuardUser,
   type SignInAvailability,
@@ -43,18 +44,41 @@ function guardIdentity(identity: Identity): GuardIdentity {
   };
 }
 
-export async function loadAdmins(transaction: Transaction): Promise<GuardUser[]> {
-  const admins = await User.findAll({
-    where: { UserRoleId: ADMIN_ROLE_ID },
+async function loadGuardUsers(
+  where: WhereOptions<User>,
+  transaction: Transaction,
+): Promise<GuardUser[]> {
+  const users = await User.findAll({
+    where,
     attributes: ["id", "UserRoleId"],
     include: [{ model: Identity, attributes: [...GUARD_ATTRIBUTES] }],
     transaction,
   });
-  return admins.map((admin) => ({
-    id: admin.id,
-    UserRoleId: admin.UserRoleId,
-    Identities: (admin.Identities ?? []).map(guardIdentity),
+  return users.map((user) => ({
+    id: user.id,
+    UserRoleId: user.UserRoleId,
+    Identities: (user.Identities ?? []).map(guardIdentity),
   }));
+}
+
+export function loadAdmins(transaction: Transaction): Promise<GuardUser[]> {
+  return loadGuardUsers({ UserRoleId: ADMIN_ROLE_ID }, transaction);
+}
+
+export async function loadAccountsSigningInThrough(
+  providerUid: string,
+  transaction: Transaction,
+): Promise<GuardUser[]> {
+  const candidates = await Identity.findAll({
+    where: { [Op.or]: [{ providerUid }, { placeholder: true, providerUid: null }] },
+    attributes: ["UserId", "providerUid", "placeholder", "pinnedProviderUids"],
+    transaction,
+  });
+  const userIds = candidates
+    .filter((identity) => signsInThrough(identity, providerUid))
+    .map((identity) => identity.UserId);
+  if (userIds.length === 0) return [];
+  return loadGuardUsers({ id: { [Op.in]: [...new Set(userIds)] } }, transaction);
 }
 
 type LdapDirectorySettings = { uid?: string; template?: string };
@@ -73,19 +97,27 @@ function rekeyedProviderUids(stored: Partial<AuthConfig>, saved: Partial<AuthCon
   return new Set(rekeyed.map((provider) => provider.uid as string));
 }
 
+export function withoutRekeyedIdentities(
+  users: GuardUser[],
+  storedConfig: Partial<AuthConfig>,
+  savedConfig: Partial<AuthConfig>,
+): GuardUser[] {
+  const rekeyed = rekeyedProviderUids(storedConfig, savedConfig);
+  return users.map((user) => ({
+    ...user,
+    Identities: user.Identities.filter(
+      (identity) => !identity.providerUid || !rekeyed.has(identity.providerUid),
+    ),
+  }));
+}
+
 export function guardStateAfter(
   state: GuardState,
   change: GuardedChange,
   storedConfig: Partial<AuthConfig>,
 ): GuardState {
   if (change.type === "signInSettingsSaved") {
-    const rekeyed = rekeyedProviderUids(storedConfig, change.config);
-    const admins = state.admins.map((admin) => ({
-      ...admin,
-      Identities: admin.Identities.filter(
-        (identity) => !identity.providerUid || !rekeyed.has(identity.providerUid),
-      ),
-    }));
+    const admins = withoutRekeyedIdentities(state.admins, storedConfig, change.config);
     return { admins, available: signInAvailability(change.config) };
   }
   if (change.type === "identityRemoved") {

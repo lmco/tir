@@ -1,6 +1,6 @@
 import { Client, InvalidCredentialsError, type Entry } from "ldapts";
 import { H3Event, H3Error } from "h3";
-import { AuthProvider } from "./authProvider";
+import { AuthProvider, type LoginPolicy } from "./authProvider";
 import { GroupClaimExtractor } from "./groupClaimExtractor";
 import {
   UAC_ACCOUNT_DISABLED,
@@ -141,7 +141,7 @@ export class LDAPAuthProvider extends AuthProvider {
       return this.finalizeLogin(
         event,
         this.loginOf(externalKey, profile, groups, userRoleId),
-        false,
+        this.loginPolicy(),
       );
     } catch (error: any) {
       if (error instanceof H3Error) throw error;
@@ -235,7 +235,7 @@ export class LDAPAuthProvider extends AuthProvider {
       return this.finalizeLogin(
         event,
         this.loginOf(externalKey, profile, groups, userRoleId),
-        false,
+        this.loginPolicy(),
       );
     } catch (error: any) {
       if (error instanceof H3Error) throw error;
@@ -274,6 +274,10 @@ export class LDAPAuthProvider extends AuthProvider {
       grantedRoleId,
       ...profile,
     };
+  }
+
+  private loginPolicy(): LoginPolicy {
+    return { requireVerifiedEmail: false, createAccounts: this.config.createAccounts };
   }
 
   private extractADProfile(adUser: Entry, username: string): DirectoryProfile {

@@ -1,3 +1,4 @@
+import type { Transaction } from "sequelize";
 import {
   saveAuthConfig,
   loadAuthConfig,
@@ -5,6 +6,7 @@ import {
   providersNeedingSecretReentry,
   providerChanges,
   providerUid,
+  type ProviderChange,
 } from "~/server/utils/config/authConfig";
 import {
   validateAuthConfigInput,
@@ -12,9 +14,26 @@ import {
 } from "~/server/utils/config/validateAuthConfig";
 import { getAuthServiceManager } from "~/server/auth/authServiceManager";
 import { LOCKOUT_REFUSAL, signInAvailability } from "~/server/auth/identityGuard";
-import { changeLocksOut } from "~/server/auth/identityGuardState";
+import { changeLocksOut, loadAccountsSigningInThrough } from "~/server/auth/identityGuardState";
+import { accountsLosingSignIn } from "~/server/auth/providerUsage";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
 import { audit } from "~/server/audit/audit";
+import type { AuthConfig } from "~/types/auth";
+
+async function usageOfDeleted(
+  changes: ProviderChange[],
+  stored: AuthConfig,
+  resulting: AuthConfig,
+  transaction: Transaction,
+) {
+  const usage = new Map<string, { accounts: number; withoutOtherSignIn: number }>();
+  for (const { action, uid } of changes) {
+    if (action !== "provider.delete" || !uid) continue;
+    const accounts = await loadAccountsSigningInThrough(uid, transaction);
+    usage.set(uid, accountsLosingSignIn(uid, accounts, stored, resulting));
+  }
+  return usage;
+}
 
 function availabilityDetail(config: Parameters<typeof signInAvailability>[0]) {
   const { local, enabledProviderUids } = signInAvailability(config);
@@ -82,6 +101,7 @@ export default defineEventHandler(async (event) => {
 
     const changes = providerChanges(current, input);
     await sequelize.transaction(async (transaction) => {
+      const deletedUsage = await usageOfDeleted(changes, current, resulting, transaction);
       await saveAuthConfig(input, transaction);
       for (const { action, kind, id, uid, label, detail } of changes) {
         const savedUid = uid ?? (kind === "local" ? id : await providerUid(kind, id, transaction));
@@ -91,7 +111,7 @@ export default defineEventHandler(async (event) => {
             action,
             outcome: "success",
             target: { type: "AuthProvider", id: savedUid, label },
-            detail,
+            detail: { ...detail, ...(uid && deletedUsage.get(uid)) },
           },
           transaction,
         );

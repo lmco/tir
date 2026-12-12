@@ -42,6 +42,14 @@ export function isWorkingIdentity(identity: GuardIdentity, available: SignInAvai
   return identity.pinnedProviderUids.some((uid) => available.enabledProviderUids.has(uid));
 }
 
+export function signsInThrough(
+  identity: Pick<GuardIdentity, "providerUid" | "placeholder" | "pinnedProviderUids">,
+  providerUid: string,
+): boolean {
+  if (identity.providerUid) return identity.providerUid === providerUid;
+  return identity.placeholder && identity.pinnedProviderUids.includes(providerUid);
+}
+
 export function isLastWorkingIdentity(
   identities: GuardIdentity[],
   identityId: number,

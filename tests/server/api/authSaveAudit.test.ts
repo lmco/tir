@@ -131,6 +131,27 @@ describe("saving the sign-in settings", () => {
     expect(await everythingWritten()).not.toContain(CLIENT_SECRET);
   });
 
+  test("loads a stored provider saved without the create-accounts switch as on", async () => {
+    await save({ oidc: [oidc({ secret: CLIENT_SECRET })] });
+
+    expect(await TirConfig.findOne({ where: { key: "auth:oidc:oidc-1:createAccounts" } })).toBe(
+      null,
+    );
+    expect((await loadAuthConfig()).oidc[0]).toMatchObject({ createAccounts: true });
+  });
+
+  test("writes provider.update with the create-accounts switch turned off", async () => {
+    await save({ oidc: [oidc({ secret: CLIENT_SECRET })] });
+
+    await save({ oidc: [oidc({ secretSet: true, createAccounts: false })] });
+
+    expect((await entries())[1]).toMatchObject({
+      action: "provider.update",
+      detail: { from: { createAccounts: true }, to: { createAccounts: false } },
+    });
+    expect((await loadAuthConfig()).oidc[0]).toMatchObject({ createAccounts: false });
+  });
+
   test("writes no entry for a provider that is sent back unchanged", async () => {
     await save({ oidc: [oidc({ secret: CLIENT_SECRET })] });
 
@@ -149,8 +170,117 @@ describe("saving the sign-in settings", () => {
       action: "provider.delete",
       targetId: uid,
       targetLabel: "Keycloak",
-      detail: { kind: "oidc", id: "oidc-1" },
+      detail: { kind: "oidc", id: "oidc-1", accounts: 0, withoutOtherSignIn: 0 },
     });
+  });
+
+  test("writes in provider.delete how many accounts signed in through it and had no other working sign-in", async () => {
+    await save({ oidc: [oidc({ secret: CLIENT_SECRET })] });
+    const { uid } = (await loadAuthConfig()).oidc[0]!;
+    const bound = await db.addUser({ email: "bound@example.com" });
+    await db.Identity.create({
+      UserId: bound.id,
+      kind: "oidc",
+      providerUid: uid,
+      externalKey: "k",
+    });
+    const waiting = await db.addUser({ email: "waiting@example.com" });
+    await db.Identity.create({
+      UserId: waiting.id,
+      kind: "oidc",
+      placeholder: true,
+      placeholderEmail: waiting.email,
+      pinnedProviderUids: [uid],
+    });
+    await db.Identity.create({
+      UserId: waiting.id,
+      kind: "local",
+      secret: hashLocalSecret("Correct-Horse-1!", "pepper"),
+    });
+
+    try {
+      await save({ oidc: [] });
+
+      expect((await entries())[1]).toMatchObject({
+        action: "provider.delete",
+        detail: { accounts: 2, withoutOtherSignIn: 1 },
+      });
+    } finally {
+      await db.User.destroy({ where: { id: [bound.id, waiting.id] } });
+    }
+  });
+
+  test("writes in provider.delete the accounts left with nothing by every provider the same save deletes", async () => {
+    await save({ oidc: [oidc({ secret: CLIENT_SECRET }), oidc({ id: "oidc-2", secret: "s2" })] });
+    const [first, second] = (await loadAuthConfig()).oidc.map((provider) => provider.uid!);
+    const both = await db.addUser({ email: "both@example.com" });
+    await db.Identity.bulkCreate([
+      { UserId: both.id, kind: "oidc", providerUid: first, externalKey: "k1" },
+      { UserId: both.id, kind: "oidc", providerUid: second, externalKey: "k2" },
+    ]);
+
+    try {
+      await save({ oidc: [] });
+
+      const deletes = (await entries()).filter((entry) => entry.action === "provider.delete");
+      expect(deletes).toMatchObject([
+        { detail: { accounts: 1, withoutOtherSignIn: 1 } },
+        { detail: { accounts: 1, withoutOtherSignIn: 1 } },
+      ]);
+    } finally {
+      await db.User.destroy({ where: { id: both.id } });
+    }
+  });
+
+  test("writes in provider.delete an account whose password the same save turns off", async () => {
+    await save({ oidc: [oidc({ secret: CLIENT_SECRET }), oidc({ id: "oidc-2", secret: "s2" })] });
+    const [doomed, kept] = (await loadAuthConfig()).oidc.map((provider) => provider.uid!);
+    const adminLogin = await db.Identity.create({
+      UserId: ADMIN.id,
+      kind: "oidc",
+      providerUid: kept,
+      externalKey: "sub-admin",
+    });
+    const user = await db.addUser({ email: "password@example.com" });
+    await db.Identity.bulkCreate([
+      { UserId: user.id, kind: "oidc", providerUid: doomed, externalKey: "k1" },
+      { UserId: user.id, kind: "local", secret: hashLocalSecret("Correct-Horse-1!", "pepper") },
+    ]);
+
+    try {
+      await save({ local: { enable: false }, oidc: [oidc({ id: "oidc-2", secretSet: true })] });
+
+      expect((await entries()).find((entry) => entry.action === "provider.delete")).toMatchObject({
+        targetId: doomed,
+        detail: { accounts: 1, withoutOtherSignIn: 1 },
+      });
+    } finally {
+      await adminLogin.destroy();
+      await db.User.destroy({ where: { id: user.id } });
+    }
+  });
+
+  test("refuses to delete the last enabled provider while Local sign-in is off", async () => {
+    await save({ oidc: [oidc({ secret: CLIENT_SECRET })] });
+    const { uid } = (await loadAuthConfig()).oidc[0]!;
+    const adminLogin = await db.Identity.create({
+      UserId: ADMIN.id,
+      kind: "oidc",
+      providerUid: uid,
+      externalKey: "sub-admin",
+    });
+
+    try {
+      await save({ local: { enable: false } });
+
+      await expect(save({ oidc: [] })).rejects.toMatchObject({
+        statusCode: 400,
+        message: "At least one authentication provider must be enabled.",
+      });
+      expect((await loadAuthConfig()).oidc.map((provider) => provider.uid)).toEqual([uid]);
+    } finally {
+      await adminLogin.destroy();
+    }
   });
 
   test("writes an LDAP provider without its bind password", async () => {
