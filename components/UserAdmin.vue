@@ -442,6 +442,7 @@
                                                           v-model="resetKeepIds"
                                                           type="checkbox"
                                                           :value="added.id"
+                                                          :disabled="resetBusy"
                                                           class="size-4 rounded border-gray-300 text-indigo-600"
                                                           @change="loadResetPreview"
                                                         />
