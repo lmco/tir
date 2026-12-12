@@ -255,11 +255,11 @@ const NESSUS_NOISE_PATTERNS = [
   /^desired=/i,
   /^\|[/=|]/,
   /^\+{2,}-={2,}/,
-  /^(?!ii\s|hi\s|ai\s)[uihrp][ncHiWtFU]\s{2,}/,
+  /^[uihrp][ncHWtFU]\s{2,}/,
   /^(?:\*\s*)?(?:note|warning|error|info)\s*:(?:\s+|$)/i,
 ];
 
-const DPKG_INSTALLED_PREFIX_REGEX = /^(?:ii|hi|ai)\s+/i;
+const DPKG_INSTALLED_PREFIX_REGEX = /^[uihrp]i\s+/;
 const DPKG_COLUMN_REGEX =
   /^([^\s:]+)(?::([a-z0-9_-]+))?\s+((?:\d+:)?\d\S*)(?:\s+(amd64|x86_64|x64|i386|i686|x86|arm64|aarch64|armhf|armel|riscv64|ppc64el|s390x|all))?(?:\s+.*)?$/i;
 const INLINE_ARCH_REGEX =
@@ -390,10 +390,7 @@ export function extractNameVersion(line: string): { name: string; version: strin
     const dpkgListColumnMatch = DPKG_COLUMN_REGEX.exec(withoutPrefix);
     if (dpkgListColumnMatch?.[1] && dpkgListColumnMatch[3]) {
       return {
-        name: appendArchToName(
-          dpkgListColumnMatch[1],
-          dpkgListColumnMatch[2] ?? dpkgListColumnMatch[4],
-        ),
+        name: appendArchToName(dpkgListColumnMatch[1], dpkgListColumnMatch[2]),
         version: dpkgListColumnMatch[3].trim(),
       };
     }

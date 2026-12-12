@@ -50,16 +50,20 @@ describe("extractNameVersion", () => {
       { name: "adduser", version: "3.112ubuntu1" },
     ],
     [
+      "ii  adduser  3.112  add and remove users",
+      { name: "adduser", version: "3.112" },
+    ],
+    [
       "ii  bash  5.2.15-2  amd64  GNU Bourne Again SHell",
-      { name: "bash:amd64", version: "5.2.15-2" },
+      { name: "bash", version: "5.2.15-2" },
     ],
     [
       "ii  gzip  1.12-1  armhf  GNU compression utilities",
-      { name: "gzip:armhf", version: "1.12-1" },
+      { name: "gzip", version: "1.12-1" },
     ],
     [
       "ii  info  6.8-4build1  amd64  Standalone GNU Info documentation browser",
-      { name: "info:amd64", version: "6.8-4build1" },
+      { name: "info", version: "6.8-4build1" },
     ],
     [
       "ii  libc6:i386  2.36-9  i386  GNU C Library",
@@ -67,9 +71,18 @@ describe("extractNameVersion", () => {
     ],
     [
       "ii  ii  1.0-1  amd64  Some description",
-      { name: "ii:amd64", version: "1.0-1" },
+      { name: "ii", version: "1.0-1" },
     ],
     ["ii\t1.0-1", { name: "ii", version: "1.0-1" }],
+    [
+      "ri  vim  2:9.0.1378-2  amd64  Vi IMproved - enhanced vi editor",
+      { name: "vim", version: "2:9.0.1378-2" },
+    ],
+    [
+      "pi  nano  7.2-1  amd64  small, friendly text editor",
+      { name: "nano", version: "7.2-1" },
+    ],
+    ["vim\t2:9.0.1378-2", { name: "vim", version: "2:9.0.1378-2" }],
     ["bash (5.2.15-2+b7)", { name: "bash", version: "5.2.15-2+b7" }],
     ["info:amd64 (6.8-4build1)", { name: "info:amd64", version: "6.8-4build1" }],
     ["openssl-1.1.1k-9.el8_7.x86_64", { name: "openssl", version: "1.1.1k-9.el8_7.x86_64" }],
@@ -112,18 +125,19 @@ describe("extractNameVersion", () => {
     ["Total packages: 512", null],
     ["rc  ufw  0.36.2-6  all  program for managing a Netfilter firewall", null],
     ["un  apache2  <none>  <none>  (no description available)", null],
+    [
+      "iU  libssl3  3.0.11-1~deb12u2  amd64  Secure Sockets Layer toolkit - shared libraries 3",
+      null,
+    ],
+    [
+      "iF  openssh-server  1:9.2p1-2  amd64  secure shell (SSH) server, step 2",
+      null,
+    ],
     ["info: No packages were enumerated", null],
     ["* Note: Partial scan results", null],
     ["Notepad++ (64-bit)", null],
     ["Notepad++ (64-bit x64)", null],
     ["Update for Microsoft Office 2016 (KB4011035) 64-Bit Edition", null],
-    [
-      "ii  adduser  3.112  add and remove users",
-      { name: "adduser", version: "3.112" },
-    ],
-    ["vim\t2:9.0.1378-2", { name: "vim", version: "2:9.0.1378-2" }],
-    ["iU  libssl3  3.0.11-1~deb12u2  amd64  Secure Sockets Layer toolkit - shared libraries 3", null],
-    ["iF  openssh-server  1:9.2p1-2  amd64  secure shell (SSH) server, step 2", null],
     ["", null],
   ])("parses %j -> %j", (input, expected) => {
     expect(extractNameVersion(input)).toEqual(expected);
@@ -144,7 +158,7 @@ describe("extractNameVersion", () => {
 });
 
 describe("generateNessusSW", () => {
-  test("normalizes Debian architectures across formats and links :arch child components", async () => {
+  test("normalizes Debian formats across hosts and links :arch child components", async () => {
     vi.spyOn(System, "findAll").mockResolvedValue([
       { id: 1, name: "deb-01" },
       { id: 2, name: "deb-02" },
@@ -156,10 +170,9 @@ describe("generateNessusSW", () => {
         NessusReportItems: [
           {
             pluginOutput: [
-              "ii  adduser  3.112ubuntu1  all  add and remove users and groups",
-              "ii  info  6.8-4build1  amd64  Standalone GNU Info documentation browser",
-              "ii  libc6  2.36-9  amd64  GNU C Library: Shared libraries",
-              "ii  libc6-dev  2.36-9  amd64  GNU C Library: Development Libraries",
+              "ii  bash  5.2.15-2  amd64  GNU Bourne Again SHell",
+              "ii  libc6:i386  2.36-9  i386  GNU C Library: Shared libraries",
+              "ii  libc6-dev:i386  2.36-9  i386  GNU C Library: Development Libraries",
             ].join("\n"),
             NessusPlugin: { pluginId: 22869 },
           },
@@ -169,7 +182,7 @@ describe("generateNessusSW", () => {
         SystemId: 2,
         NessusReportItems: [
           {
-            pluginOutput: ["adduser\t3.112ubuntu1", "info:amd64 (6.8-4build1)"].join("\n"),
+            pluginOutput: ["bash\t5.2.15-2", "libc6:i386 (2.36-9)"].join("\n"),
             NessusPlugin: { pluginId: 22869 },
           },
         ],
@@ -180,10 +193,9 @@ describe("generateNessusSW", () => {
 
     expect(rows).toEqual([
       ["Name", "Version", "Systems", "Plugin ID", "Component", "System Count"],
-      ['"adduser"', '"3.112ubuntu1"', '"deb-01, deb-02"', "22869", "false", "2"],
-      ['"info:amd64"', '"6.8-4build1"', '"deb-01, deb-02"', "22869", "false", "2"],
-      ['"libc6:amd64"', '"2.36-9"', '"deb-01"', "22869", "false", "1"],
-      ['"libc6-dev:amd64"', '"2.36-9"', '"deb-01"', "22869", "true", "1"],
+      ['"bash"', '"5.2.15-2"', '"deb-01, deb-02"', "22869", "false", "2"],
+      ['"libc6:i386"', '"2.36-9"', '"deb-01, deb-02"', "22869", "false", "2"],
+      ['"libc6-dev:i386"', '"2.36-9"', '"deb-01"', "22869", "true", "1"],
     ]);
   });
 });
