@@ -7,6 +7,6 @@ export default defineEventHandler(async (event) => {
   return Token.findAll({
     where: { UserId: user.id },
     attributes: { exclude: ["tokenHash"] },
-    order: [["creationDate", "DESC"]],
+    order: [["id", "DESC"]],
   });
 });

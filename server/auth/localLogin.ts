@@ -1,6 +1,6 @@
 import type { Transaction } from "sequelize";
 import { Identity, User } from "../../db/models";
-import { utcNow } from "../../db/models/identity";
+import { utcNow } from "../../db/utcNow";
 import type { SignInAvailability } from "./identityGuard";
 import { hashLocalSecret, verifyLocalSecret } from "./localSecret";
 

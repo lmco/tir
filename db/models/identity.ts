@@ -9,6 +9,7 @@ import {
   type NonAttribute,
   type UpdateOptions,
 } from "sequelize";
+import { utcNow } from "../utcNow";
 import type { User } from "./user";
 
 export const IDENTITY_KINDS = ["local", "ldap", "oidc", "oauth"] as const;
@@ -36,8 +37,6 @@ function listColumn(name: "pinnedProviderUids" | "rejectedKeys" | "claimGroups")
     },
   };
 }
-
-export const utcNow = () => new Date().toISOString();
 
 function stampCreated(identity: Identity) {
   const now = utcNow();
