@@ -276,9 +276,11 @@ function isKnownNoiseLine(line: string): boolean {
 function appendArchToName(name: string, arch?: string): string {
   const cleanName = name.trim();
   const cleanArch = arch?.trim().replace(/^:/, "");
-  return cleanArch ? `${cleanName}:${cleanArch}` : cleanName;
+  if (!cleanArch || cleanArch.toLowerCase() === "all") {
+    return cleanName;
+  }
+  return `${cleanName}:${cleanArch}`;
 }
-
 function splitNameAndArch(quotedName: string): { base: string; arch: string } {
   const unquoted = quotedName.replaceAll('"', "");
   const colonIdx = unquoted.lastIndexOf(":");
@@ -349,8 +351,6 @@ function splitLastWhitespaceToken(input: string): { head: string; tail: string }
   return head && tail ? { head, tail } : null;
 }
 
-// Parses Nessus Plugin 22869 entries (dpkg -l, dpkg-query -W, RPM NVRA, and Windows titles),
-// normalizing package names with a :arch suffix whenever an architecture is present.
 export function extractNameVersion(line: string): { name: string; version: string } | null {
   const rawTrimmed = line.trim();
   if (isKnownNoiseLine(rawTrimmed)) {
@@ -394,9 +394,8 @@ export function extractNameVersion(line: string): { name: string; version: strin
     }
   }
 
-const debianParenthesizedMatch = /^([^\s(:]+)(?::([a-z0-9_-]+))?\s*\(([^()]+)\)$/i.exec(
-    cleanedEntry,
-  );
+const debianParenthesizedMatch =
+    /^([^\s(:]+)(?::([a-z0-9_-]+))?\s*\(((?:\d+:)?\d[^\s()]*)\)$/i.exec(cleanedEntry);
   if (debianParenthesizedMatch?.[1] && debianParenthesizedMatch[3]) {
     const insideParens = debianParenthesizedMatch[3].trim();
     if (!INLINE_ARCH_REGEX.test(insideParens)) {
@@ -406,7 +405,7 @@ const debianParenthesizedMatch = /^([^\s(:]+)(?::([a-z0-9_-]+))?\s*\(([^()]+)\)$
       };
     }
   }
-
+  
   if (!/\s/.test(cleanedEntry)) {
     const rhelNvraMatch = /^([a-z0-9_.+-]+)-((?:\d+:)?\d[\w.+~^]*-[\w.+~^]+)$/i.exec(
       cleanedEntry,

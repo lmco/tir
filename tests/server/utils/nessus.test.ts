@@ -37,7 +37,6 @@ test("handles one property in a multi-host report and still matches hosts with m
 
 describe("extractNameVersion", () => {
   test.each([
-    // Windows bracketed [version X] entries
     [
       "Mozilla Firefox (x64 en-US)  [version 89.0]  [installed on 2021/06/15]",
       { name: "Mozilla Firefox (x64 en-US)", version: "89.0" },
@@ -46,8 +45,10 @@ describe("extractNameVersion", () => {
       "Mozilla Maintenance Service  [version 89.0]",
       { name: "Mozilla Maintenance Service", version: "89.0" },
     ],
-
-    // dpkg -l table rows (consistently appends :arch suffix)
+    [
+      "ii  adduser  3.112ubuntu1  all  add and remove users and groups",
+      { name: "adduser", version: "3.112ubuntu1" },
+    ],
     [
       "ii  bash  5.2.15-2  amd64  GNU Bourne Again SHell",
       { name: "bash:amd64", version: "5.2.15-2" },
@@ -64,12 +65,8 @@ describe("extractNameVersion", () => {
       "ii  libc6:i386  2.36-9  i386  GNU C Library",
       { name: "libc6:i386", version: "2.36-9" },
     ],
-
-    // Parenthesized Debian/Ubuntu entries
     ["bash (5.2.15-2+b7)", { name: "bash", version: "5.2.15-2+b7" }],
     ["info:amd64 (6.8-4build1)", { name: "info:amd64", version: "6.8-4build1" }],
-
-    // Single-token RPM NVRA (preserves dist-release tags, epochs, and carets)
     ["openssl-1.1.1k-9.el8_7.x86_64", { name: "openssl", version: "1.1.1k-9.el8_7.x86_64" }],
     ["openssl-1.1.1k-9.el8_8.x86_64", { name: "openssl", version: "1.1.1k-9.el8_8.x86_64" }],
     [
@@ -77,13 +74,15 @@ describe("extractNameVersion", () => {
       { name: "openssl-libs", version: "1:3.0.7-27.el9_2.x86_64" },
     ],
     ["foo-1.2^git-1.el9.x86_64|extra-column", { name: "foo", version: "1.2^git-1.el9.x86_64" }],
-
-    // Whitespace / tab-separated entries (dpkg-query -W and Windows titles)
     ["adduser\t3.112ubuntu1", { name: "adduser", version: "3.112ubuntu1" }],
     ["libc6:armel\t2.36-9+deb12u4", { name: "libc6:armel", version: "2.36-9+deb12u4" }],
     ["pkg 1.0 amd64", { name: "pkg:amd64", version: "1.0" }],
     ["7-Zip 24.09 64-bit", { name: "7-Zip:64-bit", version: "24.09" }],
     ["7-Zip 24.09 (64-bit)", { name: "7-Zip:64-bit", version: "24.09" }],
+    [
+      "Microsoft Office Professional Plus 2016",
+      { name: "Microsoft Office Professional Plus", version: "2016" },
+    ],
     [
       "Microsoft Edge WebView2 Runtime 123.0.0.0",
       { name: "Microsoft Edge WebView2 Runtime", version: "123.0.0.0" },
@@ -97,16 +96,17 @@ describe("extractNameVersion", () => {
       { name: "In Sync Client", version: "1.5.2" },
     ],
     ["Unifi Controller 8.1.113", { name: "Unifi Controller", version: "8.1.113" }],
-
-    // Filtered noise, non-installed dpkg status codes, and versionless entries -> null
     ["Desired=Unknown/Install/Remove/Purge/Hold", null],
     ["||/ Name           Version      Architecture Description", null],
     ["+++-==============-============-============-=================================", null],
+    ["Total packages: 512", null],
     ["rc  ufw  0.36.2-6  all  program for managing a Netfilter firewall", null],
     ["un  apache2  <none>  <none>  (no description available)", null],
     ["info: No packages were enumerated", null],
     ["* Note: Partial scan results", null],
     ["gpg-pubkey-fd431d51-4ae0493b", null],
+    ["Notepad++ (64-bit)", null],
+    ["Notepad++ (64-bit x64)", null],
     ["Update for Microsoft Office 2016 (KB4011035) 64-Bit Edition", null],
     ["", null],
   ])("parses %j -> %j", (input, expected) => {
@@ -140,6 +140,7 @@ describe("generateNessusSW", () => {
         NessusReportItems: [
           {
             pluginOutput: [
+              "ii  adduser  3.112ubuntu1  all  add and remove users and groups",
               "ii  info  6.8-4build1  amd64  Standalone GNU Info documentation browser",
               "ii  libc6  2.36-9  amd64  GNU C Library: Shared libraries",
               "ii  libc6-dev  2.36-9  amd64  GNU C Library: Development Libraries",
@@ -152,7 +153,7 @@ describe("generateNessusSW", () => {
         SystemId: 2,
         NessusReportItems: [
           {
-            pluginOutput: "info:amd64 (6.8-4build1)",
+            pluginOutput: ["adduser\t3.112ubuntu1", "info:amd64 (6.8-4build1)"].join("\n"),
             NessusPlugin: { pluginId: 22869 },
           },
         ],
@@ -163,6 +164,7 @@ describe("generateNessusSW", () => {
 
     expect(rows).toEqual([
       ["Name", "Version", "Systems", "Plugin ID", "Component", "System Count"],
+      ['"adduser"', '"3.112ubuntu1"', '"deb-01, deb-02"', "22869", "false", "2"],
       ['"info:amd64"', '"6.8-4build1"', '"deb-01, deb-02"', "22869", "false", "2"],
       ['"libc6:amd64"', '"2.36-9"', '"deb-01"', "22869", "false", "1"],
       ['"libc6-dev:amd64"', '"2.36-9"', '"deb-01"', "22869", "true", "1"],
