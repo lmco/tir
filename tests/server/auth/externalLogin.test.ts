@@ -159,6 +159,29 @@ describe("a login whose provider and key resolve to an Identity", () => {
     });
   });
 
+  test("is refused and changes nothing when its row was reset and rebound at another provider with the same key text after the lookup", async () => {
+    const user = await db.addUser({ email: "ann@test" });
+    const rebound = {
+      kind: "ldap",
+      providerUid: LDAP.uid,
+      externalKey: "shared-key",
+      boundAt: NOW,
+      claimName: "Right Person",
+    };
+    const identity = await placeholderFor(user, {
+      pinnedProviderUids: [OIDC.uid, LDAP.uid],
+      ...rebound,
+    });
+    const staleLookup = { id: identity.id, UserId: user.id } as any;
+    vi.spyOn(db.Identity, "findOne").mockResolvedValueOnce(staleLookup);
+
+    await expect(signIn(oidcLogin({ externalKey: "shared-key", name: "Wrong" }))).rejects.toThrow(
+      externalLogin.SignInRemovedError,
+    );
+    const stored = await db.Identity.findByPk(identity.id, { rejectOnEmpty: true });
+    expect(stored).toMatchObject({ ...rebound, lastLogin: null });
+  });
+
   test("stores the reported name and groups and leaves the account's name alone", async () => {
     const user = await db.addUser({ email: "ann@test" });
     const identity = await boundIdentityFor(user);

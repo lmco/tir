@@ -392,6 +392,42 @@ describe.runIf(process.env.IDENTITY_TEST_POSTGRES_URL)(
       await expectNoWayBackIn(ann, placeholder.id);
     });
 
+    test("a login that waited while the reset and a rebind at another provider with the same key text committed is refused and changes nothing", async () => {
+      const { ann, placeholder } = await wronglyBoundAccount();
+      await placeholder.update({ pinnedProviderUids: [OIDC.uid, LDAP.uid] });
+      const rightPersonsLogin = {
+        kind: "ldap",
+        providerUid: LDAP.uid,
+        externalKey: "sub-wrong-person",
+        name: "Right Person",
+      };
+      const { atLock, release } = pauseAtFirstAccountLock();
+
+      const login = loginAsWrongPerson();
+      await atLock;
+      expect((await resetNow(ann, placeholder.id)).outcome).toBe("reset");
+      await external.signIn(request(), rightPersonsLogin as Partial<Profile>);
+      const rebound = await db.Identity.findByPk(placeholder.id, { rejectOnEmpty: true });
+      release();
+
+      await expect(login).rejects.toMatchObject({ message: SIGN_IN_REMOVED });
+      expect(auditLogger.info).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "auth.login",
+          outcome: "denied",
+          detail: { authMethod: "oidc", reason: "sign-in removed during login" },
+        }),
+      );
+      const stored = await db.Identity.findByPk(placeholder.id, { rejectOnEmpty: true });
+      expect(stored.toJSON()).toEqual(rebound.toJSON());
+      expect(stored).toMatchObject({
+        providerUid: LDAP.uid,
+        externalKey: "sub-wrong-person",
+        claimName: "Right Person",
+      });
+      expect(await db.Session.count({ where: { UserId: ann.id } })).toBe(1);
+    });
+
     test("a reset that starts while a login writes waits for it and then ends its session", async () => {
       const { ann, placeholder } = await wronglyBoundAccount();
       const create = db.Session.create.bind(db.Session) as (...args: any[]) => Promise<any>;
