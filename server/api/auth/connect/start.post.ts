@@ -1,5 +1,6 @@
 import { getCookie } from "h3";
 import { z } from "zod";
+import { lockSignedInAccount } from "~/server/auth/accountLock";
 import { recordConnectIntent } from "~/server/auth/connectIntent";
 import { startProviderRedirect } from "~/server/auth/providerRedirect";
 import { SESSION_COOKIE_NAME } from "~/server/auth/sessionService";
@@ -31,8 +32,11 @@ export default defineEventHandler(async (event) => {
   }
 
   const { state, providerKey, redirect } = started;
-  await sequelize.transaction((transaction) =>
-    recordConnectIntent({ state, userId: user.id, sessionId, providerKey }, transaction),
-  );
+  await sequelize.transaction(async (transaction) => {
+    if (!(await lockSignedInAccount(user.id, sessionId, transaction))) {
+      throw createError({ statusCode: 401, statusMessage: "Sign in again." });
+    }
+    await recordConnectIntent({ state, userId: user.id, sessionId, providerKey }, transaction);
+  });
   return { url: redirect };
 });

@@ -6,7 +6,7 @@ import {
   PlaceholderAlreadyBoundError,
   type ExternalLoginProfile,
 } from "./externalLogin";
-import { lockAccount } from "./accountCreation";
+import { lockSignedInAccount } from "./accountLock";
 import {
   connectPendingLogin,
   connectSignedInLogin,
@@ -16,6 +16,7 @@ import {
   takeProfileConnect,
   type HeldProfileConnect,
   type PendingConnectResult,
+  type ProfileHoldResult,
   type SignedInConnectResult,
 } from "./identityConnect";
 import { decideConnectSession, type ConnectSessionRefusal } from "./connectDecision";
@@ -35,6 +36,12 @@ import type { AuthConfig } from "~/types/auth";
 import type { HeldLoginOutcome, ProfileConnectOutcome } from "~/utils/identityConnect";
 
 type Connected = Extract<PendingConnectResult, { outcome: "connected" }>;
+
+type SignedOut = { outcome: "refused"; reason: "signedOut" };
+
+type ThroughAttempt = SignedInConnectResult | SignedOut;
+
+type HoldAttempt = ProfileHoldResult | SignedOut;
 
 export interface SignedInPerson {
   user: { id: number; email: string };
@@ -169,11 +176,15 @@ export async function connectSignedInThrough(
   event: H3Event,
   login: ExternalLoginProfile,
   requireVerifiedEmail: boolean,
-  user: { id: number; email: string },
+  person: { user: { id: number; email: string }; sessionId: string | undefined },
 ): Promise<Exclude<SignedInConnectResult, { outcome: "refused" }>> {
+  const { user, sessionId } = person;
   const result = await bindingUnderLockoutGuardLock(async (underLockoutGuardLock) => {
     const available = signInAvailability(await loadAuthConfig());
-    return User.sequelize!.transaction(async (transaction) => {
+    return User.sequelize!.transaction(async (transaction): Promise<ThroughAttempt> => {
+      if (!(await lockSignedInAccount(user.id, sessionId, transaction))) {
+        return { outcome: "refused", reason: "signedOut" };
+      }
       const settings = { requireVerifiedEmail, available, underLockoutGuardLock };
       const result = await connectSignedInLogin(user.id, login, settings, transaction);
       await auditProfileConnected(event, user, login, result, transaction);
@@ -271,14 +282,17 @@ export async function holdSignedInConnect(
   person: SignedInPerson,
 ): Promise<"confirm" | "alreadyConnected"> {
   const available = signInAvailability(await loadAuthConfig());
-  const held = await User.sequelize!.transaction((transaction) =>
-    holdProfileConnect(
+  const held = await User.sequelize!.transaction(async (transaction): Promise<HoldAttempt> => {
+    if (!(await lockSignedInAccount(person.user.id, person.sessionId, transaction))) {
+      return { outcome: "refused", reason: "signedOut" };
+    }
+    return holdProfileConnect(
       { userId: person.user.id, sessionHash: secretHash(person.sessionId) },
       login,
       { requireVerifiedEmail, available },
       transaction,
-    ),
-  );
+    );
+  });
   if (held.outcome === "alreadyConnected") return "alreadyConnected";
   if (held.outcome === "held") {
     setCookie(event, PROFILE_CONNECT_COOKIE, held.token, { ...LOGIN_COOKIE_OPTIONS, maxAge: 600 });
@@ -326,7 +340,7 @@ export async function heldProfileConnectFor(
 type ConfirmAttempt =
   | {
       outcome: "unusable";
-      reason: ConnectSessionRefusal | "holdChanged";
+      reason: ConnectSessionRefusal | "holdChanged" | "signedOut";
       held: HeldProfileConnect | null;
     }
   | (SignedInConnectResult & { held: HeldProfileConnect });
@@ -341,7 +355,10 @@ export async function confirmProfileConnect(
     const config = await loadAuthConfig();
     const available = signInAvailability(config);
     return User.sequelize!.transaction(async (transaction): Promise<ConfirmAttempt> => {
-      await lockAccount(user.id, transaction);
+      const sessionId = getCookie(event, SESSION_COOKIE_NAME);
+      if (!(await lockSignedInAccount(user.id, sessionId, transaction))) {
+        return { outcome: "unusable", reason: "signedOut", held: null };
+      }
       const shown = await profileConnectFor(token, transaction);
       if (shown && shown.holdId !== holdId) {
         return { outcome: "unusable", reason: "holdChanged", held: shown };

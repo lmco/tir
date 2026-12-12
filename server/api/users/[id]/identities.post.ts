@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { User } from "~/db/models";
 import { audit } from "~/server/audit/audit";
+import { lockAccountForCaller } from "~/server/auth/accountLock";
 import { attachPlaceholder, type AttachRefusal } from "~/server/auth/accountCreation";
 import { parseOrThrow } from "~/server/utils/apiValidation";
 import { loadAuthConfig } from "~/server/utils/config/authConfig";
@@ -31,17 +32,14 @@ const REFUSALS: Record<AttachRefusal["reason"], Refusal> = {
 };
 
 export default defineEventHandler(async (event) => {
-  await requireAdmin(event);
+  const admin = await requireAdmin(event);
   const { id } = parseOrThrow(ParamsSchema, event.context.params ?? {}, { event, root: "params" });
   const body = parseOrThrow(BodySchema, await readBody(event), { event, root: "body" });
   const config = await loadAuthConfig();
 
   const identity = await sequelize.transaction(async (transaction) => {
-    const user = await User.findByPk(id, {
-      attributes: ["id", "email"],
-      transaction,
-      lock: transaction.LOCK.UPDATE,
-    });
+    await lockAccountForCaller(event, admin.user, id, transaction);
+    const user = await User.findByPk(id, { attributes: ["id", "email"], transaction });
     if (!user) throw createError({ statusCode: 404, statusMessage: "User not found." });
 
     const placeholder = { providerUid: body.providerUid, email: body.email ?? user.email };

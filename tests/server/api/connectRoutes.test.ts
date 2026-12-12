@@ -75,6 +75,7 @@ let startedAsConnect: typeof import("../../../server/auth/redirectState").starte
 beforeAll(async () => {
   db = await openIdentityDb();
   await db.addConnectTables();
+  await db.addAuditAndSessionTables();
   callback = (await import("../../../server/api/auth/callback.get")).default;
   pendingGet = (await import("../../../server/api/auth/connect/pending.get")).default;
   pendingDelete = (await import("../../../server/api/auth/connect/pending.delete")).default;
@@ -110,10 +111,19 @@ beforeEach(async () => {
   oidc.label = "Corporate SSO";
   await db.PendingConnect.destroy({ where: {} });
   await db.ConnectIntent.destroy({ where: {} });
+  await db.clearAuditAndSessions();
   await db.clear();
 });
 
 afterAll(() => db.close());
+
+async function signInAs(user: { id: number; email: string }) {
+  signedIn.user = { id: user.id, email: user.email };
+  await db.Session.destroy({ where: {} });
+  for (const id of ["current", "another"]) {
+    await db.Session.create({ id, UserId: user.id, authMethod: "local", expiresAt: "2999-01-01" });
+  }
+}
 
 const request = (cookies: Record<string, string>) =>
   ({
@@ -188,7 +198,7 @@ describe("GET /api/auth/callback", () => {
 
   test("a connect started by this session hands the account over for a held connect", async () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
-    signedIn.user = { id: ann.id, email: ann.email };
+    await signInAs(ann);
     await started(ann.id);
     provider.handleCallback.mockResolvedValue({ sessionId: "current", connect: "confirm" });
 
@@ -204,7 +214,7 @@ describe("GET /api/auth/callback", () => {
 
   test("a connect returns a refusal or a failure to the profile by its code", async () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
-    signedIn.user = { id: ann.id, email: ann.email };
+    await signInAs(ann);
     const event = () => request({ ...connectState, tirsession: "current" });
 
     await started(ann.id);
@@ -220,7 +230,7 @@ describe("GET /api/auth/callback", () => {
 
   test("a callback in another session than the one that started the connect attaches nothing", async () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
-    signedIn.user = { id: ann.id, email: ann.email };
+    await signInAs(ann);
     await started(ann.id, "the-session-that-started");
 
     const event = request({ ...connectState, tirsession: "current" });
@@ -246,7 +256,7 @@ describe("GET /api/auth/callback", () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
     const bob = await db.addUser({ email: "bob@test", UserRoleId: USER });
     await started(ann.id);
-    signedIn.user = { id: bob.id, email: bob.email };
+    await signInAs(bob);
 
     expect(await callback(request({ ...connectState, tirsession: "current" }))).toEqual({
       redirectedTo: "/profile/bob%40test?connect=otherSession",
@@ -267,7 +277,7 @@ describe("GET /api/auth/callback", () => {
 
   test("a connect not finished within ten minutes attaches nothing", async () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
-    signedIn.user = { id: ann.id, email: ann.email };
+    await signInAs(ann);
     await started(ann.id);
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * 60_000 });
     try {
@@ -282,7 +292,7 @@ describe("GET /api/auth/callback", () => {
 
   test("a connect whose record is gone answers expired on the profile and never signs in", async () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
-    signedIn.user = { id: ann.id, email: ann.email };
+    await signInAs(ann);
     provider.handleCallback.mockResolvedValue({ sessionId: "another-account", connect: null });
 
     const event = request({ ...connectState, tirsession: "current" });
@@ -333,7 +343,7 @@ describe("POST /api/auth/connect/start", () => {
 
   test("records the connect for this session and account and answers the provider address", async () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
-    signedIn.user = { id: ann.id, email: ann.email };
+    await signInAs(ann);
 
     const answer = await connectStart(startRequest({ kind: "oidc", provider: "1" }));
 
@@ -434,7 +444,7 @@ describe("the held profile connect", () => {
     const bob = await db.addUser({ email: "bob@test", UserRoleId: USER });
     const token = await holdForProfile(ann.id);
 
-    signedIn.user = { id: ann.id, email: ann.email };
+    await signInAs(ann);
     expect(
       await confirmGet(request({ tir_profile_connect: token, tirsession: "current" })),
     ).toMatchObject({
@@ -450,7 +460,7 @@ describe("the held profile connect", () => {
     ).toEqual({ pending: null });
     expect(await confirmGet(request({ tirsession: "current" }))).toEqual({ pending: null });
 
-    signedIn.user = { id: bob.id, email: bob.email };
+    await signInAs(bob);
     expect(
       await confirmGet(request({ tir_profile_connect: token, tirsession: "current" })),
     ).toEqual({ pending: null });
@@ -460,7 +470,7 @@ describe("the held profile connect", () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
     const profileToken = await holdForProfile(ann.id);
     const promptToken = await hold(ann.id);
-    signedIn.user = { id: ann.id, email: ann.email };
+    await signInAs(ann);
 
     expect(await pendingGet(request({ tir_connect: profileToken }))).toEqual({ pending: null });
     expect(
@@ -473,7 +483,7 @@ describe("the held profile connect", () => {
   test("POST connects it once and answers the outcome", async () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
     const token = await holdForProfile(ann.id);
-    signedIn.user = { id: ann.id, email: ann.email };
+    await signInAs(ann);
     const event = () => confirming(token, { tir_profile_connect: token, tirsession: "current" });
 
     expect(await confirmPost(await event())).toEqual({
@@ -500,7 +510,7 @@ describe("the held profile connect", () => {
     const { secretHash } = await import("../../../server/auth/connectIntent");
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
     const token = await holdForProfile(ann.id);
-    signedIn.user = { id: ann.id, email: ann.email };
+    await signInAs(ann);
 
     const { pending } = await confirmGet(
       request({ tir_profile_connect: token, tirsession: "current" }),
@@ -512,7 +522,7 @@ describe("the held profile connect", () => {
 
   test("POST naming a hold the cookie no longer carries connects nothing and keeps the newer hold", async () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
-    signedIn.user = { id: ann.id, email: ann.email };
+    await signInAs(ann);
     const seen = await holdForProfile(ann.id);
     const newer = await holdForProfile(ann.id);
     const cookies = { tir_profile_connect: newer, tirsession: "current" };
@@ -543,7 +553,7 @@ describe("the held profile connect", () => {
   test("POST without the hold id is refused before the hold is read", async () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
     const token = await holdForProfile(ann.id);
-    signedIn.user = { id: ann.id, email: ann.email };
+    await signInAs(ann);
     const cookies = { tir_profile_connect: token, tirsession: "current" };
 
     for (const body of [
@@ -563,7 +573,7 @@ describe("the held profile connect", () => {
   test("POST from another session attaches nothing and clears the cookie", async () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
     const token = await holdForProfile(ann.id);
-    signedIn.user = { id: ann.id, email: ann.email };
+    await signInAs(ann);
 
     expect(
       await confirmPost(
@@ -577,7 +587,7 @@ describe("the held profile connect", () => {
   test("POST that fails after the hold is read keeps the hold and its cookie for another try", async () => {
     const ann = await db.addUser({ email: "ann@test", UserRoleId: USER });
     const token = await holdForProfile(ann.id);
-    signedIn.user = { id: ann.id, email: ann.email };
+    await signInAs(ann);
     const event = () => confirming(token, { tir_profile_connect: token, tirsession: "current" });
     audited.failing = "identity.connect success";
 
@@ -609,11 +619,11 @@ describe("the held profile connect", () => {
     const bob = await db.addUser({ email: "bob@test", UserRoleId: USER });
     const token = await holdForProfile(ann.id);
 
-    signedIn.user = { id: bob.id, email: bob.email };
+    await signInAs(bob);
     await confirmDelete(request({ tir_profile_connect: token, tirsession: "current" }));
     expect(await db.PendingConnect.count()).toBe(1);
 
-    signedIn.user = { id: ann.id, email: ann.email };
+    await signInAs(ann);
     await confirmDelete(request({ tir_profile_connect: token, tirsession: "current" }));
     expect(await db.PendingConnect.count()).toBe(0);
     expect(await db.Identity.count({ where: { UserId: ann.id } })).toBe(0);

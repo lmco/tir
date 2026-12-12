@@ -67,6 +67,25 @@ function requestBy(actor: User, body: Record<string, unknown>, params?: Record<s
   return event;
 }
 
+async function signedInRequestBy(
+  actor: User,
+  body: Record<string, unknown>,
+  params?: Record<string, string>,
+) {
+  const event = requestBy(actor, body, params);
+  const sessionId = `session-of-${actor.id}`;
+  await Session.findOrCreate({
+    where: { id: sessionId },
+    defaults: { id: sessionId, UserId: actor.id, authMethod: "local", expiresAt: "2999-01-01" },
+  });
+  event.node.req.headers.cookie = `tirsession=${sessionId}`;
+  return event;
+}
+
+async function passwordSetBy(actor: User, body: Record<string, unknown>) {
+  return setPassword(await signedInRequestBy(actor, body));
+}
+
 async function account(email: string, UserRoleId: number) {
   const user = await db.addUser({ email, UserRoleId });
   await db.Identity.create({ UserId: user.id, kind: "local", secret: oldSecret });
@@ -150,7 +169,7 @@ describe("creating an account", () => {
   const fry = () => User.findOne({ where: { email: "fry@example.com" } });
 
   test("with a password writes user.create with the Admin as the actor and no general log line", async () => {
-    await createUser(requestBy(admin, newAccount));
+    await createUser(await signedInRequestBy(admin, newAccount));
 
     const created = await fry();
     expect(await entries()).toMatchObject([
@@ -172,7 +191,10 @@ describe("creating an account", () => {
 
   test("with a provider and an email gives the account an unbound placeholder there", async () => {
     await createUser(
-      requestBy(admin, withPlaceholder({ providerUid: "uid-oidc", email: "pjf@example.com" })),
+      await signedInRequestBy(
+        admin,
+        withPlaceholder({ providerUid: "uid-oidc", email: "pjf@example.com" }),
+      ),
     );
 
     const identities = await db.Identity.findAll({ where: { UserId: (await fry())!.id } });
@@ -188,7 +210,7 @@ describe("creating an account", () => {
   });
 
   test("with a provider and no email of its own holds the account's address", async () => {
-    await createUser(requestBy(admin, withPlaceholder({ providerUid: "uid-oidc" })));
+    await createUser(await signedInRequestBy(admin, withPlaceholder({ providerUid: "uid-oidc" })));
 
     expect(await db.Identity.findOne({ where: { UserId: (await fry())!.id } })).toMatchObject({
       placeholderEmail: "fry@example.com",
@@ -207,7 +229,9 @@ describe("creating an account", () => {
       pinnedProviderUids: ["uid-oidc"],
     });
 
-    await expect(createUser(requestBy(admin, { ...newAccount, ...change }))).rejects.toMatchObject({
+    await expect(
+      createUser(await signedInRequestBy(admin, { ...newAccount, ...change })),
+    ).rejects.toMatchObject({
       statusCode,
     });
 
@@ -226,7 +250,7 @@ describe("creating an account", () => {
 
     await expect(
       createUser(
-        requestBy(
+        await signedInRequestBy(
           admin,
           withPlaceholder({ providerUid: "uid-oidc", email: "turanga@example.com" }),
         ),
@@ -238,7 +262,7 @@ describe("creating an account", () => {
 
   test("with a provider that does not exist is a 400 with no account", async () => {
     await expect(
-      createUser(requestBy(admin, withPlaceholder({ providerUid: "uid-gone" }))),
+      createUser(await signedInRequestBy(admin, withPlaceholder({ providerUid: "uid-gone" }))),
     ).rejects.toMatchObject({ statusCode: 400, statusMessage: "Unknown sign-in provider." });
 
     expect(await fry()).toBeNull();
@@ -251,7 +275,7 @@ describe("creating an account", () => {
     >;
 
     await expect(
-      createUser(requestBy(admin, withPlaceholder({ providerUid: "uid-oidc" }))),
+      createUser(await signedInRequestBy(admin, withPlaceholder({ providerUid: "uid-oidc" }))),
     ).rejects.toMatchObject({
       statusCode: 400,
       statusMessage: "This sign-in provider is turned off.",
@@ -264,7 +288,7 @@ describe("creating an account", () => {
   test("is refused, and saves no account, when its entry cannot be written", async () => {
     entryCannotBeWritten();
 
-    await expect(createUser(requestBy(admin, newAccount))).rejects.toMatchObject({
+    await expect(createUser(await signedInRequestBy(admin, newAccount))).rejects.toMatchObject({
       statusCode: 503,
     });
 
@@ -282,10 +306,10 @@ describe("deleting an account", () => {
       authMethod: "local",
     } as any);
 
-    await deleteUser(requestBy(admin, { id: leela.id }));
+    await deleteUser(await signedInRequestBy(admin, { id: leela.id }));
 
     expect(await User.findByPk(leela.id)).toBeNull();
-    expect(await Session.count()).toBe(0);
+    expect(await Session.count({ where: { UserId: leela.id } })).toBe(0);
     expect(await entries()).toMatchObject([
       {
         action: "user.delete",
@@ -302,7 +326,7 @@ describe("deleting an account", () => {
   test("removes its Identities, so the addresses its placeholder held are free again", async () => {
     await placeholderOf(leela, "turanga@example.com", "uid-oidc");
 
-    await deleteUser(requestBy(admin, { id: leela.id }));
+    await deleteUser(await signedInRequestBy(admin, { id: leela.id }));
 
     expect(await db.Identity.count({ where: { UserId: leela.id } })).toBe(0);
     expect(await entries()).toMatchObject([
@@ -315,7 +339,7 @@ describe("deleting an account", () => {
         },
       },
     ]);
-    await editUser(requestBy(admin, { id: admin.id, email: "turanga@example.com" }));
+    await editUser(await signedInRequestBy(admin, { id: admin.id, email: "turanga@example.com" }));
     expect((await User.findByPk(admin.id))!.email).toBe("turanga@example.com");
   });
 
@@ -328,16 +352,20 @@ describe("deleting an account", () => {
     } as any);
     entryCannotBeWritten();
 
-    await expect(deleteUser(requestBy(admin, { id: leela.id }))).rejects.toMatchObject({
+    await expect(
+      deleteUser(await signedInRequestBy(admin, { id: leela.id })),
+    ).rejects.toMatchObject({
       statusCode: 503,
     });
 
     expect(await User.findByPk(leela.id)).not.toBeNull();
-    expect(await Session.count()).toBe(1);
+    expect(await Session.count({ where: { UserId: leela.id } })).toBe(1);
   });
 
   test("of the last Admin is refused by the lockout guard and leaves a denied entry", async () => {
-    await expect(deleteUser(requestBy(admin, { id: admin.id }))).rejects.toMatchObject({
+    await expect(
+      deleteUser(await signedInRequestBy(admin, { id: admin.id })),
+    ).rejects.toMatchObject({
       statusCode: 400,
     });
 
@@ -357,13 +385,13 @@ describe("deleting an account", () => {
     const zapp = await db.addUser({ email: "zapp@example.com", UserRoleId: ADMIN });
     await placeholderOf(zapp, "zapp@example.com", "uid-oidc");
 
-    await deleteUser(requestBy(zapp, { id: admin.id }));
+    await deleteUser(await signedInRequestBy(zapp, { id: admin.id }));
 
     expect(await User.findByPk(admin.id)).toBeNull();
   });
 
   test("of an unknown account is a 404 with no entry", async () => {
-    await expect(deleteUser(requestBy(admin, { id: 9999 }))).rejects.toMatchObject({
+    await expect(deleteUser(await signedInRequestBy(admin, { id: 9999 }))).rejects.toMatchObject({
       statusCode: 404,
     });
 
@@ -375,7 +403,7 @@ describe("deleting an account", () => {
       User.update({ UserRoleId: ADMIN }, { where: { id: leela.id } }),
     );
 
-    await deleteUser(requestBy(admin, { id: leela.id }));
+    await deleteUser(await signedInRequestBy(admin, { id: leela.id }));
 
     expect(await entries()).toMatchObject([
       { action: "user.delete", outcome: "success", detail: { UserRoleId: ADMIN } },
@@ -385,7 +413,9 @@ describe("deleting an account", () => {
   test("of an account another request already deleted is a 404 with no second entry", async () => {
     afterTheRouteReadsTheAccount(() => User.destroy({ where: { id: leela.id } }));
 
-    await expect(deleteUser(requestBy(admin, { id: leela.id }))).rejects.toMatchObject({
+    await expect(
+      deleteUser(await signedInRequestBy(admin, { id: leela.id })),
+    ).rejects.toMatchObject({
       statusCode: 404,
     });
 
@@ -395,7 +425,7 @@ describe("deleting an account", () => {
 
 describe("editing an account", () => {
   test("writes user.email.change with the old and new address", async () => {
-    await editUser(requestBy(leela, { id: leela.id, email: "turanga@example.com" }));
+    await editUser(await signedInRequestBy(leela, { id: leela.id, email: "turanga@example.com" }));
 
     expect(await entries()).toMatchObject([
       {
@@ -414,7 +444,7 @@ describe("editing an account", () => {
     entryCannotBeWritten();
 
     await expect(
-      editUser(requestBy(leela, { id: leela.id, email: "turanga@example.com" })),
+      editUser(await signedInRequestBy(leela, { id: leela.id, email: "turanga@example.com" })),
     ).rejects.toMatchObject({ statusCode: 503 });
 
     expect((await User.findByPk(leela.id))!.email).toBe("leela@example.com");
@@ -422,7 +452,11 @@ describe("editing an account", () => {
 
   test("writes one entry for each of an email and a role changed in one save", async () => {
     await editUser(
-      requestBy(admin, { id: leela.id, email: "turanga@example.com", UserRoleId: ADMIN }),
+      await signedInRequestBy(admin, {
+        id: leela.id,
+        email: "turanga@example.com",
+        UserRoleId: ADMIN,
+      }),
     );
 
     expect(await named()).toEqual(["user.email.change success", "user.role.change success"]);
@@ -430,7 +464,11 @@ describe("editing an account", () => {
 
   test("keeps the general log line for what has no audit entry", async () => {
     await editUser(
-      requestBy(leela, { id: leela.id, firstName: "Turanga", email: "turanga@example.com" }),
+      await signedInRequestBy(leela, {
+        id: leela.id,
+        firstName: "Turanga",
+        email: "turanga@example.com",
+      }),
     );
 
     expect(generalLogLines()).toEqual(["Edited User leela@example.com: firstName"]);
@@ -438,7 +476,7 @@ describe("editing an account", () => {
 
   test("that lowers the last Admin is refused by the lockout guard and leaves a denied entry", async () => {
     await expect(
-      editUser(requestBy(admin, { id: admin.id, UserRoleId: USER })),
+      editUser(await signedInRequestBy(admin, { id: admin.id, UserRoleId: USER })),
     ).rejects.toMatchObject({ statusCode: 400 });
 
     expect((await User.findByPk(admin.id))!.UserRoleId).toBe(ADMIN);
@@ -462,7 +500,7 @@ describe("editing an account", () => {
     await placeholderOf(zapp, "zapp@example.com", "uid-gone");
 
     await expect(
-      editUser(requestBy(admin, { id: admin.id, UserRoleId: USER })),
+      editUser(await signedInRequestBy(admin, { id: admin.id, UserRoleId: USER })),
     ).rejects.toMatchObject({ statusCode: 400 });
 
     expect(await named()).toEqual(["user.role.change denied"]);
@@ -472,7 +510,7 @@ describe("editing an account", () => {
     const zapp = await db.addUser({ email: "zapp@example.com", UserRoleId: ADMIN });
     await placeholderOf(zapp, "zapp@example.com", "uid-oidc");
 
-    await editUser(requestBy(admin, { id: admin.id, UserRoleId: USER }));
+    await editUser(await signedInRequestBy(admin, { id: admin.id, UserRoleId: USER }));
 
     expect((await User.findByPk(admin.id))!.UserRoleId).toBe(USER);
     expect(await named()).toEqual(["user.role.change success"]);
@@ -484,7 +522,9 @@ describe("editing an account", () => {
       await db.Identity.destroy({ where: { UserId: admin.id } });
     });
 
-    await editUser(requestBy(admin, { id: leela.id, UserRoleId: ADMIN, firstName: "Turanga" }));
+    await editUser(
+      await signedInRequestBy(admin, { id: leela.id, UserRoleId: ADMIN, firstName: "Turanga" }),
+    );
 
     expect(await User.findByPk(leela.id)).toMatchObject({
       UserRoleId: ADMIN,
@@ -495,7 +535,7 @@ describe("editing an account", () => {
 
   test("to another account's email is refused with 409 and keeps the old address", async () => {
     await expect(
-      editUser(requestBy(leela, { id: leela.id, email: "admin@example.com" })),
+      editUser(await signedInRequestBy(leela, { id: leela.id, email: "admin@example.com" })),
     ).rejects.toMatchObject({ statusCode: 409 });
 
     expect((await User.findByPk(leela.id))!.email).toBe("leela@example.com");
@@ -507,7 +547,7 @@ describe("editing an account", () => {
     await placeholderOf(zapp, "turanga@example.com", "uid-oidc");
 
     await expect(
-      editUser(requestBy(leela, { id: leela.id, email: "turanga@example.com" })),
+      editUser(await signedInRequestBy(leela, { id: leela.id, email: "turanga@example.com" })),
     ).rejects.toMatchObject({ statusCode: 409 });
 
     expect((await User.findByPk(leela.id))!.email).toBe("leela@example.com");
@@ -516,13 +556,13 @@ describe("editing an account", () => {
   test("to an address the account's own placeholder holds is saved", async () => {
     await placeholderOf(leela, "turanga@example.com", "uid-oidc");
 
-    await editUser(requestBy(leela, { id: leela.id, email: "turanga@example.com" }));
+    await editUser(await signedInRequestBy(leela, { id: leela.id, email: "turanga@example.com" }));
 
     expect((await User.findByPk(leela.id))!.email).toBe("turanga@example.com");
   });
 
   test("moves the password login to the new address", async () => {
-    await editUser(requestBy(leela, { id: leela.id, email: "turanga@example.com" }));
+    await editUser(await signedInRequestBy(leela, { id: leela.id, email: "turanga@example.com" }));
 
     const signIn = (email: string) =>
       db.inTransaction((transaction) =>
@@ -541,7 +581,7 @@ describe("editing an account", () => {
       User.update({ email: "turanga@example.com" }, { where: { id: leela.id } }),
     );
 
-    await editUser(requestBy(leela, { id: leela.id, firstName: "Turanga" }));
+    await editUser(await signedInRequestBy(leela, { id: leela.id, firstName: "Turanga" }));
 
     expect(await entries()).toEqual([]);
     expect(await User.findByPk(leela.id)).toMatchObject({
@@ -553,8 +593,8 @@ describe("editing an account", () => {
 
 describe("attaching a sign-in to an account", () => {
   const OIDC_OFF = { kind: "oidc" as const, uid: "uid-oidc-off", enable: false };
-  const attach = (user: User, body: Record<string, unknown>) =>
-    attachSignIn(requestBy(admin, body, { id: String(user.id) }));
+  const attach = async (user: User, body: Record<string, unknown>) =>
+    attachSignIn(await signedInRequestBy(admin, body, { id: String(user.id) }));
   const placeholdersOf = async (user: User) =>
     (await db.Identity.findAll({ where: { UserId: user.id, placeholder: true } })).map((identity) =>
       identity.get({ plain: true }),
@@ -675,7 +715,7 @@ describe("attaching a sign-in to an account", () => {
 
   test("to an unknown account is a 404", async () => {
     await expect(
-      attachSignIn(requestBy(admin, { providerUid: "uid-oidc" }, { id: "999999" })),
+      attachSignIn(await signedInRequestBy(admin, { providerUid: "uid-oidc" }, { id: "999999" })),
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 
@@ -702,7 +742,7 @@ describe("attaching a sign-in to an account", () => {
 
 describe("setting a password", () => {
   test("by the owner writes user.password.set with the owner as actor and target", async () => {
-    await setPassword(requestBy(leela, { email: "leela@example.com", password: NEW_PASSWORD }));
+    await passwordSetBy(leela, { email: "leela@example.com", password: NEW_PASSWORD });
 
     expect(await entries()).toMatchObject([
       {
@@ -717,7 +757,7 @@ describe("setting a password", () => {
   });
 
   test("by an Admin names the Admin as actor and the account as target", async () => {
-    await setPassword(requestBy(admin, { email: "leela@example.com", password: NEW_PASSWORD }));
+    await passwordSetBy(admin, { email: "leela@example.com", password: NEW_PASSWORD });
 
     expect(await entries()).toMatchObject([
       { action: "user.password.set", actorUserId: admin.id, targetUserId: leela.id },
@@ -734,7 +774,7 @@ describe("setting a password", () => {
       pinnedProviderUids: ["uid-oidc"],
     });
 
-    await setPassword(requestBy(admin, { email: "fry@example.com", password: NEW_PASSWORD }));
+    await passwordSetBy(admin, { email: "fry@example.com", password: NEW_PASSWORD });
 
     expect(verifyLocalSecret(NEW_PASSWORD, (await localSecretOf(fry.id))!, SECRET_KEY)).toBe(true);
     expect(await db.Identity.count({ where: { UserId: fry.id } })).toBe(2);
@@ -746,7 +786,7 @@ describe("setting a password", () => {
   test("by an Admin on their own account with no local Identity gives them one", async () => {
     const hermes = await db.addUser({ email: "hermes@example.com", UserRoleId: ADMIN });
 
-    await setPassword(requestBy(hermes, { email: "hermes@example.com", password: NEW_PASSWORD }));
+    await passwordSetBy(hermes, { email: "hermes@example.com", password: NEW_PASSWORD });
 
     const secret = (await localSecretOf(hermes.id))!;
     expect(verifyLocalSecret(NEW_PASSWORD, secret, SECRET_KEY)).toBe(true);
@@ -756,7 +796,7 @@ describe("setting a password", () => {
   });
 
   test("by the owner who has a local Identity replaces the password", async () => {
-    await setPassword(requestBy(leela, { email: "leela@example.com", password: NEW_PASSWORD }));
+    await passwordSetBy(leela, { email: "leela@example.com", password: NEW_PASSWORD });
 
     const secret = (await localSecretOf(leela.id))!;
     expect(verifyLocalSecret(NEW_PASSWORD, secret, SECRET_KEY)).toBe(true);
@@ -774,7 +814,7 @@ describe("setting a password", () => {
     });
 
     await expect(
-      setPassword(requestBy(fry, { email: "fry@example.com", password: NEW_PASSWORD })),
+      passwordSetBy(fry, { email: "fry@example.com", password: NEW_PASSWORD }),
     ).rejects.toMatchObject({ statusCode: 401 });
 
     expect(await localSecretOf(fry.id)).toBeNull();
@@ -783,7 +823,7 @@ describe("setting a password", () => {
   });
 
   test("never puts the password, its hash or the salt in the entry or its log line", async () => {
-    await setPassword(requestBy(admin, { email: "leela@example.com", password: NEW_PASSWORD }));
+    await passwordSetBy(admin, { email: "leela@example.com", password: NEW_PASSWORD });
 
     const secret = (await localSecretOf(leela.id))!;
     const written = JSON.stringify([await entries(), vi.mocked(auditLogger.info).mock.calls]);
@@ -794,11 +834,24 @@ describe("setting a password", () => {
     }
   });
 
+  test("is refused, and keeps the old password, when the caller's session ended first", async () => {
+    const event = requestBy(leela, { email: "leela@example.com", password: NEW_PASSWORD });
+    event.node.req.headers.cookie = "tirsession=ended-by-a-reset";
+
+    await expect(setPassword(event)).rejects.toMatchObject({
+      statusCode: 401,
+      statusMessage: "Sign in again.",
+    });
+
+    expect(await localSecretOf(leela.id)).toBe(oldSecret);
+    expect(await entries()).toEqual([]);
+  });
+
   test("is refused, and keeps the old password, when its entry cannot be written", async () => {
     entryCannotBeWritten();
 
     await expect(
-      setPassword(requestBy(leela, { email: "leela@example.com", password: NEW_PASSWORD })),
+      passwordSetBy(leela, { email: "leela@example.com", password: NEW_PASSWORD }),
     ).rejects.toMatchObject({ statusCode: 503 });
 
     expect(await localSecretOf(leela.id)).toBe(oldSecret);
@@ -806,11 +859,11 @@ describe("setting a password", () => {
 });
 
 test("a query by target account and time returns its role, email and password events in order", async () => {
-  await editUser(requestBy(admin, { id: leela.id, UserRoleId: ADMIN }));
+  await editUser(await signedInRequestBy(admin, { id: leela.id, UserRoleId: ADMIN }));
   const since = (await entries())[0].time;
-  await editUser(requestBy(admin, { id: leela.id, email: "turanga@example.com" }));
-  await setPassword(requestBy(admin, { email: "turanga@example.com", password: NEW_PASSWORD }));
-  await setPassword(requestBy(admin, { email: "admin@example.com", password: NEW_PASSWORD }));
+  await editUser(await signedInRequestBy(admin, { id: leela.id, email: "turanga@example.com" }));
+  await passwordSetBy(admin, { email: "turanga@example.com", password: NEW_PASSWORD });
+  await passwordSetBy(admin, { email: "admin@example.com", password: NEW_PASSWORD });
 
   const aboutLeela = await AuditLog.findAll({
     where: { targetUserId: leela.id, time: { [Op.gte]: since } },

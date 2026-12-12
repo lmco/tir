@@ -17,6 +17,7 @@ import { LOCKOUT_REFUSAL, signInAvailability } from "~/server/auth/identityGuard
 import { changeLocksOut, loadAccountsSigningInThrough } from "~/server/auth/identityGuardState";
 import { accountsLosingSignIn } from "~/server/auth/providerUsage";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
+import { lockAccountForCaller } from "~/server/auth/accountLock";
 import { audit } from "~/server/audit/audit";
 import type { AuthConfig } from "~/types/auth";
 
@@ -41,7 +42,7 @@ function availabilityDetail(config: Parameters<typeof signInAvailability>[0]) {
 }
 
 export default defineEventHandler(async (event) => {
-  await requireAdmin(event);
+  const admin = await requireAdmin(event);
 
   let input;
   try {
@@ -101,6 +102,7 @@ export default defineEventHandler(async (event) => {
 
     const changes = providerChanges(current, input);
     await sequelize.transaction(async (transaction) => {
+      await lockAccountForCaller(event, admin.user, admin.user.id, transaction);
       const deletedUsage = await usageOfDeleted(changes, current, resulting, transaction);
       await saveAuthConfig(input, transaction);
       for (const { action, kind, id, uid, label, detail } of changes) {

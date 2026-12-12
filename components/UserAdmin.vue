@@ -923,17 +923,20 @@ function signInName(identity) {
 async function removeSignIn() {
   if (!removingIdentity.value || removingBusy.value) return;
   removingBusy.value = true;
-  const identityId = removingIdentity.value.id;
+  const accountId = editId.value;
+  const removing = removingIdentity.value;
   try {
-    await $fetch(`/api/users/${editId.value}/identities/${identityId}`, { method: "DELETE" });
-    editIdentities.value = editIdentities.value.filter((identity) => identity.id !== identityId);
+    await $fetch(`/api/users/${accountId}/identities/${removing.id}`, { method: "DELETE" });
+    if (editId.value === accountId) {
+      editIdentities.value = editIdentities.value.filter((identity) => identity.id !== removing.id);
+    }
     notificationStore.addNotification({ type: "success", message: "The sign-in was removed." });
     refreshNuxtData("userTableAPI");
   } catch (error) {
     alertsStore.reportError("Could not remove the sign-in", error);
   } finally {
     removingBusy.value = false;
-    removingIdentity.value = null;
+    if (removingIdentity.value === removing) removingIdentity.value = null;
   }
 }
 
@@ -955,6 +958,12 @@ async function deleteUser(UserId) {
 async function editUser() {
   const accountId = editId.value;
   const attachment = { providerUid: attachProviderUid.value, email: attachEmail.value };
+  const passwordSet = {
+    email: newEmail.value,
+    password: newReset.value,
+    confirm: newConfirm.value,
+    revokeAccess: deleteTokensOnReset.value,
+  };
   try {
     await $fetch("/api/users/edit", {
       method: "PUT",
@@ -980,25 +989,21 @@ async function editUser() {
         attachEmail.value = "";
       }
     }
-    if (newReset.value && newConfirm.value && newReset.value === newConfirm.value) {
-      const pwData = {
-        email: newEmail.value,
-        password: newReset.value,
-      };
-      console.log("updating PW for:", pwData.email);
+    if (passwordSet.password && passwordSet.confirm && passwordSet.password === passwordSet.confirm) {
+      console.log("updating PW for:", passwordSet.email);
       await $fetch("/api/auth/setPW", {
         method: "POST",
         body: {
-          email: newEmail.value,
-          password: newReset.value,
-          revokeAccess: deleteTokensOnReset.value,
+          email: passwordSet.email,
+          password: passwordSet.password,
+          revokeAccess: passwordSet.revokeAccess,
         },
         headers: {
           "Content-Type": "application/json",
         },
       });
       console.log("The Password was updated successfully");
-    } else if (newReset.value || newConfirm.value) {
+    } else if (passwordSet.password || passwordSet.confirm) {
       console.log("PassWord do not match or are empty");
     }
     open.value = false;

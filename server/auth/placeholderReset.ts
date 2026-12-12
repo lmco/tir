@@ -1,6 +1,6 @@
 import { Op, type Transaction } from "sequelize";
 import { ConnectIntent, Identity, PendingConnect, Session, Token } from "../../db/models";
-import { lockAccount } from "./accountCreation";
+import { lockAccount } from "./accountLock";
 import { isWorkingIdentity, signInAvailability } from "./identityGuard";
 import { loadAdmins } from "./identityGuardState";
 import {

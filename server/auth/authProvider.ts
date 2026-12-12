@@ -217,7 +217,7 @@ export abstract class AuthProvider {
         event,
         login,
         requireVerifiedEmail,
-        connectFor.user,
+        connectFor,
       );
       return { ...connectFor, connect: connected.outcome };
     }

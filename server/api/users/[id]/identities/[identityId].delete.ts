@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { audit } from "~/server/audit/audit";
+import { lockAccountForCaller } from "~/server/auth/accountLock";
 import { LOCKOUT_REFUSAL } from "~/server/auth/identityGuard";
 import { removeIdentity } from "~/server/auth/identityRemoval";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
@@ -45,6 +46,7 @@ export default defineEventHandler(async (event) => {
   const result = await withLockoutGuardLock(async () => {
     const config = await loadAuthConfig();
     return sequelize.transaction(async (transaction) => {
+      await lockAccountForCaller(event, checkResult.user, params.id, transaction);
       const removal = await removeIdentity(by, target, config, transaction);
       if (removal.outcome === "refused") return removal;
       const { identity } = removal;

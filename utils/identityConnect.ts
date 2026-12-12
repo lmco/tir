@@ -30,6 +30,8 @@ export const PROFILE_CONNECT_OUTCOMES = {
     "The sign-in was not connected because it was started in a different session. Start again from your profile.",
   holdChanged:
     "The sign-in was not connected because a newer one is waiting for confirmation. Check it and connect again.",
+  signedOut:
+    "The sign-in was not connected because you were signed out. Sign in and start again from your profile.",
   failed: "The login could not be connected.",
 } as const;
 

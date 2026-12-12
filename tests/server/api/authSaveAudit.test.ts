@@ -48,15 +48,27 @@ beforeAll(async () => {
   vi.stubGlobal("createError", createError);
 });
 
-function save(body: Record<string, unknown>) {
+const ADMIN_SESSION = "a".repeat(64);
+
+async function save(body: Record<string, unknown>) {
   const event = {
-    node: { req: { headers: {}, method: "POST", socket: { remoteAddress: "10.0.0.9" } } },
+    node: {
+      req: {
+        headers: { cookie: `tirsession=${ADMIN_SESSION}` },
+        method: "POST",
+        socket: { remoteAddress: "10.0.0.9" },
+      },
+    },
     path: "/api/config/authSave",
     body,
   } as any;
+  await db.Session.findOrCreate({
+    where: { id: ADMIN_SESSION },
+    defaults: { id: ADMIN_SESSION, UserId: ADMIN.id, authMethod: "local", expiresAt: "2999-01-01" },
+  });
   vi.stubGlobal("requireAdmin", () => {
-    setAuditActor(event, ADMIN, { id: "a".repeat(64), authMethod: "local" });
-    return Promise.resolve();
+    setAuditActor(event, ADMIN, { id: ADMIN_SESSION, authMethod: "local" });
+    return Promise.resolve({ user: ADMIN, UserRoleId: ADMIN_ROLE, credential: "session" });
   });
   return saveAuthSettings(event);
 }

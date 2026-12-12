@@ -65,8 +65,16 @@ function requestBy(actor: User, params: Record<string, unknown>) {
   });
   return event;
 }
-const removeBy = (actor: User, owner: User, identityId: number) =>
-  remove(requestBy(actor, { id: String(owner.id), identityId: String(identityId) }));
+async function removeBy(actor: User, owner: User, identityId: number) {
+  const event = requestBy(actor, { id: String(owner.id), identityId: String(identityId) });
+  const sessionId = `session-of-${actor.id}`;
+  await db.Session.findOrCreate({
+    where: { id: sessionId },
+    defaults: { id: sessionId, UserId: actor.id, authMethod: "local", expiresAt: "2999-01-01" },
+  });
+  event.node.req.headers.cookie = `tirsession=${sessionId}`;
+  return remove(event);
+}
 
 async function account(email: string, UserRoleId = USER) {
   const user = await db.addUser({ email, UserRoleId });

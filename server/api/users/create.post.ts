@@ -1,5 +1,6 @@
 import { Timezone } from "../../../db/models";
 import { audit } from "~/server/audit/audit";
+import { lockAccountForCaller } from "~/server/auth/accountLock";
 import {
   createAccountWithPassword,
   createAccountWithPlaceholder,
@@ -83,6 +84,7 @@ export default defineEventHandler(async (event) => {
   const authConfig = placeholder ? await loadAuthConfig() : {};
 
   await sequelize.transaction(async (transaction) => {
+    await lockAccountForCaller(event, checkResult.user, checkResult.user.id, transaction);
     const creation = placeholder
       ? await createAccountWithPlaceholder(
           account,

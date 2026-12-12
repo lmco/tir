@@ -242,6 +242,10 @@ describe("the connect prompt", () => {
 describe("connecting from the profile at once, as the directory form does", () => {
   const connectAs = async (user: { id: number; email: string }, fields: Partial<Profile> = {}) => {
     const { setAuditActor } = await import("../../../server/audit/audit");
+    await db.Session.findOrCreate({
+      where: { id: "current" },
+      defaults: { id: "current", UserId: user.id, authMethod: "local", expiresAt: "2999-01-01" },
+    });
     const event = request({}, { connectFor: { sessionId: "current", user } });
     setAuditActor(event, user, { id: "current", authMethod: "local" });
     return external.signIn(event, fields);
@@ -256,7 +260,7 @@ describe("connecting from the profile at once, as the directory form does", () =
       "local",
       "oidc",
     ]);
-    expect(await db.Session.count()).toBe(0);
+    expect((await db.Session.findAll()).map((session) => session.id)).toEqual(["current"]);
     expect(await db.auditEntries()).toMatchObject([
       {
         action: "identity.connect",
@@ -281,6 +285,21 @@ describe("connecting from the profile at once, as the directory form does", () =
     await expect(connectAs(ann, { externalKey: "sub-bob" })).rejects.toMatchObject({
       outcome: "keyHeldByAnotherAccount",
       message: "This login is already connected to another account.",
+    });
+    expect(await identitiesOf(ann.id)).toHaveLength(1);
+    expect(await actions()).toEqual(["identity.connect denied"]);
+  });
+
+  test("refuses, and connects nothing, when the session ended before the connect was written", async () => {
+    const ann = await withPassword(ANN);
+    const { setAuditActor } = await import("../../../server/audit/audit");
+    const event = request({}, { connectFor: { sessionId: "ended-by-a-reset", user: ann } });
+    setAuditActor(event, ann, { id: "ended-by-a-reset", authMethod: "local" });
+
+    await expect(external.signIn(event, { externalKey: "sub-2" })).rejects.toMatchObject({
+      outcome: "signedOut",
+      message:
+        "The sign-in was not connected because you were signed out. Sign in and start again from your profile.",
     });
     expect(await identitiesOf(ann.id)).toHaveLength(1);
     expect(await actions()).toEqual(["identity.connect denied"]);
@@ -317,6 +336,16 @@ describe("connecting from the profile through a provider, held until confirmed",
     const { setAuditActor } = await import("../../../server/audit/audit");
     const event = request(cookies, context);
     setAuditActor(event, user, { id: cookies.tirsession ?? "none", authMethod: "local" });
+    if (!cookies.tirsession) return event;
+    await db.Session.findOrCreate({
+      where: { id: cookies.tirsession },
+      defaults: {
+        id: cookies.tirsession,
+        UserId: user.id,
+        authMethod: "local",
+        expiresAt: "2999-01-01",
+      },
+    });
     return event;
   };
 
@@ -344,7 +373,7 @@ describe("connecting from the profile through a provider, held until confirmed",
     await heldToken(ann, { email: "elsewhere@test", externalKey: "sub-2" });
 
     expect(await identitiesOf(ann.id)).toHaveLength(1);
-    expect(await db.Session.count()).toBe(0);
+    expect((await db.Session.findAll()).map((session) => session.id)).toEqual([SESSION]);
     expect(await actions()).toEqual([]);
     const held = await db.PendingConnect.findAll();
     expect(held).toHaveLength(1);
@@ -410,7 +439,9 @@ describe("connecting from the profile through a provider, held until confirmed",
     const bob = await withPassword(BOB);
     const token = await heldToken(ann, { externalKey: "sub-2" });
 
-    await expect(confirm(bob, token)).rejects.toMatchObject({ outcome: "otherSession" });
+    await expect(confirm(bob, token, "bobs-session")).rejects.toMatchObject({
+      outcome: "otherSession",
+    });
     expect(await identitiesOf(ann.id)).toHaveLength(1);
     expect(await identitiesOf(bob.id)).toHaveLength(1);
   });

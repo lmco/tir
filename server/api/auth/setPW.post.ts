@@ -4,6 +4,7 @@ import { setLocalPassword } from "~/server/auth/localLogin";
 import { audit } from "~/server/audit/audit";
 import { tokenAuditTarget } from "~/server/utils/token";
 import { SessionService } from "~/server/auth/sessionService";
+import { lockAccountForCaller } from "~/server/auth/accountLock";
 
 const sessionService = new SessionService();
 
@@ -51,6 +52,7 @@ export default defineEventHandler(async (event) => {
   }
 
   await sequelize.transaction(async (transaction) => {
+    await lockAccountForCaller(event, checkResult.user, user.id, transaction);
     const localIdentity = await Identity.findOne({
       where: { UserId: user.id, kind: "local" },
       transaction,

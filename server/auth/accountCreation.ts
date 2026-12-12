@@ -1,6 +1,7 @@
 import { DateTime } from "luxon";
 import { Op, type Transaction } from "sequelize";
 import { Identity, User } from "../../db/models";
+import { lockAccount } from "./accountLock";
 import { setLocalPassword } from "./localLogin";
 import type { ExternalIdentityKind } from "./loginDecision";
 import type { AuthConfig } from "~/types/auth";
@@ -87,10 +88,6 @@ function addPlaceholder(
     },
     { transaction },
   );
-}
-
-export async function lockAccount(userId: number, transaction: Transaction): Promise<void> {
-  await User.findByPk(userId, { attributes: ["id"], transaction, lock: transaction.LOCK.UPDATE });
 }
 
 export async function holdsProvider(userId: number, providerUid: string, transaction: Transaction) {

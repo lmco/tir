@@ -5,6 +5,7 @@ import { LOCKOUT_REFUSAL } from "~/server/auth/identityGuard";
 import { changeLocksOut } from "~/server/auth/identityGuardState";
 import { loadAuthConfig } from "~/server/utils/config/authConfig";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
+import { lockAccountForCaller } from "~/server/auth/accountLock";
 import { audit } from "~/server/audit/audit";
 
 const ADDRESS_REFUSALS = {
@@ -95,10 +96,10 @@ export default defineEventHandler(async (event) => {
   const target = { type: "User", id: user.id, label: orginalUser, affectedUserId: user.id };
   const saveWithEntries = () =>
     sequelize.transaction(async (transaction) => {
+      await lockAccountForCaller(event, checkResult.user, user.id, transaction);
       const rowBeforeSave = await User.findByPk(user.id, {
         attributes: ["UserRoleId", "email"],
         transaction,
-        lock: transaction.LOCK.UPDATE,
       });
       if (!rowBeforeSave) throw createError({ statusCode: 404, statusMessage: "User not found." });
       const refusal = emailChange && (await addressRefusal(user.email, transaction, user.id));

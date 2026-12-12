@@ -119,13 +119,6 @@ export class SessionService {
     return session;
   }
 
-  async hasSession(event: H3Event, transaction?: Transaction) {
-    const id = getCookie(event, SESSION_COOKIE_NAME);
-    return Boolean(
-      id && (await Session.findOne({ where: { id }, attributes: ["id"], transaction })),
-    );
-  }
-
   async destroySession(id: string) {
     await Session.destroy({ where: { id } });
   }

@@ -1,6 +1,7 @@
 import type { Transaction } from "sequelize";
 import { Identity, User } from "../../db/models";
 import { utcNow } from "../../db/utcNow";
+import { lockAccount } from "./accountLock";
 import type { SignInAvailability } from "./identityGuard";
 import { hashLocalSecret, verifyLocalSecret } from "./localSecret";
 
@@ -39,6 +40,7 @@ export async function signInLocal(
     ({ outcome: "refused", reason, userId: user.id }) as const;
   if (!settings.available.local) return refused("localSignInOff");
 
+  await lockAccount(user.id, transaction);
   const identity = await lockedLocalIdentityOf(user.id, transaction);
   if (!identity?.secret) return refused("noPassword");
   if (!verifyLocalSecret(credentials.password, identity.secret, settings.secretKey)) {

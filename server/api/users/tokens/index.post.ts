@@ -1,7 +1,9 @@
+import { getCookie } from "h3";
 import { z } from "zod";
-import { Token, User } from "~/db/models";
+import { Token } from "~/db/models";
 import { audit } from "~/server/audit/audit";
-import { SessionService } from "~/server/auth/sessionService";
+import { lockSignedInAccount } from "~/server/auth/accountLock";
+import { SESSION_COOKIE_NAME } from "~/server/auth/sessionService";
 import { createApiError, parseOrThrow } from "~/server/utils/apiValidation";
 import { requireSessionUser } from "~/server/utils/permissionCheck";
 import {
@@ -13,7 +15,6 @@ import {
 } from "~/server/utils/token";
 
 const MAX_NAME_LENGTH = 100;
-const sessionService = new SessionService();
 
 const BodySchema = z
   .object({
@@ -43,12 +44,8 @@ export default defineEventHandler(async (event) => {
 
   const { token: plaintext, tokenHash, prefix } = generateToken();
   const created = await sequelize.transaction(async (transaction) => {
-    await User.findByPk(user.id, {
-      attributes: ["id"],
-      transaction,
-      lock: transaction.LOCK.UPDATE,
-    });
-    if (!(await sessionService.hasSession(event, transaction))) {
+    const sessionId = getCookie(event, SESSION_COOKIE_NAME);
+    if (!(await lockSignedInAccount(user.id, sessionId, transaction))) {
       throw createApiError({
         statusCode: 401,
         code: "UNAUTHORIZED",
