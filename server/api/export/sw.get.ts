@@ -6,7 +6,7 @@ import { NessusPlugin } from "~/db/models/nessusPlugin";
 import { NessusReport } from "~/db/models/nessusReport";
 import { NessusReportItem } from "~/db/models/nessusReportItem";
 import { Boundary, BoundaryInterface, System, Tier } from "~/db/models";
-import { SetCoverSheetStyle } from "../boundaries/ppsm.get";
+import { SetCoverSheetStyle } from "../../utils/excelExport/coverSheet";
 import { DateTime } from "luxon";
 
 export default defineEventHandler(async (event) => {
