@@ -44,7 +44,7 @@ export function enableIsoTextTimestamps(sequelize: Sequelize) {
   sequelize.addHook("beforeDefine", (attrs: any, options: any) => {
     if (options?.noIsoTimestamps === true) return;
 
-    attrs.creationDate ??= { type: DataTypes.TEXT, allowNull: false, defaultvalue: utcNow };
+    attrs.creationDate ??= { type: DataTypes.TEXT, allowNull: false, defaultValue: utcNow };
     attrs.lastUpdate ??= { type: DataTypes.TEXT, allowNull: false, defaultValue: utcNow };
   });
 }
