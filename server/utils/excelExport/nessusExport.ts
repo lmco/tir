@@ -187,27 +187,27 @@ function getNames(longName: string): string[] {
   return names;
 }
 
-function addSoftwareSystem(
+function upsertSoftwareItem(
+  itemMap: Map<string, NessusSoftwareItem>,
   name: string,
   version: string,
   pluginId: number,
-  currentItems: NessusSoftwareItem[],
   system: string,
-): [string[], boolean] {
-  const myItem = currentItems.find(
-    (nsi) =>
-      `${nsi.name}-${nsi.version}-${nsi.pluginId.toString()}` ===
-      `${name}-${version}-${pluginId.toString()}`,
-  );
-  if (myItem) {
-    const mySystems = myItem.systems;
-    if (!mySystems.includes(system)) {
-      mySystems.push(system);
+): void {
+  const key = `${name}\0${version}\0${pluginId}`;
+  const existing = itemMap.get(key);
+  if (existing) {
+    if (!existing.systems.includes(system)) {
+      existing.systems.push(system);
     }
-    return [mySystems, true];
-  } else {
-    return [[system], false];
+    return;
   }
+  itemMap.set(key, {
+    name,
+    version,
+    pluginId,
+    systems: [system],
+  });
 }
 
 export function getParent(
@@ -260,17 +260,18 @@ const NESSUS_NOISE_PATTERNS = [
 ];
 
 const INLINE_ARCH_REGEX =
-  /^(?:amd64|arm64|armhf|armel|i386|all|s390x|ppc64el|riscv64|x64|x86|32-bit|64-bit)$/i;
+  /^(?:amd64|x86_64|x64|i386|i686|x86|arm64|aarch64|armhf|armel|riscv64|ppc64el|s390x|64-bit|32-bit)$/i;
 const PAREN_ARCH_REGEX =
-  /^\((amd64|arm64|armhf|armel|i386|all|s390x|ppc64el|riscv64|x64|x86|32-bit|64-bit)\)$/i;
-const DPKG_INSTALLED_PREFIX_REGEX = /^(?:ii|hi|ai)\s+/;
+  /^\((64-bit|32-bit|x64|x86|amd64|arm64|aarch64|i386|i686)\)$/i;
+const DPKG_INSTALLED_PREFIX_REGEX = /^(?:ii|hi|ai)\s+/i;
 const DPKG_COLUMN_REGEX =
-  /^([a-z0-9.+-]+)(?::([a-z0-9_-]+))?\s+((?:\d+:)?\d\S*)\s+([a-z0-9_-]+)\s+\S/i;
-const VERSION_TOKEN_REGEX = /^v?\d\S*$/i;
+  /^([^\s:]+)(?::([a-z0-9_-]+))?\s+((?:\d+:)?\d\S*)\s+([a-z0-9_-]+)(?:\s+.*)?$/i;
+const VERSION_TOKEN_REGEX = /^v?\d[\w.+~^-]*$/i;
 
 function isKnownNoiseLine(line: string): boolean {
   const trimmed = line.trim();
-  return !trimmed || NESSUS_NOISE_PATTERNS.some((pattern) => pattern.test(trimmed));
+  if (!trimmed) return true;
+  return NESSUS_NOISE_PATTERNS.some((pattern) => pattern.test(trimmed));
 }
 
 function appendArchToName(name: string, arch?: string): string {
@@ -290,65 +291,80 @@ function splitNameAndArch(quotedName: string): { base: string; arch: string } {
   return { base: unquoted, arch: "" };
 }
 
-function stripTrailingBracketTag(input: string, prefixLower: string): string {
-  if (!input.endsWith("]")) {
-    return input;
+function stripTrailingBracketTag(text: string, tagPrefix: string): string {
+  if (!text.endsWith("]")) {
+    return text;
   }
-  const openIdx = input.lastIndexOf("[");
-  if (openIdx <= 0) {
-    return input;
+  const openIdx = text.lastIndexOf("[");
+  if (openIdx <= 0 || !/\s/.test(text[openIdx - 1])) {
+    return text;
   }
-  const inside = input.slice(openIdx + 1, -1).trim().toLowerCase();
-  if (!inside.startsWith(prefixLower)) {
-    return input;
+  const tagContent = text.slice(openIdx + 1, -1).trim();
+  const lowerTag = tagContent.toLowerCase();
+  const lowerPrefix = tagPrefix.toLowerCase();
+  if (
+    lowerTag === lowerPrefix ||
+    (lowerTag.startsWith(lowerPrefix) && /\s/.test(tagContent[tagPrefix.length]))
+  ) {
+    return text.slice(0, openIdx).trimEnd();
   }
-  const before = input.slice(0, openIdx);
-  return /\s$/.test(before) ? before.trimEnd() : input;
+  return text;
 }
 
-function stripTrailingLiteralCaseInsensitive(input: string, suffixLower: string): string {
-  if (input.length <= suffixLower.length) {
-    return input;
+function stripTrailingLiteralCaseInsensitive(text: string, suffix: string): string {
+  const lowerText = text.toLowerCase();
+  const lowerSuffix = suffix.toLowerCase();
+  if (!lowerText.endsWith(lowerSuffix)) {
+    return text;
   }
-  if (input.slice(-suffixLower.length).toLowerCase() !== suffixLower) {
-    return input;
+  const prefix = text.slice(0, text.length - suffix.length);
+  if (prefix.length === 0 || !/\s$/.test(prefix)) {
+    return text;
   }
-  const before = input.slice(0, -suffixLower.length);
-  return /\s$/.test(before) ? before.trimEnd() : input;
+  return prefix.trimEnd();
 }
 
-function extractBracketVersion(entry: string): { rawName: string; version: string } | null {
-  if (!entry.endsWith("]")) {
+function extractBracketVersion(text: string): { rawName: string; version: string } | null {
+  if (!text.endsWith("]")) {
     return null;
   }
-  const openIdx = entry.lastIndexOf("[");
-  if (openIdx <= 0) {
+  const openIdx = text.lastIndexOf("[");
+  if (openIdx <= 0 || !/\s/.test(text[openIdx - 1])) {
     return null;
   }
-  const before = entry.slice(0, openIdx);
-  if (!/\s$/.test(before)) {
+  const inside = text.slice(openIdx + 1, -1).trim();
+  if (!/^version\s+\S/i.test(inside)) {
     return null;
   }
-  const inside = entry.slice(openIdx + 1, -1);
-  const versionMatch = /^version\s+(\S.*)$/i.exec(inside);
-  if (!versionMatch?.[1]) {
+  const version = inside.slice("version".length).trim();
+  const rawName = text.slice(0, openIdx).trimEnd();
+  if (!rawName || !version) {
     return null;
   }
-  const rawName = before.trimEnd();
-  return rawName ? { rawName, version: versionMatch[1].trim() } : null;
+  return { rawName, version };
 }
 
-function splitLastWhitespaceToken(input: string): { head: string; tail: string } | null {
-  let i = input.length - 1;
-  while (i >= 0 && !/\s/.test(input[i])) {
+function splitLastWhitespaceToken(text: string): { head: string; tail: string } | null {
+  let i = text.length - 1;
+  while (i >= 0 && /\s/.test(text[i])) {
     i--;
   }
-  if (i <= 0) {
-    return null;
+  if (i < 0) return null;
+  const tokenEnd = i + 1;
+
+  while (i >= 0 && !/\s/.test(text[i])) {
+    i--;
   }
-  const tail = input.slice(i + 1);
-  const head = input.slice(0, i).trimEnd();
-  return head && tail ? { head, tail } : null;
+  if (i < 0) return null;
+  const tokenStart = i + 1;
+
+  const head = text.slice(0, tokenStart).trimEnd();
+  if (!head) return null;
+
+  return {
+    head,
+    tail: text.slice(tokenStart, tokenEnd),
+  };
 }
 
 export function extractNameVersion(line: string): { name: string; version: string } | null {
@@ -358,13 +374,28 @@ export function extractNameVersion(line: string): { name: string; version: strin
   }
 
   const pipeIdx = rawTrimmed.indexOf("|");
-  const pipeStripped = (pipeIdx === -1 ? rawTrimmed : rawTrimmed.slice(0, pipeIdx)).trim();
+  const hasPipe = pipeIdx !== -1;
+  const pipeStripped = (hasPipe ? rawTrimmed.slice(0, pipeIdx) : rawTrimmed).trim();
   if (isKnownNoiseLine(pipeStripped)) {
     return null;
   }
 
-  const hasDpkgInstalledPrefix = DPKG_INSTALLED_PREFIX_REGEX.test(pipeStripped);
-  let cleanedEntry = pipeStripped.replace(DPKG_INSTALLED_PREFIX_REGEX, "").trim();
+  const dpkgPrefixMatch = DPKG_INSTALLED_PREFIX_REGEX.exec(pipeStripped);
+  if (dpkgPrefixMatch) {
+    const withoutPrefix = pipeStripped.slice(dpkgPrefixMatch[0].length).trim();
+    const dpkgListColumnMatch = DPKG_COLUMN_REGEX.exec(withoutPrefix);
+    if (dpkgListColumnMatch?.[1] && dpkgListColumnMatch[3]) {
+      return {
+        name: appendArchToName(
+          dpkgListColumnMatch[1],
+          dpkgListColumnMatch[2] ?? dpkgListColumnMatch[4],
+        ),
+        version: dpkgListColumnMatch[3].trim(),
+      };
+    }
+  }
+
+  let cleanedEntry = pipeStripped;
   cleanedEntry = stripTrailingLiteralCaseInsensitive(cleanedEntry, "install ok installed");
   cleanedEntry = stripTrailingBracketTag(cleanedEntry, "installed");
   cleanedEntry = stripTrailingLiteralCaseInsensitive(cleanedEntry, "(installed)");
@@ -381,20 +412,7 @@ export function extractNameVersion(line: string): { name: string; version: strin
     };
   }
 
-  if (hasDpkgInstalledPrefix) {
-    const dpkgListColumnMatch = DPKG_COLUMN_REGEX.exec(cleanedEntry);
-    if (dpkgListColumnMatch?.[1] && dpkgListColumnMatch[3]) {
-      return {
-        name: appendArchToName(
-          dpkgListColumnMatch[1],
-          dpkgListColumnMatch[2] ?? dpkgListColumnMatch[4],
-        ),
-        version: dpkgListColumnMatch[3].trim(),
-      };
-    }
-  }
-
-const debianParenthesizedMatch =
+  const debianParenthesizedMatch =
     /^([^\s(:]+)(?::([a-z0-9_-]+))?\s*\(((?:\d+:)?\d[^\s()]*)\)$/i.exec(cleanedEntry);
   if (debianParenthesizedMatch?.[1] && debianParenthesizedMatch[3]) {
     const insideParens = debianParenthesizedMatch[3].trim();
@@ -406,10 +424,11 @@ const debianParenthesizedMatch =
     }
   }
 
-  if (!/\s/.test(cleanedEntry)) {
+  const firstToken = hasPipe ? cleanedEntry.split(/\s+/, 1)[0] : cleanedEntry;
+  if (firstToken && !/\s/.test(firstToken)) {
     const rhelNvraMatch =
       /^(?:(gpg-pubkey)-([0-9a-f]{8}-[0-9a-f]{8})|([a-z0-9_.+-]+)-((?:\d+:)?\d[\w.+~^]*-[\w.+~^]+))$/i.exec(
-        cleanedEntry,
+        firstToken,
       );
     if (rhelNvraMatch?.[1] && rhelNvraMatch[2]) {
       return {
@@ -423,7 +442,9 @@ const debianParenthesizedMatch =
         version: rhelNvraMatch[4],
       };
     }
-    return null;
+    if (!hasPipe) {
+      return null;
+    }
   }
 
   let workingEntry = cleanedEntry;
@@ -473,26 +494,22 @@ const debianParenthesizedMatch =
 }
 
 function isSoftwareInventoryIntro(line: string): boolean {
-  return /^\s*here(?:'s| is) the list\b/i.test(line);
+  return /^(?:the following|here is|(?:list of )?installed (?:software|packages))/i.test(
+    line.trim(),
+  );
 }
 
 function formatOutput(
   longString: string,
   system: string,
   pluginId: number,
-  currentItems: NessusSoftwareItem[],
-): NessusSoftwareItem[] {
-  const indices: number[] = [];
-  const softwareItems = currentItems;
+  itemMap: Map<string, NessusSoftwareItem>,
+): void {
   if (pluginId === 178102) {
-    let index = longString.indexOf("\n - ");
-    while (index !== -1) {
-      indices.push(index);
-      index = longString.indexOf("\n - ", index + 1);
-    }
-    if (indices.length > 1) {
-      const splitDelimiter = /\n - /;
-      const splitted = longString.split(splitDelimiter);
+    const firstIdx = longString.indexOf("\n - ");
+    const secondIdx = firstIdx !== -1 ? longString.indexOf("\n - ", firstIdx + 1) : -1;
+    if (secondIdx !== -1) {
+      const splitted = longString.split(/\n - /);
       for (const myVal of splitted) {
         const softwareDetails = myVal.split("\n");
         const mySoftware = softwareDetails[0];
@@ -501,73 +518,34 @@ function formatOutput(
             myVal.split("All Possible Versions")[1]?.split("\n")[0]?.split(":")[1]?.trim() ?? "";
           const printName = `"${mySoftware}"`;
           const printVersion = myVersion ? `"${myVersion}"` : "";
-          const theseSystems = addSoftwareSystem(
-            printName,
-            printVersion,
-            pluginId,
-            currentItems,
-            system,
-          );
-          if (!theseSystems[1]) {
-            const currentSWI: NessusSoftwareItem = {
-              name: printName,
-              version: printVersion,
-              systems: theseSystems[0],
-              pluginId,
-            };
-            softwareItems.push(currentSWI);
-          }
+          upsertSoftwareItem(itemMap, printName, printVersion, pluginId, system);
         }
       }
     }
   } else if (pluginId === 22869) {
-    const splitDelimiter = /\n/;
-    const splitted = longString.split(splitDelimiter);
+    const splitted = longString.split(/\n/);
+    let rejectedCount = 0;
+
     for (const myVal of splitted) {
       if (isSoftwareInventoryIntro(myVal)) continue;
 
       const parsed = extractNameVersion(myVal.trim());
       if (parsed) {
         const printName = `"${parsed.name}"`;
-        const printVersion = parsed.version ? `"${parsed.version}"` : "";
-        const theseSystems = addSoftwareSystem(
-          printName,
-          printVersion,
-          pluginId,
-          currentItems,
-          system,
-        );
-        if (!theseSystems[1]) {
-          const currentSWI: NessusSoftwareItem = {
-            name: printName,
-            version: printVersion,
-            systems: theseSystems[0],
-            pluginId,
-          };
-          softwareItems.push(currentSWI);
-        }
+        const printVersion = `"${parsed.version}"`;
+        upsertSoftwareItem(itemMap, printName, printVersion, pluginId, system);
       } else if (!isKnownNoiseLine(myVal)) {
-        logger.info({
-          service: "Nessus Export: 22869 non compliant output",
-          message: `Non empty non compliant output found for plugin 22869: ${myVal}`,
-        });
+        rejectedCount++;
       }
     }
+
+    if (rejectedCount > 0) {
+      logger.info({
+        service: "Nessus Export: 22869 non compliant output",
+        message: `Skipped ${rejectedCount} unrecognized line(s) in plugin 22869 output`,
+      });
+    }
   }
-
-  softwareItems.sort((a, b) => {
-    const aParts = splitNameAndArch(a.name);
-    const bParts = splitNameAndArch(b.name);
-    if (aParts.base !== bParts.base) {
-      return aParts.base < bParts.base ? -1 : 1;
-    }
-    if (aParts.arch !== bParts.arch) {
-      return aParts.arch < bParts.arch ? -1 : 1;
-    }
-    return 0;
-  });
-
-  return softwareItems;
 }
 
 function getSystemsPrint(systems: string[]): string {
@@ -598,10 +576,20 @@ export async function generateNessusSW(
     },
   });
 
-  let ReportedSoftware: NessusSoftwareItem[] = [];
+  const systemNameById = new Map<number, string>();
+  for (const sys of loadedSystems) {
+    if (sys.id && sys.name) {
+      systemNameById.set(sys.id, sys.name);
+    }
+  }
+
+  const softwareMap = new Map<string, NessusSoftwareItem>();
 
   for (const report of reports) {
     if (!report.NessusReportItems) continue;
+
+    const systemName = report.SystemId ? systemNameById.get(report.SystemId) : undefined;
+    if (!systemName) continue;
 
     for (const row of report.NessusReportItems) {
       if (!row.NessusPlugin || !row.pluginOutput) {
@@ -614,19 +602,25 @@ export async function generateNessusSW(
         continue;
       }
 
-      const system = loadedSystems.find((sys) => sys.id === report.SystemId);
-
-      if (!system?.name) {
-        continue;
-      }
-
-      ReportedSoftware = formatOutput(row.pluginOutput, system.name, pluginId, ReportedSoftware);
+      formatOutput(row.pluginOutput, systemName, pluginId, softwareMap);
     }
   }
 
+  const reportedSoftware = Array.from(softwareMap.values()).sort((a, b) => {
+    const aParts = splitNameAndArch(a.name);
+    const bParts = splitNameAndArch(b.name);
+    if (aParts.base !== bParts.base) {
+      return aParts.base < bParts.base ? -1 : 1;
+    }
+    if (aParts.arch !== bParts.arch) {
+      return aParts.arch < bParts.arch ? -1 : 1;
+    }
+    return 0;
+  });
+
   let parentItem: string[] = [];
 
-  for (const sw of ReportedSoftware) {
+  for (const sw of reportedSoftware) {
     const parentTestComponent = getParent(sw.name, sw.version, parentItem);
     parentItem = parentTestComponent.existingObjects;
 
@@ -640,6 +634,5 @@ export async function generateNessusSW(
     ]);
   }
 
-  // Finished SW Export
   return csvContent;
 }
