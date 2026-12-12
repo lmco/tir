@@ -654,3 +654,102 @@ describe("a login whose sign-in is removed while it runs", () => {
     },
   );
 });
+
+describe.each([
+  {
+    type: "github",
+    key: "583231",
+    user: { id: 583231, login: "fry", name: "Philip Fry" },
+    emails: (primary: { email: string; verified: boolean }[]) =>
+      primary.map(({ email, verified }) => ({ email, verified, primary: true })),
+  },
+  {
+    type: "bitbucket",
+    key: "{3e1a7c2b-5d0f-4b8e-9a61-2c7f0d4e8b19}",
+    user: { uuid: "{3e1a7c2b-5d0f-4b8e-9a61-2c7f0d4e8b19}", display_name: "Philip Fry" },
+    emails: (primary: { email: string; verified: boolean }[]) => ({
+      values: primary.map(({ email, verified }) => ({
+        email,
+        is_confirmed: verified,
+        is_primary: true,
+      })),
+    }),
+  },
+])("a $type login", ({ type, key, user, emails }) => {
+  const uid = `uid-${type}`;
+  let reported: { email: string; verified: boolean }[] = [];
+
+  beforeEach(() => {
+    stored.config = authConfig([LDAP, { kind: "oauth", uid }]) as Record<string, unknown>;
+    reported = [{ email: FRY, verified: false }];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        const body = url.includes("access_token")
+          ? { access_token: "t" }
+          : url.endsWith("/emails")
+            ? emails(reported)
+            : user;
+        return Promise.resolve(new Response(JSON.stringify(body)));
+      }),
+    );
+  });
+
+  const signIn = async (requireVerifiedEmail: boolean) => {
+    const { OAuthAuthProvider } = await import("../../../server/auth/oauthAuthProvider");
+    const oauth = new OAuthAuthProvider({
+      id: "1",
+      uid,
+      label: type,
+      providerType: type,
+      groupMappings: "",
+      requireVerifiedEmail,
+      createAccounts: true,
+    } as any);
+    await oauth.init();
+    return oauth.handleCallback({
+      ...request(),
+      path: "/api/auth/callback?code=c&state=S",
+      context: { auth: { state: "S" } },
+    });
+  };
+
+  test("signs in with no verified primary address when its key is already known", async () => {
+    const fry = await db.addUser({ email: FRY, UserRoleId: USER });
+    await db.Identity.create({ UserId: fry.id, kind: "oauth", providerUid: uid, externalKey: key });
+
+    const { user } = await signIn(true);
+
+    expect(user.id).toBe(fry.id);
+  });
+
+  test.each([true, false])(
+    "with no verified primary address and an unknown key is refused and creates nothing, with the setting %s",
+    async (requireVerifiedEmail) => {
+      await expect(signIn(requireVerifiedEmail)).rejects.toThrow("no email address");
+
+      expect(await db.User.count()).toBe(0);
+      expect(await db.Identity.count()).toBe(0);
+      expect(await sessions()).toBe(0);
+    },
+  );
+
+  test("with no verified primary address never connects to the account holding that address", async () => {
+    await db.addUser({ email: FRY });
+
+    await expect(signIn(false)).rejects.toThrow("no email address");
+
+    expect(await db.Identity.count()).toBe(0);
+  });
+
+  test("with a verified primary address creates the account on a first login", async () => {
+    reported = [{ email: FRY, verified: true }];
+
+    const { user } = await signIn(true);
+
+    expect(user.email).toBe(FRY);
+    expect(await db.Identity.findAll({ where: { UserId: user.id } })).toMatchObject([
+      { kind: "oauth", providerUid: uid, externalKey: key },
+    ]);
+  });
+});

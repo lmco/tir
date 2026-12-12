@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   NO_EMAIL_TEST_WARNING,
+  NO_VERIFIED_EMAIL_TEST_WARNING,
   UNVERIFIED_EMAIL_TEST_WARNING,
 } from "../../../server/auth/authProvider";
 import { LDAPAuthProvider } from "../../../server/auth/ldapAuthProvider";
@@ -506,6 +507,66 @@ describe("a custom OAuth login", () => {
     const result = await oauth().handleTestCallback(event());
 
     expect(result).toMatchObject({ email: "fry@planetexpress.com", denied: false });
+    expect(result.warning).toBeUndefined();
+  });
+});
+
+describe.each([
+  {
+    type: "github",
+    user: { id: 583231, login: "fry", name: "Philip Fry" },
+    emails: (email: string, verified: boolean) => [{ email, verified, primary: true }],
+  },
+  {
+    type: "bitbucket",
+    user: { uuid: "{3e1a7c2b-5d0f-4b8e-9a61-2c7f0d4e8b19}", display_name: "Philip Fry" },
+    emails: (email: string, verified: boolean) => ({
+      values: [{ email, is_confirmed: verified, is_primary: true }],
+    }),
+  },
+])("in $type Test Login", ({ type, user, emails }) => {
+  const reportsPrimary = (verified: boolean) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        const body = url.includes("access_token")
+          ? { access_token: "t" }
+          : url.endsWith("/emails")
+            ? emails("fry@planetexpress.com", verified)
+            : user;
+        return Promise.resolve(new Response(JSON.stringify(body)));
+      }),
+    );
+  const oauth = (requireVerifiedEmail: boolean) =>
+    new OAuthAuthProvider({
+      id: "oauth-3",
+      uid: `uid-${type}`,
+      label: type,
+      providerType: type,
+      groupMappings: "",
+      requireVerifiedEmail,
+      createAccounts: true,
+    } as any);
+
+  test.each([true, false])(
+    "with no verified primary address warns a first login cannot complete, with the setting %s",
+    async (requireVerifiedEmail) => {
+      reportsPrimary(false);
+
+      expect(await oauth(requireVerifiedEmail).handleTestCallback(event())).toMatchObject({
+        email: "",
+        denied: false,
+        warning: NO_VERIFIED_EMAIL_TEST_WARNING,
+      });
+    },
+  );
+
+  test("with a verified primary address gives no warning", async () => {
+    reportsPrimary(true);
+
+    const result = await oauth(true).handleTestCallback(event());
+
+    expect(result.email).toBe("fry@planetexpress.com");
     expect(result.warning).toBeUndefined();
   });
 });

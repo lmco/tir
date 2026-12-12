@@ -44,6 +44,9 @@ export const NO_EMAIL_TEST_WARNING =
 export const UNVERIFIED_EMAIL_TEST_WARNING =
   "The provider reports this email address as unverified. A login already connected to an account can sign in, but a first login cannot create an account or connect by its email.";
 
+export const NO_VERIFIED_EMAIL_TEST_WARNING =
+  "The provider reports no verified primary email address. A login already connected to an account can sign in, but a first login cannot create or connect an account.";
+
 export function testLoginWarning(
   profile: { email: string; emailVerified?: boolean | null },
   requireVerifiedEmail: boolean,
