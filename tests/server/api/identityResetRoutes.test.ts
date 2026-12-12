@@ -490,6 +490,21 @@ describe("POST /api/users/:id/identities/:identityId/reset", () => {
     expect(byTheAccountElsewhere).toEqual({ total: 1, byAction: { "user.delete": 1 } });
   }, 30_000);
 
+  test("resets a placeholder bound to a login key longer than 1000 characters", async () => {
+    const { resetter, ann, placeholder } = await scene();
+    const longKey = "k".repeat(1500);
+    await placeholder.update({ externalKey: longKey });
+
+    expect(await resetBy(resetter, ann, placeholder.id)).toEqual({
+      success: true,
+      signedOut: false,
+    });
+    expect(await db.Identity.findByPk(placeholder.id)).toMatchObject({
+      externalKey: null,
+      rejectedKeys: [{ providerUid: OIDC.uid, externalKey: longKey }],
+    });
+  });
+
   test("an Admin resets their own placeholder and is signed out", async () => {
     const own = await db.addUser({ email: "own@test", UserRoleId: ADMIN });
     const placeholder = await wronglyBound(own);

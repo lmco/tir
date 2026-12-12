@@ -15,7 +15,7 @@ const BodySchema = z
   .object({
     keep: z.array(z.number().int().positive()).max(100).default([]),
     providerUid: z.string().min(1).max(200),
-    externalKey: z.string().min(1).max(1000),
+    externalKey: z.string().min(1),
     boundAt: z.string().min(1).max(100),
     addedSinceBindIds: z.array(z.number().int().positive()).max(1000),
   })
