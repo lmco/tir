@@ -1,6 +1,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { parseLocalSecret, verifyLocalSecret } from "../../../server/auth/localSecret";
-import { UTC_ISO, openIdentityDb, type IdentityDb } from "../helpers/identityDb";
+import {
+  UTC_ISO,
+  openIdentityDb,
+  untilALockIsAwaited,
+  type IdentityDb,
+} from "../helpers/identityDb";
 
 type LocalLoginModule = typeof import("../../../server/auth/localLogin");
 
@@ -236,4 +241,46 @@ describe("signInLocal", () => {
     ).rejects.toBe(failure);
     expect((await localIdentityOf(user.id)).lastLogin).toBeNull();
   });
+});
+
+describe("signInLocal against a removal of the password sign-in", () => {
+  test("refuses once the removal has committed", async () => {
+    const user = await db.addUser();
+    await setPassword(user.id);
+    await db.Identity.destroy({ where: { UserId: user.id, kind: "local" } });
+
+    expect(await signIn(user.email)).toMatchObject({ outcome: "refused", reason: "noPassword" });
+  });
+
+  test.runIf(Boolean(process.env.IDENTITY_TEST_POSTGRES_URL))(
+    "waits for a removal in flight and then refuses",
+    async () => {
+      vi.useRealTimers();
+      const user = await db.addUser();
+      await setPassword(user.id);
+      let destroyed!: () => void;
+      const destroyedInRemoval = new Promise<void>((resolve) => (destroyed = resolve));
+      let commit!: () => void;
+      const removalMayCommit = new Promise<void>((resolve) => (commit = resolve));
+      const removal = db.inTransaction(async (transaction) => {
+        await db.Identity.destroy({ where: { UserId: user.id, kind: "local" }, transaction });
+        destroyed();
+        await removalMayCommit;
+      });
+
+      try {
+        await Promise.race([destroyedInRemoval, removal]);
+        let loginSettled = false;
+        const login = signIn(user.email).finally(() => (loginSettled = true));
+        await untilALockIsAwaited(db, { query: '%FROM "Identities"%FOR UPDATE%' });
+        expect(loginSettled).toBe(false);
+
+        commit();
+        await removal;
+        expect(await login).toMatchObject({ outcome: "refused", reason: "noPassword" });
+      } finally {
+        commit();
+      }
+    },
+  );
 });

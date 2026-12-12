@@ -157,6 +157,14 @@ export async function requireAdmin(event: any) {
   return checkResult;
 }
 
+export async function requireSelfOrAdmin(event: any, userId: number) {
+  const checkResult = await requireSessionUser(event);
+  if (checkResult.user.id !== userId && checkResult.UserRoleId !== 1) {
+    throw createError({ statusCode: 403, statusMessage: "Administrator role required." });
+  }
+  return checkResult;
+}
+
 export async function requireSessionUser(
   event: any,
   systemId?: string,

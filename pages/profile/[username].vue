@@ -144,6 +144,7 @@
               </div>
             </form>
           </div>
+          <SignIns :user-id="currentUser.id" />
           <div class="col-span-full sm:grid sm:grid-cols-3">
             <label for="timezone" class="mt-2 block px-6 py-4 text-sm font-medium leading-6 text-black dark:text-white"
               >Timezone</label
@@ -405,6 +406,7 @@ import {
   ClipboardDocumentCheckIcon,
 } from "@heroicons/vue/24/outline";
 import { DateTime } from "luxon";
+import SignIns from "~/components/profile/SignIns.vue";
 const colorMode = useColorMode();
 const passwordEdit = ref(false);
 const tokenEdit = ref(false);

@@ -47,6 +47,12 @@ export class PlaceholderAlreadyBoundError extends Error {
   }
 }
 
+export class SignInRemovedError extends Error {
+  constructor(identityId: number) {
+    super(`Identity ${identityId} was removed or reset during the login.`);
+  }
+}
+
 export class BindNeedsLockError extends Error {
   constructor() {
     super("Binding a placeholder needs the lockout guard lock.");
@@ -141,7 +147,7 @@ async function createAccount(
   );
 }
 
-async function bindPlaceholder(
+export async function bindPlaceholder(
   identityId: number,
   login: ExternalLogin,
   transaction: Transaction,
@@ -154,17 +160,27 @@ async function bindPlaceholder(
   return Identity.findByPk(identityId, { transaction, rejectOnEmpty: true });
 }
 
-function recordLogin(identity: Identity, login: ExternalLoginProfile, transaction: Transaction) {
+export function loginClaims(login: ExternalLoginProfile) {
   const reportedName = login.name || `${login.firstName} ${login.lastName}`.trim();
-  return identity.update(
-    {
-      claimName: reportedName || null,
-      claimGroups: login.groups ?? [],
-      grantedRoleId: login.grantedRoleId ?? null,
-      lastLogin: utcNow(),
-    },
-    { transaction },
-  );
+  return {
+    claimName: reportedName || null,
+    claimGroups: login.groups ?? [],
+    grantedRoleId: login.grantedRoleId ?? null,
+  };
+}
+
+async function recordLogin(
+  identity: Identity,
+  login: ExternalLoginProfile,
+  transaction: Transaction,
+): Promise<void> {
+  const recorded = { ...loginClaims(login), lastLogin: utcNow() };
+  const [changed] = await Identity.update(recorded, {
+    where: { id: identity.id, externalKey: login.externalKey },
+    transaction,
+  });
+  if (changed !== 1) throw new SignInRemovedError(identity.id);
+  identity.set(recorded);
 }
 
 async function syncRole(

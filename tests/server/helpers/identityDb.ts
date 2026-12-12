@@ -4,8 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DataTypes, Sequelize, type Transaction } from "sequelize";
 import { vi } from "vitest";
+import { createSequelize } from "../../../db/createSequelize.js";
 import { up as createAuditLog } from "../../../db/migrations/2026.12.02T00.00.00.AuditLog.js";
 import { up as createIdentities } from "../../../db/migrations/2026.12.10T12.00.00.Identities.js";
+import { up as createPendingConnects } from "../../../db/migrations/2026.12.11T00.00.00.PendingConnects.js";
+import { up as createConnectIntents } from "../../../db/migrations/2026.12.11T12.00.00.ConnectIntents.js";
 import type { AuthConfig } from "../../../types/auth";
 
 export const ADMIN = 1;
@@ -67,12 +70,10 @@ const TABLES_BEFORE_THE_MIGRATION: Record<string, Record<string, any>> = {
 
 function openSqlite() {
   const dir = mkdtempSync(join(tmpdir(), "tir-identities-"));
-  const sequelize = new Sequelize({
-    dialect: "sqlite",
-    storage: join(dir, "identities.sqlite"),
-    logging: false,
-    pool: oneConnectionLikeTheAppSqlitePool,
-  });
+  const sequelize: Sequelize = createSequelize(
+    { dialect: "sqlite", storage: join(dir, "identities.sqlite") },
+    { logging: false, pool: oneConnectionLikeTheAppSqlitePool },
+  );
   return { sequelize, remove: () => Promise.resolve(rmSync(dir, { recursive: true })) };
 }
 
@@ -114,7 +115,8 @@ export async function openIdentityDb() {
   vi.stubGlobal("sequelize", sequelize);
   await migrate(sequelize);
   blankMissingTimestampsLikeTheGlobalHook(sequelize);
-  const { AuditLog, Identity, Session, User, UserRole } = await import("../../../db/models");
+  const { AuditLog, ConnectIntent, Identity, PendingConnect, Session, User, UserRole } =
+    await import("../../../db/models");
 
   let nextUser = 0;
   const addUser = (fields: { email?: string; UserRoleId?: number } = {}) => {
@@ -133,7 +135,9 @@ export async function openIdentityDb() {
   return {
     sequelize,
     AuditLog,
+    ConnectIntent,
     Identity,
+    PendingConnect,
     Session,
     User,
     UserRole,
@@ -144,6 +148,10 @@ export async function openIdentityDb() {
     async addAuditAndSessionTables() {
       await createAuditLog({ context: sequelize });
       await Session.sync();
+    },
+    async addConnectTables() {
+      await createPendingConnects({ context: sequelize });
+      await createConnectIntents({ context: sequelize });
     },
     async auditEntries() {
       const entries = await AuditLog.findAll({ order: [["id", "ASC"]] });
@@ -166,6 +174,41 @@ export async function openIdentityDb() {
 }
 
 export type IdentityDb = Awaited<ReturnType<typeof openIdentityDb>>;
+
+export async function untilALockIsAwaited(
+  db: IdentityDb,
+  { query = "%", stopWhen = () => false }: { query?: string; stopWhen?: () => boolean } = {},
+) {
+  const deadline = performance.now() + 3_000;
+  while (!stopWhen()) {
+    const [rows] = await db.sequelize.query(
+      `SELECT count(*)::int AS waiting FROM pg_stat_activity
+       WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE :query`,
+      { replacements: { query } },
+    );
+    if ((rows as { waiting: number }[])[0].waiting > 0) return;
+    if (performance.now() > deadline) throw new Error(`No query like ${query} waited on a lock`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+export function meetAtProviderCheck(db: IdentityDb) {
+  const findAll = db.Identity.findAll.bind(db.Identity);
+  let arrived = 0;
+  let bothArrived!: () => void;
+  const met = new Promise<void>((resolve) => (bothArrived = resolve));
+  return vi.spyOn(db.Identity, "findAll").mockImplementation(async (options: any) => {
+    const checksProviders = options?.attributes?.includes?.("pinnedProviderUids");
+    if (checksProviders && options?.where?.UserId !== undefined) {
+      arrived++;
+      if (arrived === 2) bothArrived();
+      if (arrived === 1 && db.dialect === "postgres") {
+        await Promise.race([met, untilALockIsAwaited(db, { stopWhen: () => arrived > 1 })]);
+      }
+    }
+    return findAll(options);
+  });
+}
 
 export function authConfig(
   providers: { kind: "ldap" | "oidc" | "oauth"; uid: string; enable?: boolean }[],

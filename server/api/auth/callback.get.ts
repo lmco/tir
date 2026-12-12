@@ -1,7 +1,30 @@
-import { defineEventHandler, getCookie, H3Error, sendRedirect, setResponseHeader } from "h3";
+import {
+  defineEventHandler,
+  getCookie,
+  H3Error,
+  sendRedirect,
+  setResponseHeader,
+  type H3Event,
+} from "h3";
 import { getAuthServiceManager } from "~/server/auth/authServiceManager";
+import { finishConnectCallback, type SignedInPerson } from "~/server/auth/connectFlow";
+import { takeConnectIntent } from "~/server/auth/connectIntent";
+import { ConnectPromptError } from "~/server/auth/connectPromptError";
+import { startedAsConnect } from "~/server/auth/redirectState";
+import { SESSION_COOKIE_NAME } from "~/server/auth/sessionService";
 import { AUTH_COOKIES, clearAuthCookie } from "~/server/utils/authCookies";
 import { testResultPage } from "~/server/utils/testResultPage";
+
+async function signedInPerson(event: H3Event): Promise<SignedInPerson | null> {
+  const sessionId = getCookie(event, SESSION_COOKIE_NAME);
+  if (!sessionId) return null;
+  try {
+    const { user } = await requireSessionUser(event);
+    return { user, sessionId };
+  } catch {
+    return null;
+  }
+}
 
 export default defineEventHandler(async (event) => {
   const isTestMode = getCookie(event, AUTH_COOKIES.TEST_MODE) === "1";
@@ -44,6 +67,17 @@ export default defineEventHandler(async (event) => {
       throw new H3Error(`Provider '${providerKey}' does not support callback authentication.`);
     }
 
+    const started = await sequelize.transaction((transaction) =>
+      takeConnectIntent(rawState, transaction),
+    );
+    if (started || startedAsConnect(rawState)) {
+      const current = await signedInPerson(event);
+      const location = await finishConnectCallback(event, { providerKey, started }, current, () =>
+        provider.handleCallback!(event),
+      );
+      return sendRedirect(event, location);
+    }
+
     const result = await provider.handleCallback(event);
 
     if (!result?.sessionId) {
@@ -51,8 +85,9 @@ export default defineEventHandler(async (event) => {
     }
 
     logger.debug({ service: "auth", message: `Auth callback complete for '${providerKey}', redirecting to /home` });
-    return sendRedirect(event, "/home");
+    return sendRedirect(event, result.connect ? `/home?connect=${result.connect}` : "/home");
   } catch (error) {
+    if (error instanceof ConnectPromptError) return sendRedirect(event, "/?connect=pending");
     const errorMessage =
       error instanceof H3Error || error instanceof Error
         ? error.message

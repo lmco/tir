@@ -96,6 +96,7 @@
                                       (editId = person.id),
                                       (deleteTokensOnReset = person.id !== signedInUser?.id),
                                       (attachProviderUid = ''),
+                                      (editIdentities = person.identities ?? []),
                                       (attachEmail = ''),
                                       (newReset = ''),
                                       (newConfirm = ''),
@@ -342,6 +343,44 @@
                                                   class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
                                                 />
                                               </div>
+                                              <template v-if="edit === true && editIdentities.length">
+                                                <br />
+                                                <p class="block text-sm font-medium leading-6 text-gray-800 dark:text-white">Sign-ins</p>
+                                                <ul
+                                                  class="mt-2 divide-y divide-gray-300 text-sm text-gray-800 dark:divide-gray-600 dark:text-gray-200"
+                                                  data-testid="editor-sign-ins"
+                                                >
+                                                  <li
+                                                    v-for="identity in editIdentities"
+                                                    :key="identity.id"
+                                                    class="flex items-center justify-between py-1"
+                                                  >
+                                                    <span>{{ identityLine(identity) }}</span>
+                                                    <button
+                                                      type="button"
+                                                      class="ml-4 text-sm font-semibold text-red-600 hover:text-red-500"
+                                                      @click="removingIdentity = identity"
+                                                    >
+                                                      Remove
+                                                    </button>
+                                                  </li>
+                                                </ul>
+                                                <ModalDialog
+                                                  :show="removingIdentity !== null"
+                                                  title="Remove this sign-in?"
+                                                  :message="
+                                                    removingIdentity
+                                                      ? `${signInName(removingIdentity)} will no longer sign in to this account.`
+                                                      : ''
+                                                  "
+                                                  confirm-text="Remove"
+                                                  busy-text="Removing..."
+                                                  :busy="removingBusy"
+                                                  danger
+                                                  @confirm="removeSignIn"
+                                                  @cancel="removingIdentity = null"
+                                                />
+                                              </template>
                                               <template v-if="edit === true">
                                                 <br />
                                                 <label
@@ -766,6 +805,7 @@ import {
   DocumentDuplicateIcon,
 } from "@heroicons/vue/24/outline";
 import AdminSidebar from "~/components/AdminSidebar.vue";
+import ModalDialog from "~/components/ModalDialog.vue";
 import { useNotificationStore } from "~/stores/NotificationStore";
 import { useAlertsStore } from "~/stores/AlertsStore";
 import { IDENTITY_KIND_LABELS } from "~/types/auth";
@@ -796,6 +836,9 @@ const newProviderUid = ref("");
 const newPlaceholderEmail = ref("");
 const attachProviderUid = ref("");
 const attachEmail = ref("");
+const editIdentities = ref([]);
+const removingIdentity = ref(null);
+const removingBusy = ref(false);
 const newRoleName = ref();
 const flag = ref(true);
 const editTimezoneName = ref();
@@ -869,6 +912,29 @@ function identityLine(identity) {
     identity.working ? "working" : "not working",
   ].filter(Boolean);
   return `${IDENTITY_KIND_LABELS[identity.kind] ?? identity.kind}${providers} - ${states.join(", ")}`;
+}
+
+function signInName(identity) {
+  const kind = IDENTITY_KIND_LABELS[identity.kind] ?? identity.kind;
+  const providerLabels = identity.providerLabels.join(", ");
+  return providerLabels ? `The ${kind} sign-in through ${providerLabels}` : `The ${kind} sign-in`;
+}
+
+async function removeSignIn() {
+  if (!removingIdentity.value || removingBusy.value) return;
+  removingBusy.value = true;
+  const identityId = removingIdentity.value.id;
+  try {
+    await $fetch(`/api/users/${editId.value}/identities/${identityId}`, { method: "DELETE" });
+    editIdentities.value = editIdentities.value.filter((identity) => identity.id !== identityId);
+    notificationStore.addNotification({ type: "success", message: "The sign-in was removed." });
+    refreshNuxtData("userTableAPI");
+  } catch (error) {
+    alertsStore.reportError("Could not remove the sign-in", error);
+  } finally {
+    removingBusy.value = false;
+    removingIdentity.value = null;
+  }
 }
 
 async function deleteUser(UserId) {

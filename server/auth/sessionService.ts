@@ -5,7 +5,7 @@ import { Op, type Transaction } from "sequelize";
 import { Session, User, UserRole } from "../../db/models";
 import { auditSessionStart, auditSessionStartOn } from "../audit/audit";
 
-const SESSION_COOKIE_NAME = "tirsession";
+export const SESSION_COOKIE_NAME = "tirsession";
 const SESSION_EXPIRY_HOURS = 2;
 const SESSION_EXTEND_THRESHOLD_HOURS = SESSION_EXPIRY_HOURS / 2;
 

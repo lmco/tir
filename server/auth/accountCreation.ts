@@ -63,7 +63,7 @@ export async function addressRefusal(
   return placeholder ? "heldByAPlaceholder" : null;
 }
 
-function findProvider(config: Partial<AuthConfig>, providerUid: string) {
+export function findProvider(config: Partial<AuthConfig>, providerUid: string) {
   for (const kind of EXTERNAL_KINDS) {
     const provider = (config[kind] ?? []).find((candidate) => candidate.uid === providerUid);
     if (provider) return { kind, enabled: provider.enable };
@@ -89,7 +89,11 @@ function addPlaceholder(
   );
 }
 
-async function holdsProvider(userId: number, providerUid: string, transaction: Transaction) {
+export async function lockAccount(userId: number, transaction: Transaction): Promise<void> {
+  await User.findByPk(userId, { attributes: ["id"], transaction, lock: transaction.LOCK.UPDATE });
+}
+
+export async function holdsProvider(userId: number, providerUid: string, transaction: Transaction) {
   const identities = await Identity.findAll({
     where: { UserId: userId },
     attributes: ["providerUid", "pinnedProviderUids"],
@@ -150,6 +154,7 @@ export async function attachPlaceholder(
   const provider = findProvider(config, placeholder.providerUid);
   if (!provider) return { outcome: "refused", reason: "unknownProvider" };
   if (!provider.enabled) return { outcome: "refused", reason: "providerDisabled" };
+  await lockAccount(userId, transaction);
   if (await holdsProvider(userId, placeholder.providerUid, transaction)) {
     return { outcome: "refused", reason: "providerAlreadyHeld" };
   }

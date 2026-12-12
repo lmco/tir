@@ -38,6 +38,7 @@ const LIBRARY_MANAGER = 3;
 const FRY = "fry@planetexpress.com";
 const HERMES = "hermes@planetexpress.com";
 const DN = "uid=fry,ou=people,dc=planetexpress";
+const ON_POSTGRES = Boolean(process.env.IDENTITY_TEST_POSTGRES_URL);
 
 let db: IdentityDb;
 let authProvider: AuthProviderModule;
@@ -48,6 +49,7 @@ let provider: { signIn: (fields?: Partial<Profile>) => Promise<{ sessionId: stri
 beforeAll(async () => {
   db = await openIdentityDb();
   await db.addAuditAndSessionTables();
+  await db.addConnectTables();
   authProvider = await import("../../../server/auth/authProvider");
   ({ auditLogger } = await import("../../../server/audit/auditLogger"));
   ({ withLockoutGuardLock } = await import("../../../server/auth/lockoutGuardLock"));
@@ -227,7 +229,7 @@ describe("a first external login that binds a placeholder", () => {
     const update = db.Identity.update.bind(db.Identity);
     const bindsUnderLock: boolean[] = [];
     vi.spyOn(db.Identity, "update").mockImplementation((...args: Parameters<typeof update>) => {
-      bindsUnderLock.push(locked);
+      if ("externalKey" in args[0]) bindsUnderLock.push(locked);
       return update(...args);
     });
 
@@ -504,4 +506,56 @@ describe("a refused external login", () => {
     expect(findOne).not.toHaveBeenCalled();
     expect(await db.User.count()).toBe(0);
   });
+});
+
+describe("a login whose sign-in is removed while it runs", () => {
+  const removeOnceRead = (
+    remove: (identityId: number, transaction: Transaction) => Promise<unknown>,
+  ) => {
+    const findByPk = db.Identity.findByPk.bind(db.Identity);
+    return vi
+      .spyOn(db.Identity, "findByPk")
+      .mockImplementationOnce(async (id: any, options: any) => {
+        const read = await findByPk(id, options);
+        await remove(id, options.transaction);
+        return read;
+      });
+  };
+
+  test("is refused and opens no session when the sign-in is gone by the time it records the login", async () => {
+    await knownAccount(FRY, USER);
+    removeOnceRead((id, transaction) => db.Identity.destroy({ where: { id }, transaction }));
+
+    await expect(provider.signIn()).rejects.toThrow(
+      "This sign-in was removed from its account while you signed in. Sign in again.",
+    );
+
+    expect(await sessions()).toBe(0);
+    expect(setCookie).not.toHaveBeenCalled();
+    streamed({
+      action: "auth.login",
+      outcome: "denied",
+      detail: expect.objectContaining({ reason: "sign-in removed during login" }),
+    });
+  });
+
+  test.runIf(ON_POSTGRES)(
+    "is refused when a removal from another request commits between its read and its write",
+    async () => {
+      const { removeIdentity } = await import("../../../server/auth/identityRemoval");
+      const fry = await knownAccount(FRY, USER);
+      await withLocalPassword(fry);
+      const by = { userId: fry.id, asAdmin: false };
+      removeOnceRead((identityId) =>
+        db.inTransaction((transaction) =>
+          removeIdentity(by, { userId: fry.id, identityId }, stored.config, transaction),
+        ),
+      );
+
+      await expect(provider.signIn()).rejects.toThrow("removed from its account");
+
+      expect(await sessions()).toBe(0);
+      expect(await db.Identity.count({ where: { UserId: fry.id, kind: "ldap" } })).toBe(0);
+    },
+  );
 });
