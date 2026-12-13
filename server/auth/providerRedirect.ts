@@ -39,5 +39,5 @@ export async function startProviderRedirect(
     setCookie(event, AUTH_COOKIES.NONCE, nonce, LOGIN_COOKIE_OPTIONS);
     setCookie(event, AUTH_COOKIES.CODE_VERIFIER, codeVerifier, LOGIN_COOKIE_OPTIONS);
   }
-  return { redirect: result.redirect, state, providerKey };
+  return { redirect: String(result.redirect), state, providerKey };
 }
