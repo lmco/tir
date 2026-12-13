@@ -113,7 +113,8 @@ describe("an OIDC sign-in", () => {
 
     await expect(provider.handleCallback(event())).rejects.toMatchObject({
       refusal: "notInPermittedGroup",
-      message: "Unauthorized: You do not belong to any permitted groups.",
+      message:
+        "Your login is not in a group that is allowed to sign in. Ask an administrator for access.",
     });
     expect(reasons()).toEqual(["not in a permitted group"]);
   });
@@ -174,7 +175,8 @@ describe("an OAuth sign-in", () => {
 
     await expect(provider.handleCallback(event())).rejects.toMatchObject({
       refusal: "githubTeamsUnknown",
-      message: "Unauthorized: Could not verify GitHub team membership.",
+      message:
+        "Your GitHub team membership could not be checked. Sign in again or ask an administrator.",
     });
     expect(reasons()).toEqual(["callback rejected"]);
   });

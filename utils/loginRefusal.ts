@@ -11,10 +11,14 @@ export const LOGIN_REFUSALS = {
   accountCreationOff: "No account exists for this login. Ask an administrator to create one.",
   providerDisabled:
     "This sign-in provider is turned off. Sign in another way or ask an administrator.",
-  notInPermittedGroup: "Unauthorized: You do not belong to any permitted groups.",
-  githubTeamsUnknown: "Unauthorized: Could not verify GitHub team membership.",
-  gitlabGroupsUnknown: "Unauthorized: Could not verify GitLab group membership.",
-  bitbucketWorkspacesUnknown: "Unauthorized: Could not verify Bitbucket workspace membership.",
+  notInPermittedGroup:
+    "Your login is not in a group that is allowed to sign in. Ask an administrator for access.",
+  githubTeamsUnknown:
+    "Your GitHub team membership could not be checked. Sign in again or ask an administrator.",
+  gitlabGroupsUnknown:
+    "Your GitLab group membership could not be checked. Sign in again or ask an administrator.",
+  bitbucketWorkspacesUnknown:
+    "Your Bitbucket workspace membership could not be checked. Sign in again or ask an administrator.",
   unreachable: "The sign-in provider could not be reached. Try again later or sign in another way.",
   failed: "The sign-in could not be completed. Sign in again or sign in another way.",
 } as const;

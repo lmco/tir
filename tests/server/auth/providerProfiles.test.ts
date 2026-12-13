@@ -5,6 +5,7 @@ import {
   UNVERIFIED_EMAIL_TEST_WARNING,
 } from "../../../server/auth/authProvider";
 import { LDAPAuthProvider } from "../../../server/auth/ldapAuthProvider";
+import { LOGIN_REFUSALS } from "../../../utils/loginRefusal";
 import { OAuthAuthProvider } from "../../../server/auth/oauthAuthProvider";
 import { OIDCAuthProvider } from "../../../server/auth/oidcAuthProvider";
 
@@ -183,7 +184,7 @@ describe("an LDAP login", () => {
 
     await expect(
       provider.authenticate(event(), { username: "fry", password: "pw" }),
-    ).rejects.toThrow("permitted groups");
+    ).rejects.toThrow(LOGIN_REFUSALS.notInPermittedGroup);
 
     expect(login()).toBeUndefined();
   });

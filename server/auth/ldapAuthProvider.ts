@@ -14,6 +14,7 @@ import {
   directoryKeyAttribute,
 } from "./ldapUtils";
 import type { ExternalLoginProfile } from "./externalLogin";
+import { LoginRefusedError } from "./loginRefusal";
 import type { LDAPProviderConfig } from "~/types/auth";
 
 type DirectoryProfile = Pick<ExternalLoginProfile, "email" | "firstName" | "lastName" | "name">;
@@ -133,7 +134,7 @@ export class LDAPAuthProvider extends AuthProvider {
 
       if ((this.config.groupMappings || "").trim() && userRoleId === null) {
         await refused("not in a permitted group");
-        throw new H3Error("Unauthorized: You do not belong to any permitted groups.");
+        throw new LoginRefusedError("notInPermittedGroup");
       }
 
       const externalKey = directoryKey(ldapUser, keyAttr);
@@ -226,7 +227,7 @@ export class LDAPAuthProvider extends AuthProvider {
 
       if ((this.config.groupMappings || "").trim() && userRoleId === null) {
         await refused("not in a permitted group");
-        throw new H3Error("Unauthorized: You do not belong to any permitted groups.");
+        throw new LoginRefusedError("notInPermittedGroup");
       }
 
       const externalKey = directoryKey(adUser, keyAttr);

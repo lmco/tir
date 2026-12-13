@@ -4,6 +4,7 @@ import { LDAPAuthProvider, NO_DIRECTORY_KEY_REFUSAL } from "../../../server/auth
 import { OAuthAuthProvider } from "../../../server/auth/oauthAuthProvider";
 import { OIDCAuthProvider } from "../../../server/auth/oidcAuthProvider";
 import { audit } from "../../../server/audit/audit";
+import { LOGIN_REFUSALS } from "../../../utils/loginRefusal";
 
 const directory = vi.hoisted(() => ({
   entries: [] as Record<string, unknown>[],
@@ -133,7 +134,7 @@ describe.each(["openldap", "msad"])("an LDAP login on the %s template", (templat
   test("outside the mapped groups is refused as an audit event", async () => {
     const provider = ldap({ template, groupMappings: "cn=admin_staff:1" });
 
-    await expect(signIn(provider)).rejects.toThrow("permitted groups");
+    await expect(signIn(provider)).rejects.toThrow(LOGIN_REFUSALS.notInPermittedGroup);
 
     expect(refusals()).toMatchObject([
       { event: "auth.login denied", reason: "not in a permitted group" },
