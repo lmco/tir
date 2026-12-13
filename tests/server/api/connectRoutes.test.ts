@@ -401,6 +401,18 @@ describe("GET /api/auth/login/oidc", () => {
     ]);
     expect(startedAsConnect(cookies[0][1])).toBe(false);
   });
+
+  test("redirects to the provider's address as a string when the provider builds a URL", async () => {
+    service.authenticate.mockImplementation((key: string, event: any) => {
+      event.context.auth = { state: redirectState(key, "s"), nonce: "n", codeVerifier: "v" };
+      return Promise.resolve({ redirect: new URL("https://idp.test/authorize?state=s") });
+    });
+    const event = { ...request({}), query: { provider: "1" } };
+
+    expect(await loginOidc(event)).toEqual({
+      redirectedTo: "https://idp.test/authorize?state=s",
+    });
+  });
 });
 
 const clearedCookies = () => vi.mocked(deleteCookie).mock.calls.map(([, name]) => name);

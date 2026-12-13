@@ -146,6 +146,7 @@
 <script setup lang="ts">
 import LoginFailed from "./LoginFailed.vue";
 import LoginBanner from "~/components/login/LoginBanner.vue";
+import { loginRefusalMessage } from "~/utils/loginRefusal";
 
 const props = defineProps({
   authMethod: {
@@ -169,6 +170,7 @@ const props = defineProps({
     required: false,
     default: true,
   },
+  consentPending: { type: Boolean, required: false, default: false },
 });
 
 const emit = defineEmits(["connect-pending"]);
@@ -180,7 +182,22 @@ const dialogOpen = ref(false);
 
 const missingConsent = computed(() => props.consentMode === "checkbox" && !userInput.value.agree);
 
+const route = useRoute();
 const router = useRouter();
+
+const refusal = ref<string | null>(null);
+
+onMounted(() => {
+  refusal.value = loginRefusalMessage(route.query.refused);
+});
+
+watch([refusal, () => props.consentPending], () => {
+  if (!refusal.value || props.consentPending) return;
+  errorMessage.value = refusal.value;
+  refusal.value = null;
+  dialogOpen.value = true;
+  router.replace({ query: { ...route.query, refused: undefined } });
+});
 
 async function loginUser() {
   let data, error;
