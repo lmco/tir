@@ -8,9 +8,22 @@ import { LoginRefusedError, ProviderUnreachableError } from "./loginRefusal";
 import { redirectState, type RedirectPurpose } from "./redirectState";
 import type { AuthEvent, OIDCProviderConfig } from "~/types/auth";
 
+const UNREACHABLE_CODES = new Set([
+  "OAUTH_TIMEOUT",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+]);
+
 function isNetworkFailure(error: any): boolean {
   if (error instanceof TypeError && error.message === "fetch failed") return true;
-  return typeof error?.cause?.syscall === "string";
+  return [error, error?.cause].some(
+    (failure) => UNREACHABLE_CODES.has(failure?.code) || typeof failure?.syscall === "string",
+  );
 }
 
 function insecureFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {

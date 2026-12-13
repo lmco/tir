@@ -37,6 +37,7 @@ beforeAll(async () => {
   issuer = createServer((req, res) => {
     res.setHeader("content-type", "application/json");
     const [, tenant, rest] = /^\/(\w+)(.*)$/.exec(req.url ?? "") ?? [];
+    if (tenant === "slow" && rest === "/token") return;
     if (rest === "/token") {
       res.statusCode = 400;
       res.end(JSON.stringify({ error: "invalid_grant" }));
@@ -58,7 +59,10 @@ beforeAll(async () => {
   issuerUrl = await listen(issuer);
 });
 
-afterAll(() => new Promise((resolve) => issuer.close(resolve)));
+afterAll(() => {
+  issuer.closeAllConnections();
+  return new Promise((resolve) => issuer.close(resolve));
+});
 
 const event = () =>
   ({
@@ -103,6 +107,18 @@ describe("an OIDC sign-in after discovery", () => {
       expect(reasons()).toEqual(["callback rejected"]);
     },
   );
+
+  test("whose token endpoint does not answer in time is refused as unreachable", async () => {
+    const provider = await oidc("slow");
+    const metadata = await (provider as any).discover();
+    metadata.timeout = 1;
+
+    const refused = await refusalOf(provider.handleCallback(event()));
+
+    expect(refused).toBeInstanceOf(ProviderUnreachableError);
+    expect(refused).toMatchObject({ cause: { code: "OAUTH_TIMEOUT" } });
+    expect(loginRefusalOf(refused)).toBe("unreachable");
+  });
 
   test("whose token endpoint answers with an error is refused as generic", async () => {
     const refused = await refusalOf((await oidc("answers")).handleCallback(event()));

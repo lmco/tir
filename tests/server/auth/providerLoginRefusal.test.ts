@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { ClientError } from "openid-client";
 import { loginRefusalOf, ProviderUnreachableError } from "../../../server/auth/loginRefusal";
 import { OAuthAuthProvider } from "../../../server/auth/oauthAuthProvider";
 import { OIDCAuthProvider } from "../../../server/auth/oidcAuthProvider";
@@ -8,6 +9,7 @@ import { audit } from "../../../server/audit/audit";
 
 const idp = vi.hoisted(() => ({
   claims: {} as Record<string, unknown>,
+  grant: vi.fn(),
 }));
 const generalLog = vi.hoisted(() => {
   const logger = { info: vi.fn(), debug: vi.fn(), error: vi.fn(), warning: vi.fn() };
@@ -17,7 +19,7 @@ const generalLog = vi.hoisted(() => {
 
 vi.mock("openid-client", async (original) => ({
   ...(await original<typeof import("openid-client")>()),
-  authorizationCodeGrant: () => Promise.resolve({ claims: () => idp.claims }),
+  authorizationCodeGrant: () => idp.grant(),
 }));
 vi.mock("~/server/audit/audit", () => ({
   audit: vi.fn(() => Promise.resolve()),
@@ -38,6 +40,8 @@ const event = () =>
 const reasons = () => vi.mocked(audit).mock.calls.map(([, entry]: any[]) => entry.detail.reason);
 
 beforeEach(() => {
+  idp.grant.mockReset();
+  idp.grant.mockImplementation(() => Promise.resolve({ claims: () => idp.claims }));
   vi.mocked(audit).mockClear();
   idp.claims = { sub: "sub-1", email: "fry@planetexpress.com" };
 });
@@ -105,6 +109,56 @@ describe("an OIDC sign-in", () => {
     expect(refused).toMatchObject({ message: "unexpected HTTP response status code" });
     expect(loginRefusalOf(refused)).toBe("failed");
   });
+
+  const refused = (address: string) =>
+    Object.assign(new Error(`connect ECONNREFUSED ${address}:443`), {
+      code: "ECONNREFUSED",
+      syscall: "connect",
+      address,
+    });
+
+  test.each([
+    {
+      name: "every address of the issuer refuses the connection",
+      error: new ClientError("something went wrong", {
+        cause: Object.assign(
+          new AggregateError([refused("::1"), refused("127.0.0.1")], "connect ECONNREFUSED"),
+          {
+            code: "ECONNREFUSED",
+          },
+        ),
+      }),
+      refusal: "unreachable",
+    },
+    {
+      name: "the token request times out",
+      error: new ClientError("operation timed out", {
+        cause: new DOMException("The operation was aborted due to timeout", "TimeoutError"),
+        code: "OAUTH_TIMEOUT",
+      }),
+      refusal: "unreachable",
+    },
+    {
+      name: "the token endpoint answers with an unexpected status",
+      error: new ClientError("unexpected HTTP response status code", {
+        cause: new Response("", { status: 404 }),
+        code: "OAUTH_RESPONSE_IS_NOT_CONFORM",
+      }),
+      refusal: "failed",
+    },
+  ])(
+    "whose token exchange fails because $name is refused as $refusal",
+    async ({ error, refusal }) => {
+      const provider = await oidc();
+      (provider as any).cachedMetadata = {};
+      idp.grant.mockRejectedValue(error);
+
+      const answer = await provider.handleCallback(event()).catch((failure: unknown) => failure);
+
+      expect(answer).toMatchObject({ message: "Token exchange failed." });
+      expect(loginRefusalOf(answer)).toBe(refusal);
+    },
+  );
 
   test("outside the mapped groups is refused with the group code and its audit entry", async () => {
     const provider = await oidc({ groupMappings: "tir-admins:1" });
