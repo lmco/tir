@@ -1,5 +1,9 @@
 import { defineEventHandler, getQuery, setCookie, sendRedirect, setResponseHeader } from "h3";
-import { opensPage, sendFailedStartToLoginPage } from "~/server/auth/loginRefusal";
+import {
+  logProviderFailure,
+  opensPage,
+  sendFailedStartToLoginPage,
+} from "~/server/auth/loginRefusal";
 import { startProviderRedirect } from "~/server/auth/providerRedirect";
 import { AUTH_COOKIES, LOGIN_COOKIE_OPTIONS } from "~/server/utils/authCookies";
 import { testResultPage } from "~/server/utils/testResultPage";
@@ -26,7 +30,7 @@ export default defineEventHandler(async (event) => {
       return testResultPage({ error: error.message });
     }
     if (!opensPage(event)) return { success: false, message: error.message };
-    logger.error({ service: "auth", message: `OAuth sign-in start error: ${error.message}` });
+    logProviderFailure("OAuth sign-in start", error, error.message);
     return sendFailedStartToLoginPage(event, error);
   }
 });

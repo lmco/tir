@@ -81,6 +81,7 @@ beforeEach(() => {
   service.getProvider.mockReturnValue(provider);
   service.authenticate.mockReset();
   log.error.mockClear();
+  log.info.mockClear();
 });
 
 const BROWSER_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
@@ -163,6 +164,11 @@ describe("GET /api/auth/callback opened in the browser", () => {
     expect(await callback(returning(BROWSER_ACCEPT))).toEqual({
       redirectedTo: "/?refused=providerDisabled",
     });
+    expect(log.info).toHaveBeenCalledWith({
+      service: "auth",
+      message: "Auth callback refused: the requested provider is not loaded",
+    });
+    expect(log.error).not.toHaveBeenCalled();
   });
 
   test("sends a provider that cannot be reached on the way back to the login page", async () => {
@@ -254,11 +260,11 @@ describe.each([
     );
 
     expect(await route()(starting(BROWSER_ACCEPT))).toEqual({ redirectedTo: "/?refused=failed" });
-    expect(log.error).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: `${family} sign-in start error: Auth provider 'x:1' not found or not active`,
-      }),
-    );
+    expect(log.info).toHaveBeenCalledWith({
+      service: "auth",
+      message: `${family} sign-in start refused: the requested provider is not loaded`,
+    });
+    expect(log.error).not.toHaveBeenCalled();
     expect(await route()(starting("*/*"))).toEqual({
       success: false,
       message: "Auth provider 'x:1' not found or not active",

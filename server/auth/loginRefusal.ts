@@ -32,3 +32,14 @@ export function sendToLoginPage(event: H3Event, error: unknown) {
 export function sendFailedStartToLoginPage(event: H3Event, error: unknown) {
   return sendToLoginPage(event, error instanceof ProviderNotActiveError ? undefined : error);
 }
+
+export function logProviderFailure(what: string, error: unknown, message: string) {
+  if (error instanceof ProviderNotActiveError) {
+    logger.info({
+      service: "auth",
+      message: `${what} refused: the requested provider is not loaded`,
+    });
+    return;
+  }
+  logger.error({ service: "auth", message: `${what} error: ${message}` });
+}
