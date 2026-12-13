@@ -32,6 +32,16 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const results = getControlSummary(Number(query.BoundaryId), Number(query.controlRecordId));
+  const results = await getControlSummary(Number(query.BoundaryId), Number(query.controlRecordId));
+
+  // The SCTM control page cannot render a record without items. That is a record
+  // id that does not exist or that belongs to another boundary.
+  if (results.length === 0) {
+    throw createError({
+      statusCode: 404,
+      statusMessage: "Control record not found in this boundary.",
+    });
+  }
+
   return results;
 });
