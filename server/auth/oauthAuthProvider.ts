@@ -6,6 +6,7 @@ import {
   testLoginWarning,
 } from "./authProvider";
 import type { ExternalLoginProfile } from "./externalLogin";
+import { LoginRefusedError, ProviderUnreachableError } from "./loginRefusal";
 import type { TestLoginResult } from "./authProvider";
 import { redirectState, type RedirectPurpose } from "./redirectState";
 import type { OAuthProviderConfig, OAuthProviderType } from "~/types/auth";
@@ -216,7 +217,7 @@ export class OAuthAuthProvider extends AuthProvider {
       body.set("client_secret", secret ?? "");
     }
 
-    const res = await fetch(tokenUrl, { method: "POST", headers, body: body.toString() });
+    const res = await reach(tokenUrl, { method: "POST", headers, body: body.toString() });
 
     if (!res.ok) throw new Error(`OAuth token exchange failed: ${res.status}`);
     const data = await res.json();
@@ -228,12 +229,12 @@ export class OAuthAuthProvider extends AuthProvider {
   private async fetchGitHubProfile(token: string): Promise<UserProfile> {
     const api = KNOWN_PROVIDERS.github.apiBase("");
     const headers = githubHeaders(token);
-    const res = await fetch(`${api}/user`, { headers });
+    const res = await reach(`${api}/user`, { headers });
     if (!res.ok) throw new Error("Failed to fetch GitHub user info.");
     const u = await res.json();
 
     // The public profile email is a display choice and need not be the primary address.
-    const emailRes = await fetch(`${api}/user/emails`, { headers });
+    const emailRes = await reach(`${api}/user/emails`, { headers });
     const emails: any[] = emailRes.ok ? await emailRes.json() : [];
     const email: string = emails.find((e) => e.primary && e.verified)?.email ?? "";
     return {
@@ -251,7 +252,7 @@ export class OAuthAuthProvider extends AuthProvider {
     const teams = await fetchPages(`${api}/user/teams`, githubHeaders(token), (page) => page);
     if (!teams) {
       logger.warning({ service: "auth", message: `Could not fetch GitHub teams for ${email}` });
-      throw new H3Error("Unauthorized: Could not verify GitHub team membership.");
+      throw new LoginRefusedError("githubTeamsUnknown");
     }
     const groups = teams.map((t) => `${t.organization?.login?.toLowerCase()}/${t.slug?.toLowerCase()}`);
     logger.debug({
@@ -263,7 +264,7 @@ export class OAuthAuthProvider extends AuthProvider {
 
   private async fetchGitLabProfile(token: string): Promise<UserProfile> {
     const api = KNOWN_PROVIDERS.gitlab.apiBase(this.config.baseUrl);
-    const res = await fetch(`${api}/user`, { headers: bearerHeaders(token) });
+    const res = await reach(`${api}/user`, { headers: bearerHeaders(token) });
     if (!res.ok) throw new Error("Failed to fetch GitLab user info.");
     const u = await res.json();
     return {
@@ -281,7 +282,7 @@ export class OAuthAuthProvider extends AuthProvider {
     const groups = await fetchPages(`${api}/groups?min_access_level=10`, bearerHeaders(token), (page) => page);
     if (!groups) {
       logger.warning({ service: "auth", message: `Could not fetch GitLab groups for ${email}` });
-      throw new H3Error("Unauthorized: Could not verify GitLab group membership.");
+      throw new LoginRefusedError("gitlabGroupsUnknown");
     }
     return groups.map((g) => g.full_path?.toLowerCase());
   }
@@ -289,11 +290,11 @@ export class OAuthAuthProvider extends AuthProvider {
   private async fetchBitbucketProfile(token: string): Promise<UserProfile> {
     const api = KNOWN_PROVIDERS.bitbucket.apiBase("");
     const headers = bearerHeaders(token);
-    const res = await fetch(`${api}/user`, { headers });
+    const res = await reach(`${api}/user`, { headers });
     if (!res.ok) throw new Error("Failed to fetch Bitbucket user info.");
     const u = await res.json();
 
-    const emailRes = await fetch(`${api}/user/emails`, { headers });
+    const emailRes = await reach(`${api}/user/emails`, { headers });
     if (!emailRes.ok) throw new Error("Failed to fetch Bitbucket user emails.");
     const emailData = await emailRes.json();
     const email: string =
@@ -313,18 +314,27 @@ export class OAuthAuthProvider extends AuthProvider {
     const values = await fetchBitbucketPages(`${api}/user/permissions/workspaces`, bearerHeaders(token));
     if (!values) {
       logger.warning({ service: "auth", message: `Could not fetch Bitbucket workspaces for ${email}` });
-      throw new H3Error("Unauthorized: Could not verify Bitbucket workspace membership.");
+      throw new LoginRefusedError("bitbucketWorkspacesUnknown");
     }
     return values.map((v: any) => v.workspace?.slug?.toLowerCase());
   }
 
   private async fetchUserInfo(userInfoUrl: string, token: string): Promise<any> {
     if (!userInfoUrl) throw new H3Error("Custom OAuth: userInfoUrl is required.");
-    const res = await fetch(userInfoUrl, { headers: bearerHeaders(token) });
+    const res = await reach(userInfoUrl, { headers: bearerHeaders(token) });
     if (!res.ok) throw new Error(`Failed to fetch user info from ${userInfoUrl}: ${res.status}`);
     return res.json();
   }
 
+}
+
+async function reach(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new ProviderUnreachableError(message, { cause: error });
+  }
 }
 
 const PAGE_SIZE = 100;
@@ -339,7 +349,7 @@ export async function fetchPages(
   const all: any[] = [];
   const sep = url.includes("?") ? "&" : "?";
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const res = await fetch(`${url}${sep}per_page=${PAGE_SIZE}&page=${page}`, { headers });
+    const res = await reach(`${url}${sep}per_page=${PAGE_SIZE}&page=${page}`, { headers });
     if (!res.ok) return null;
     const batch = items(await res.json());
     all.push(...batch);
@@ -354,7 +364,7 @@ async function fetchBitbucketPages(url: string, headers: Record<string, string>)
   const all: any[] = [];
   let next: string | undefined = `${url}?pagelen=${PAGE_SIZE}`;
   for (let page = 1; next && page <= MAX_PAGES; page++) {
-    const res = await fetch(next, { headers });
+    const res = await reach(next, { headers });
     if (!res.ok) return null;
     const data = await res.json();
     all.push(...(data.values || []));
@@ -402,7 +412,7 @@ function resolveRole(
   }
 
   if (rawMappings && !userRoleId) {
-    throw new H3Error("Unauthorized: You do not belong to any permitted groups.");
+    throw new LoginRefusedError("notInPermittedGroup");
   }
   return userRoleId;
 }

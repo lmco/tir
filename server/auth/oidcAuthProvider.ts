@@ -1,12 +1,17 @@
 import { webcrypto } from "crypto";
 import https from "node:https";
 import http from "node:http";
-import { H3Error } from "h3";
 import { AuthProvider, emailVerifiedClaim, testLoginWarning } from "./authProvider";
 import type { TestLoginResult } from "./authProvider";
 import { GroupClaimExtractor } from "./groupClaimExtractor";
+import { LoginRefusedError, ProviderUnreachableError } from "./loginRefusal";
 import { redirectState, type RedirectPurpose } from "./redirectState";
 import type { AuthEvent, OIDCProviderConfig } from "~/types/auth";
+
+function isNetworkFailure(error: any): boolean {
+  if (error instanceof TypeError && error.message === "fetch failed") return true;
+  return typeof error?.cause?.syscall === "string";
+}
 
 function insecureFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const url = input instanceof Request ? input.url : input.toString();
@@ -110,7 +115,8 @@ export class OIDCAuthProvider extends AuthProvider {
         cause: error.cause?.message,
         issuerUrl: issuerUrl.href,
       });
-      throw error;
+      if (!isNetworkFailure(error)) throw error;
+      throw new ProviderUnreachableError(error.message, { cause: error });
     }
     return this.cachedMetadata;
   }
@@ -182,6 +188,7 @@ export class OIDCAuthProvider extends AuthProvider {
           message: `Token exchange headers: ${JSON.stringify(error.response.headers)}`,
         });
       }
+      if (isNetworkFailure(error)) throw new ProviderUnreachableError("Token exchange failed.", { cause: error });
       throw new Error("Token exchange failed.");
     }
 
@@ -225,7 +232,7 @@ export class OIDCAuthProvider extends AuthProvider {
 
     if ((config.groupMappings || "").length > 0 && !userRoleId) {
       await this.auditRefusedLogin(event, "oidc", "not in a permitted group", profile.email);
-      throw new H3Error("Unauthorized: You do not belong to any permitted groups.");
+      throw new LoginRefusedError("notInPermittedGroup");
     }
 
     const login = {

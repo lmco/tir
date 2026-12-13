@@ -190,9 +190,10 @@ describe("a provider with its create-accounts switch off", () => {
   const switchedOff = { createAccounts: false };
 
   test("refuses a first login that matches nothing and creates no account", async () => {
-    await expect(provider.signIn({}, switchedOff)).rejects.toThrow(
-      "No account exists for this login. Ask an administrator to create one.",
-    );
+    await expect(provider.signIn({}, switchedOff)).rejects.toMatchObject({
+      refusal: "accountCreationOff",
+      message: "No account exists for this login. Ask an administrator to create one.",
+    });
 
     expect(await db.User.count()).toBe(0);
     expect(await db.Identity.count()).toBe(0);
@@ -242,9 +243,11 @@ describe("a login whose address the provider reports unverified, with the settin
   });
 
   test("that matches nobody is refused and creates no account, with the create switch on", async () => {
-    await expect(provider.signIn(unverified, settingOn)).rejects.toThrow(
-      "The sign-in provider has not verified this email address. Verify it with the provider and sign in again.",
-    );
+    await expect(provider.signIn(unverified, settingOn)).rejects.toMatchObject({
+      refusal: "addressUnverified",
+      message:
+        "The sign-in provider has not verified this email address. Verify it with the provider and sign in again.",
+    });
 
     expect(await db.User.count()).toBe(0);
     expect(await db.Identity.count()).toBe(0);
@@ -346,7 +349,10 @@ describe("a first external login that binds a placeholder", () => {
       return realLock(change);
     });
 
-    await expect(provider.signIn()).rejects.toThrow("sign-in provider is turned off");
+    await expect(provider.signIn()).rejects.toMatchObject({
+      refusal: "providerDisabled",
+      message: expect.stringContaining("sign-in provider is turned off"),
+    });
 
     await placeholder.reload();
     expect(placeholder.externalKey).toBeNull();
@@ -364,7 +370,10 @@ describe("a first external login that binds a placeholder", () => {
     await placeholderFor(fry);
     vi.spyOn(db.Identity, "update").mockResolvedValueOnce([0] as any);
 
-    await expect(provider.signIn()).rejects.toThrow(authProvider.BIND_RACE_REFUSAL);
+    await expect(provider.signIn()).rejects.toMatchObject({
+      refusal: "bindRace",
+      message: authProvider.BIND_RACE_REFUSAL,
+    });
 
     expect(await db.auditEntries()).toEqual([]);
     expect(await sessions()).toBe(0);
@@ -568,7 +577,10 @@ describe("a refused external login", () => {
   });
 
   test("whose profile has no email address and whose key is unknown is rejected on the stream only", async () => {
-    await expect(provider.signIn({ email: [] })).rejects.toThrow("no email address");
+    await expect(provider.signIn({ email: [] })).rejects.toMatchObject({
+      refusal: "noEmail",
+      message: expect.stringContaining("no email address"),
+    });
 
     expect(await db.User.count()).toBe(0);
     expect(await db.auditEntries()).toEqual([]);
@@ -585,7 +597,10 @@ describe("a refused external login", () => {
       await placeholderFor({ id: holder.id, email: FRY });
     }
 
-    await expect(provider.signIn()).rejects.toThrow("more than one account");
+    await expect(provider.signIn()).rejects.toMatchObject({
+      refusal: "addressHeldByTwoUsers",
+      message: expect.stringContaining("more than one account"),
+    });
 
     expect(await db.User.count()).toBe(2);
     streamed({ detail: { authMethod: "ldap", reason: "address held by two accounts" } });
@@ -594,9 +609,10 @@ describe("a refused external login", () => {
   test("through a provider with no identifier is refused before any lookup", async () => {
     const findOne = vi.spyOn(db.Identity, "findOne");
 
-    await expect(provider.signIn({ providerUid: "" })).rejects.toThrow(
-      authProvider.NO_PROVIDER_UID_REFUSAL,
-    );
+    await expect(provider.signIn({ providerUid: "" })).rejects.toMatchObject({
+      refusal: "noProviderUid",
+      message: authProvider.NO_PROVIDER_UID_REFUSAL,
+    });
 
     expect(findOne).not.toHaveBeenCalled();
     expect(await db.User.count()).toBe(0);
@@ -621,9 +637,10 @@ describe("a login whose sign-in is removed while it runs", () => {
     await knownAccount(FRY, USER);
     removeOnceRead((id, transaction) => db.Identity.destroy({ where: { id }, transaction }));
 
-    await expect(provider.signIn()).rejects.toThrow(
-      "This sign-in was removed from its account while you signed in. Sign in again.",
-    );
+    await expect(provider.signIn()).rejects.toMatchObject({
+      refusal: "signInRemoved",
+      message: "This sign-in was removed from its account while you signed in. Sign in again.",
+    });
 
     expect(await sessions()).toBe(0);
     expect(setCookie).not.toHaveBeenCalled();

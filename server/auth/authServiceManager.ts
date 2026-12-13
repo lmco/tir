@@ -1,6 +1,7 @@
 import type { H3Event } from "h3";
 import { AuthProvider } from "./authProvider";
 import { authProviderRegistry } from "./authProviderRegistry";
+import { ProviderNotActiveError } from "./loginRefusal";
 import { type AuthConfig } from "~/types/auth";
 import { getRawConfigValue } from "~/server/utils/config/tirConfig";
 import { hasEnabledProvider } from "~/server/utils/config/authConfig";
@@ -65,10 +66,18 @@ export class AuthService {
 
   getProvider(key: string): AuthProvider {
     const provider = this.providers.get(key);
-    if (!provider) {
-      throw new Error(`Auth provider '${key}' not found or not active`);
-    }
-    return provider;
+    if (provider) return provider;
+    const message = `Auth provider '${key}' not found or not active`;
+    if (this.isTurnedOff(key)) throw new ProviderNotActiveError(message);
+    throw new Error(message);
+  }
+
+  private isTurnedOff(key: string): boolean {
+    if (key === "local") return !this.config.local.enable;
+    const [kind, ...rest] = key.split(":");
+    if (kind !== "ldap" && kind !== "oidc" && kind !== "oauth") return false;
+    const id = rest.join(":");
+    return this.config[kind].some((p) => p.id === id && !p.enable);
   }
 
   async authenticate(key: string, event: H3Event, credentials: any) {

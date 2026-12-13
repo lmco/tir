@@ -1,4 +1,3 @@
-import { H3Error } from "h3";
 import type { Transaction } from "sequelize";
 import { User } from "../../db/models";
 import {
@@ -19,6 +18,7 @@ import {
   holdSignedInConnect,
 } from "./connectFlow";
 import { ConnectPromptError } from "./connectPromptError";
+import { LoginRefusedError } from "./loginRefusal";
 import { signInAvailability } from "./identityGuard";
 import { loginAddresses, type ExternalIdentityKind, type LoginRejection } from "./loginDecision";
 import { withLockoutGuardLock } from "./lockoutGuardLock";
@@ -26,6 +26,7 @@ import { SessionService } from "./sessionService";
 import { loadAuthConfig } from "~/server/utils/config/authConfig";
 import type { AuthEvent } from "~/types/auth";
 import { audit, SYSTEM } from "~/server/audit/audit";
+import { LOGIN_REFUSALS } from "~/utils/loginRefusal";
 
 export interface TestLoginResult {
   providerId: string;
@@ -66,41 +67,21 @@ export function emailVerifiedClaim(claims: Record<string, any>): boolean | null 
 
 export const CONNECT_REQUIRED_REFUSAL =
   "This email address belongs to an existing account. To connect this login to it, sign in to that account the way you usually do within 10 minutes, or ask an administrator to connect it.";
-export const NO_PROVIDER_UID_REFUSAL =
-  "This sign-in provider has no identifier yet. An administrator has to save the sign-in settings again.";
-export const BIND_RACE_REFUSAL =
-  "Another sign-in completed this login at the same moment. Sign in again.";
-export const SIGN_IN_REMOVED_REFUSAL =
-  "This sign-in was removed from its account while you signed in. Sign in again.";
+export const NO_PROVIDER_UID_REFUSAL = LOGIN_REFUSALS.noProviderUid;
+export const BIND_RACE_REFUSAL = LOGIN_REFUSALS.bindRace;
+export const SIGN_IN_REMOVED_REFUSAL = LOGIN_REFUSALS.signInRemoved;
 
 export interface LoginPolicy {
   requireVerifiedEmail: boolean;
   createAccounts: boolean;
 }
 
-const REJECTION_REFUSALS: Record<LoginRejection, { reason: string; message: string }> = {
-  noEmail: {
-    reason: "profile has no email address",
-    message: "The login profile has no email address.",
-  },
-  addressHeldByTwoUsers: {
-    reason: "address held by two accounts",
-    message:
-      "This email address is held by more than one account. Ask an administrator to resolve it.",
-  },
-  addressUnverified: {
-    reason: "address unverified",
-    message:
-      "The sign-in provider has not verified this email address. Verify it with the provider and sign in again.",
-  },
-  accountCreationOff: {
-    reason: "account creation off",
-    message: "No account exists for this login. Ask an administrator to create one.",
-  },
-  providerDisabled: {
-    reason: "provider disabled",
-    message: "This sign-in provider is turned off. Sign in another way or ask an administrator.",
-  },
+const REJECTION_REASONS: Record<LoginRejection, string> = {
+  noEmail: "profile has no email address",
+  addressHeldByTwoUsers: "address held by two accounts",
+  addressUnverified: "address unverified",
+  accountCreationOff: "account creation off",
+  providerDisabled: "provider disabled",
 };
 
 const ADMIN_ROLE_ID = 1;
@@ -203,7 +184,7 @@ export abstract class AuthProvider {
     const triedName = loginAddresses(login.email)[0] ?? "";
     if (!login.providerUid) {
       await this.auditRefusedLogin(event, authMethod, "provider has no identifier", triedName);
-      throw new H3Error(NO_PROVIDER_UID_REFUSAL);
+      throw new LoginRefusedError("noProviderUid");
     }
     const connectFor = event.context?.connectFor as
       | { sessionId: string; user: User; confirm?: boolean }
@@ -272,7 +253,7 @@ export abstract class AuthProvider {
     } catch (error) {
       if (error instanceof SignInRemovedError) {
         await this.auditRefusedLogin(event, authMethod, "sign-in removed during login", triedName);
-        throw new H3Error(SIGN_IN_REMOVED_REFUSAL);
+        throw new LoginRefusedError("signInRemoved");
       }
       if (!(error instanceof PlaceholderAlreadyBoundError)) throw error;
       await this.auditRefusedLogin(
@@ -281,7 +262,7 @@ export abstract class AuthProvider {
         "placeholder bound by another login",
         triedName,
       );
-      throw new H3Error(BIND_RACE_REFUSAL);
+      throw new LoginRefusedError("bindRace");
     }
 
     if (attempt.sessionId === null) {
@@ -293,9 +274,8 @@ export abstract class AuthProvider {
         await holdConnectPrompt(event, login, result.userId);
         throw new ConnectPromptError(CONNECT_REQUIRED_REFUSAL);
       }
-      const { reason, message } = REJECTION_REFUSALS[result.reason];
-      await this.auditRefusedLogin(event, authMethod, reason, triedName);
-      throw new H3Error(message);
+      await this.auditRefusedLogin(event, authMethod, REJECTION_REASONS[result.reason], triedName);
+      throw new LoginRefusedError(result.reason);
     }
 
     const { result, sessionId } = attempt;
