@@ -10,6 +10,7 @@ import { getAuthServiceManager } from "~/server/auth/authServiceManager";
 import { finishConnectCallback, type SignedInPerson } from "~/server/auth/connectFlow";
 import { takeConnectIntent } from "~/server/auth/connectIntent";
 import { ConnectPromptError } from "~/server/auth/connectPromptError";
+import { opensPage, sendToLoginPage } from "~/server/auth/loginRefusal";
 import { startedAsConnect } from "~/server/auth/redirectState";
 import { SESSION_COOKIE_NAME } from "~/server/auth/sessionService";
 import { AUTH_COOKIES, clearAuthCookie } from "~/server/utils/authCookies";
@@ -100,6 +101,7 @@ export default defineEventHandler(async (event) => {
       return testResultPage({ error: errorMessage });
     }
 
+    if (opensPage(event)) return sendToLoginPage(event, error);
     return { success: false, message: errorMessage };
   }
 });

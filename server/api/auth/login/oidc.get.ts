@@ -1,4 +1,5 @@
 import { defineEventHandler, getQuery, setCookie, sendRedirect, setResponseHeader } from "h3";
+import { opensPage, sendToLoginPage } from "~/server/auth/loginRefusal";
 import { startProviderRedirect } from "~/server/auth/providerRedirect";
 import { AUTH_COOKIES, LOGIN_COOKIE_OPTIONS } from "~/server/utils/authCookies";
 import { testResultPage } from "~/server/utils/testResultPage";
@@ -24,6 +25,8 @@ export default defineEventHandler(async (event) => {
       setResponseHeader(event, "Content-Type", "text/html");
       return testResultPage({ error: error.message });
     }
-    return { success: false, message: error.message };
+    if (!opensPage(event)) return { success: false, message: error.message };
+    logger.error({ service: "auth", message: `OIDC sign-in start error: ${error.message}` });
+    return sendToLoginPage(event, error);
   }
 });

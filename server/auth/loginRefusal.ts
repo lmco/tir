@@ -1,4 +1,4 @@
-import { H3Error } from "h3";
+import { getRequestHeader, H3Error, sendRedirect, type H3Event } from "h3";
 import { LOGIN_REFUSALS, type LoginRefusal } from "~/utils/loginRefusal";
 
 export class LoginRefusedError extends H3Error {
@@ -19,4 +19,12 @@ export function loginRefusalOf(error: unknown): LoginRefusal {
   if (error instanceof ProviderNotActiveError) return "providerDisabled";
   if (error instanceof ProviderUnreachableError) return "unreachable";
   return "failed";
+}
+
+export function opensPage(event: H3Event): boolean {
+  return getRequestHeader(event, "accept")?.includes("text/html") ?? false;
+}
+
+export function sendToLoginPage(event: H3Event, error: unknown) {
+  return sendRedirect(event, `/?refused=${loginRefusalOf(error)}`);
 }
