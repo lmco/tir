@@ -80,6 +80,7 @@
               :title="loginBannerTitle"
               :sso-providers="ssoProviders"
               :has-credential-auth="hasCredentialAuth"
+              :consent-pending="loginDisabled"
               @connect-pending="connectNotice?.refresh()"
             />
           </div>
