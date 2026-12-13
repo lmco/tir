@@ -28,3 +28,7 @@ export function opensPage(event: H3Event): boolean {
 export function sendToLoginPage(event: H3Event, error: unknown) {
   return sendRedirect(event, `/?refused=${loginRefusalOf(error)}`);
 }
+
+export function sendFailedStartToLoginPage(event: H3Event, error: unknown) {
+  return sendToLoginPage(event, error instanceof ProviderNotActiveError ? undefined : error);
+}

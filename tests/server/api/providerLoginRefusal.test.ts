@@ -248,19 +248,21 @@ describe.each([
   const starting = (accept?: string, query: object = { provider: "1" }) =>
     request({ accept, query });
 
-  test("sends a provider that is turned off to the login page", async () => {
+  test("sends a provider that is not loaded to the login page as the generic code", async () => {
     service.authenticate.mockRejectedValue(
       new errors.ProviderNotActiveError("Auth provider 'x:1' not found or not active"),
     );
 
-    expect(await route()(starting(BROWSER_ACCEPT))).toEqual({
-      redirectedTo: "/?refused=providerDisabled",
-    });
+    expect(await route()(starting(BROWSER_ACCEPT))).toEqual({ redirectedTo: "/?refused=failed" });
     expect(log.error).toHaveBeenCalledWith(
       expect.objectContaining({
         message: `${family} sign-in start error: Auth provider 'x:1' not found or not active`,
       }),
     );
+    expect(await route()(starting("*/*"))).toEqual({
+      success: false,
+      message: "Auth provider 'x:1' not found or not active",
+    });
   });
 
   test("sends a provider that is not set up to the login page as the generic code", async () => {

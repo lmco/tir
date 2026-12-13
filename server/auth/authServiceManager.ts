@@ -66,18 +66,10 @@ export class AuthService {
 
   getProvider(key: string): AuthProvider {
     const provider = this.providers.get(key);
-    if (provider) return provider;
-    const message = `Auth provider '${key}' not found or not active`;
-    if (this.isTurnedOff(key)) throw new ProviderNotActiveError(message);
-    throw new Error(message);
-  }
-
-  private isTurnedOff(key: string): boolean {
-    if (key === "local") return !this.config.local.enable;
-    const [kind, ...rest] = key.split(":");
-    if (kind !== "ldap" && kind !== "oidc" && kind !== "oauth") return false;
-    const id = rest.join(":");
-    return this.config[kind].some((p) => p.id === id && !p.enable);
+    if (!provider) {
+      throw new ProviderNotActiveError(`Auth provider '${key}' not found or not active`);
+    }
+    return provider;
   }
 
   async authenticate(key: string, event: H3Event, credentials: any) {

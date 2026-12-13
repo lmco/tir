@@ -7,8 +7,6 @@ test.use({ screenshot: "off" });
 const GENERIC = "The sign-in could not be completed. Sign in again or sign in another way.";
 const UNREACHABLE =
   "The sign-in provider could not be reached. Try again later or sign in another way.";
-const TURNED_OFF =
-  "This sign-in provider is turned off. Sign in another way or ask an administrator.";
 const NO_ACCOUNT = "No account exists for this login. Ask an administrator to create one.";
 
 type Provider = { id: string; label: string; enable: boolean; [key: string]: unknown };
@@ -146,7 +144,7 @@ test("a provider that cannot be reached or is turned off sends the visitor back 
     });
 
     await page.goto(`/api/auth/login/oidc?provider=${id}`);
-    await expectRefusal(page, TURNED_OFF);
+    await expectRefusal(page, GENERIC);
     await expect(page.getByRole("button", { name: label })).toHaveCount(0);
   } finally {
     await context.close();
