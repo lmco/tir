@@ -255,13 +255,14 @@ on and nobody else may be able to bind it.
   address in place of the made-up one before that account's first login after
   the cutover. The other is its address colliding with another User's, which
   no action these ADRs allow produces. The third is a wrong first bind on that
-  Admin's placeholder, since only another Admin can reset it. With a second
-  Admin each is fixed, by attaching a login or by the reset. Since the lockout
-  guard does not count the placeholder being reset, the only Admin who can sign
-  in and would have no other working Identity left after the reset cannot
-  reset their own placeholder either, and has to make a second Admin, or give
-  the account another working sign-in, first. For a sole Admin an operator
-  correcting the row in the database is the interim answer.
+  Admin's placeholder, which leaves the wrongly bound person holding the only
+  Admin session, when that person takes neither of the steps below. With a
+  second Admin each is fixed, by attaching a login or by the reset. Since the
+  lockout guard does not count the placeholder being reset, the only Admin who
+  can sign in and would have no other working Identity left after the reset
+  cannot reset their own placeholder either, and has to make a second Admin, or
+  give the account another working sign-in, first. For a sole Admin an
+  operator correcting the row in the database is the interim answer.
 - Bad, because a reset cannot give back what a wrongly bound person changed or
   removed by hand, and it also removes or clears what the owner added since
   the bind.
