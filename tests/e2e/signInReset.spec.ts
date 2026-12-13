@@ -127,7 +127,7 @@ test("a sign-in that never connected or a password cannot be reset", async ({
       providerUid: providerId,
       externalKey: "uid=never-previewed",
       boundAt: new Date().toISOString(),
-      addedSinceBindIds: [],
+      addedSinceBind: [],
     };
     const reset = await call(adminPage, resetPath(waiting.id), {
       method: "POST",

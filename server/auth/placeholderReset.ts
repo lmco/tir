@@ -34,6 +34,7 @@ export interface ResetIdentityFacts {
   id: number;
   kind: string;
   providerUids: string[];
+  providerUid: string | null;
   externalKey: string | null;
   placeholder: boolean;
   placeholderEmail: string | null;
@@ -103,6 +104,7 @@ function identityFacts(identity: Identity): ResetIdentityFacts {
     id: identity.id,
     kind: identity.kind,
     providerUids: identity.providerUid ? [identity.providerUid] : identity.pinnedProviderUids,
+    providerUid: identity.providerUid,
     externalKey: identity.externalKey,
     placeholder: identity.placeholder,
     placeholderEmail: identity.placeholderEmail,

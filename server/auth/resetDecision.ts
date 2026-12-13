@@ -16,11 +16,17 @@ export interface DatedToken {
   creationDate: string;
 }
 
+export interface PreviewedSignIn {
+  id: number;
+  providerUid: string | null;
+  externalKey: string | null;
+}
+
 export interface PreviewedBind {
   providerUid: string;
   externalKey: string;
   boundAt: string;
-  addedSinceBindIds: number[];
+  addedSinceBind: PreviewedSignIn[];
 }
 
 export interface ResetRequest {
@@ -84,10 +90,20 @@ function bindDiffers(identity: ResetCandidate, previewed: PreviewedBind): boolea
   );
 }
 
-function sameIds(ids: number[], others: number[]): boolean {
-  const set = new Set(ids);
-  const otherSet = new Set(others);
-  return set.size === otherSet.size && [...set].every((id) => otherSet.has(id));
+function sameSignIns(added: ResetCandidate[], previewed: PreviewedSignIn[]): boolean {
+  const shown = new Map(previewed.map((signIn) => [signIn.id, signIn]));
+  return (
+    shown.size === previewed.length &&
+    shown.size === added.length &&
+    added.every((candidate) => {
+      const signIn = shown.get(candidate.id);
+      return (
+        signIn !== undefined &&
+        signIn.providerUid === candidate.providerUid &&
+        signIn.externalKey === candidate.externalKey
+      );
+    })
+  );
 }
 
 export function identitiesAfterReset<T extends GuardIdentity>(
@@ -147,7 +163,7 @@ export function decideReset(
   const others = owned.filter((candidate) => candidate.id !== identity.id);
   const added = others.filter((candidate) => atOrAfter(boundAt, candidate.creationDate));
   const addedIds = added.map(({ id }) => id);
-  if (previewed && !sameIds(addedIds, previewed.addedSinceBindIds)) {
+  if (previewed && !sameSignIns(added, previewed.addedSinceBind)) {
     return refused("changedSincePreview");
   }
   const older = others.filter((candidate) => !added.includes(candidate));

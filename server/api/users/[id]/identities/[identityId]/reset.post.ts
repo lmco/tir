@@ -11,13 +11,20 @@ import { loadAuthConfig } from "~/server/utils/config/authConfig";
 import { IdentityIdSchema, UserIdSchema } from "~/server/utils/validation/fields";
 
 const ParamsSchema = z.object({ id: UserIdSchema, identityId: IdentityIdSchema }).strict();
+const PreviewedSignInSchema = z
+  .object({
+    id: z.number().int().positive(),
+    providerUid: z.string().min(1).max(200).nullable(),
+    externalKey: z.string().min(1).nullable(),
+  })
+  .strict();
 const BodySchema = z
   .object({
     keep: z.array(z.number().int().positive()).max(100).default([]),
     providerUid: z.string().min(1).max(200),
     externalKey: z.string().min(1),
     boundAt: z.string().min(1).max(100),
-    addedSinceBindIds: z.array(z.number().int().positive()).max(1000),
+    addedSinceBind: z.array(PreviewedSignInSchema).max(1000),
   })
   .strict();
 

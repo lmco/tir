@@ -34,6 +34,8 @@ function describedSignIns(identities: ResetIdentityFacts[], config: Partial<Auth
     id: identity.id,
     kind: identity.kind,
     providerLabels: labelsOf(identity.providerUids),
+    providerUid: identity.providerUid,
+    externalKey: identity.externalKey,
     placeholder: identity.placeholder,
     creationDate: identity.creationDate,
   }));

@@ -178,11 +178,12 @@ describe("decideReset refuses", () => {
 });
 
 describe("decideReset confirmed from a preview", () => {
+  const shownBound = (id: number) => ({ id, providerUid: LDAP, externalKey: `uid=${id}` });
   const previewed = (fields: Partial<PreviewedBind> = {}): PreviewedBind => ({
     providerUid: OIDC,
     externalKey: "sub-wrong-person",
     boundAt: BOUND_AT,
-    addedSinceBindIds: [3, 4],
+    addedSinceBind: [shownBound(3), shownBound(4)],
     ...fields,
   });
   const owned = () => [
@@ -191,10 +192,21 @@ describe("decideReset confirmed from a preview", () => {
     connectedAt(3, SINCE_IN_UTC),
     connectedAt(4, SINCE_IN_UTC),
   ];
+  const waitingAt = (id: number, fields: Partial<ResetCandidate> = {}) =>
+    candidate({
+      id,
+      kind: "ldap",
+      placeholder: true,
+      pinnedProviderUids: [LDAP],
+      creationDate: SINCE_IN_UTC,
+      ...fields,
+    });
+  const shownWaiting = (id: number) => ({ id, providerUid: null, externalKey: null });
   const changed = { outcome: "refused", reason: "changedSincePreview" };
 
   test("resets when the bind and the sign-ins added since match the preview", () => {
-    const plan = planOf(decide(owned(), { previewed: previewed({ addedSinceBindIds: [4, 3] }) }));
+    const inAnotherOrder = previewed({ addedSinceBind: [shownBound(4), shownBound(3)] });
+    const plan = planOf(decide(owned(), { previewed: inAnotherOrder }));
     expect(plan.removedIdentityIds).toEqual([3, 4]);
   });
 
@@ -214,12 +226,40 @@ describe("decideReset confirmed from a preview", () => {
     const later = previewed({ boundAt: "2026-12-11T15:00:00.000Z" });
     expect(decide(owned(), { previewed: later })).toEqual(changed);
     const unbound = wronglyBound({ providerUid: null, externalKey: null, boundAt: null });
-    expect(decide([unbound], { previewed: previewed({ addedSinceBindIds: [] }) })).toEqual(changed);
+    expect(decide([unbound], { previewed: previewed({ addedSinceBind: [] }) })).toEqual(changed);
   });
 
   test("refuses when the sign-ins added since the bind are not the ones previewed", () => {
-    for (const addedSinceBindIds of [[3], [3, 4, 5], [2, 3], []]) {
-      expect(decide(owned(), { previewed: previewed({ addedSinceBindIds }) })).toEqual(changed);
+    for (const ids of [[3], [3, 4, 5], [2, 3], [3, 3], [3, 4, 4], []]) {
+      const addedSinceBind = ids.map(shownBound);
+      expect(decide(owned(), { previewed: previewed({ addedSinceBind }) })).toEqual(changed);
+    }
+  });
+
+  test("keeps a sign-in added since that is still waiting for its first sign-in as previewed", () => {
+    const shown = previewed({ addedSinceBind: [shownBound(3), shownBound(4), shownWaiting(5)] });
+    const plan = planOf(decide([...owned(), waitingAt(5)], { keep: [5], previewed: shown }));
+    expect(plan.keptIdentityIds).toEqual([5]);
+  });
+
+  test("refuses when a sign-in added since was waiting at the preview and is bound now", () => {
+    const shown = previewed({ addedSinceBind: [shownBound(3), shownBound(4), shownWaiting(5)] });
+    const boundSince = waitingAt(5, {
+      providerUid: LDAP,
+      externalKey: "uid=wrong-person",
+      boundAt: "2026-12-11T15:00:00.000Z",
+    });
+    expect(decide([...owned(), boundSince], { keep: [5], previewed: shown })).toEqual(changed);
+  });
+
+  test("refuses when a sign-in added since is bound to another login than previewed", () => {
+    const otherKey = { id: 4, providerUid: LDAP, externalKey: "uid=shown-in-the-preview" };
+    const otherProvider = { id: 4, providerUid: OIDC, externalKey: "uid=4" };
+    for (const shown of [otherKey, otherProvider, shownWaiting(4)]) {
+      const addedSinceBind = [shownBound(3), shown];
+      expect(decide(owned(), { keep: [4], previewed: previewed({ addedSinceBind }) })).toEqual(
+        changed,
+      );
     }
   });
 });

@@ -447,7 +447,8 @@
                                                           @change="loadResetPreview"
                                                         />
                                                         Keep {{ addedSignInName(added) }}, added
-                                                        {{ shownTime(added.creationDate) }}
+                                                        {{ shownTime(added.creationDate) }},
+                                                        {{ addedSignInBinding(added) }}
                                                       </label>
                                                     </div>
                                                     <template v-if="resetPreviewShown">
@@ -1031,6 +1032,12 @@ function addedSignInName(identity) {
   return identity.providerLabels.length ? `${kind} (${identity.providerLabels.join(", ")})` : kind;
 }
 
+function addedSignInBinding(identity) {
+  return identity.externalKey
+    ? `connected to this account with the login ${identity.externalKey}`
+    : "waiting for the first sign-in";
+}
+
 const resetPreviewShown = computed(() => resetPreview.value !== null && resetPreviewState.value === "done");
 
 let latestResetPreview = 0;
@@ -1092,7 +1099,11 @@ async function postReset(accountId, identityId, preview) {
         providerUid: preview.providerUid,
         externalKey: preview.externalKey,
         boundAt: preview.boundAt,
-        addedSinceBindIds: preview.addedSinceBind.map((added) => added.id),
+        addedSinceBind: preview.addedSinceBind.map(({ id, providerUid, externalKey }) => ({
+          id,
+          providerUid,
+          externalKey,
+        })),
       },
     });
   } catch (error) {

@@ -146,7 +146,7 @@ async function confirmed(identityId: number, keep: number[] = []) {
     providerUid: previewed.providerUid ?? OIDC.uid,
     externalKey: previewed.externalKey ?? "sub-shown-in-the-preview",
     boundAt: previewed.boundAt ?? BOUND_AT,
-    addedSinceBindIds: previewed.addedSinceBindIds,
+    addedSinceBind: previewed.addedSinceBind,
   };
 }
 
@@ -300,8 +300,19 @@ describe("GET /api/users/:id/identities/:identityId/reset", () => {
       placeholderEmail: "ann@test",
       pinnedProviderLabels: ["Corporate SSO"],
       addedSinceBind: [
-        expect.objectContaining({ id: added.id, kind: "ldap", providerLabels: ["Directory"] }),
-        expect.objectContaining({ kind: "local", providerLabels: [] }),
+        expect.objectContaining({
+          id: added.id,
+          kind: "ldap",
+          providerLabels: ["Directory"],
+          providerUid: LDAP.uid,
+          externalKey: "uid=wrong",
+        }),
+        expect.objectContaining({
+          kind: "local",
+          providerLabels: [],
+          providerUid: null,
+          externalKey: null,
+        }),
       ],
       removedIds: [added.id],
       keptIds: [],
@@ -354,6 +365,8 @@ describe("GET /api/users/:id/identities/:identityId/reset", () => {
           id: added.id,
           kind: "ldap",
           providerLabels: ["Directory"],
+          providerUid: LDAP.uid,
+          externalKey: "uid=only",
           placeholder: false,
           creationDate: SINCE,
         },
@@ -644,8 +657,12 @@ describe("POST /api/users/:id/identities/:identityId/reset", () => {
     [{ externalKey: undefined }],
     [{ providerUid: "" }],
     [{ boundAt: null }],
-    [{ addedSinceBindIds: undefined }],
-    [{ addedSinceBindIds: [0] }],
+    [{ addedSinceBind: undefined }],
+    [{ addedSinceBindIds: [] }],
+    [{ addedSinceBind: [3] }],
+    [{ addedSinceBind: [{ id: 0, providerUid: null, externalKey: null }] }],
+    [{ addedSinceBind: [{ id: 3, providerUid: "", externalKey: null }] }],
+    [{ addedSinceBind: [{ id: 3, providerUid: null }] }],
   ])("refuses the body with %j with a 400", async (change) => {
     const { resetter, ann, placeholder } = await scene();
     const sessionId = await signedInAs(resetter);
@@ -661,10 +678,22 @@ describe("POST /api/users/:id/identities/:identityId/reset after the preview", (
 
   async function confirmStale(
     change: (shown: Awaited<ReturnType<typeof scene>>) => Promise<unknown>,
+    { keepAddedWaiting = false } = {},
   ) {
     const shown = await scene();
+    const keep: number[] = [];
+    if (keepAddedWaiting) {
+      const waiting = await db.Identity.create({
+        UserId: shown.ann.id,
+        kind: "ldap",
+        placeholder: true,
+        placeholderEmail: shown.ann.email,
+        pinnedProviderUids: [LDAP.uid],
+      });
+      keep.push((await at(waiting, SINCE)).id);
+    }
     const sessionId = await signedInAs(shown.resetter);
-    const body = await confirmed(shown.placeholder.id);
+    const body = await confirmed(shown.placeholder.id, keep);
     await change(shown);
     const identities = async () =>
       (await db.Identity.findAll({ order: [["id", "ASC"]] })).map((row) =>
@@ -680,13 +709,14 @@ describe("POST /api/users/:id/identities/:identityId/reset after the preview", (
     expect(await statusOf(attempt)).toEqual([409, CHANGED]);
     expect(await identities()).toEqual(before);
     expect(await db.Token.count({ where: { UserId: shown.ann.id } })).toBe(2);
+    expect(await db.Session.count({ where: { UserId: shown.ann.id } })).toBe(1);
     expect(await resetEntries()).toMatchObject([
       {
         outcome: "denied",
         actorUserId: shown.resetter.id,
         targetId: String(shown.placeholder.id),
         targetUserId: shown.ann.id,
-        detail: { reason: "changedSincePreview", keep: [] },
+        detail: { reason: "changedSincePreview", keep },
       },
     ]);
   }
@@ -716,6 +746,26 @@ describe("POST /api/users/:id/identities/:identityId/reset after the preview", (
         SINCE,
       ),
     );
+  });
+
+  test("refuses with a 409 and a denied entry when a kept sign-in added since was bound behind the preview", async () => {
+    await confirmStale(
+      async ({ ann }) => {
+        const waiting = await db.Identity.findOne({
+          where: { UserId: ann.id, placeholder: true, kind: "ldap" },
+        });
+        await waiting!.update({
+          providerUid: LDAP.uid,
+          externalKey: "uid=bound-behind-the-preview",
+          boundAt: new Date().toISOString(),
+        });
+      },
+      { keepAddedWaiting: true },
+    );
+  });
+
+  test("refuses with a 409 and a denied entry when a sign-in added since is bound to another login now", async () => {
+    await confirmStale(({ added }) => added.update({ externalKey: "uid=another-login" }));
   });
 });
 

@@ -184,16 +184,16 @@ export async function previewedBind(db: IdentityDb, identityId: number, transact
   const boundAt = Date.parse(identity?.boundAt ?? "");
   const owned = await db.Identity.findAll({
     where: { UserId: identity?.UserId ?? -1 },
-    attributes: ["id", "creationDate"],
+    attributes: ["id", "providerUid", "externalKey", "creationDate"],
     transaction,
   });
   return {
     providerUid: identity?.providerUid as string,
     externalKey: identity?.externalKey as string,
     boundAt: identity?.boundAt as string,
-    addedSinceBindIds: owned
+    addedSinceBind: owned
       .filter((other) => other.id !== identityId && Date.parse(other.creationDate) >= boundAt)
-      .map(({ id }) => id),
+      .map(({ id, providerUid, externalKey }) => ({ id, providerUid, externalKey })),
   };
 }
 
