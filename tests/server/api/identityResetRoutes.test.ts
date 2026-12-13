@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { createError } from "h3";
 import { DateTime } from "luxon";
+import type { Transaction } from "sequelize";
 import {
   ADMIN,
   USER,
@@ -201,28 +202,36 @@ const tokenAt = (user: User, creationDate: string) => {
   });
 };
 
-const entryAbout = (user: User, time: string, action = "user.email.change") =>
-  db.AuditLog.create({
-    time,
-    action,
-    outcome: "success",
-    actorUserId: null,
-    actorLabel: "someone@test",
-    actorAuthMethod: null,
-    actorIdentityId: null,
-    targetType: "User",
-    targetId: String(user.id),
-    targetLabel: user.email,
-    targetUserId: user.id,
-    relatedUserId: null,
-    sourceIp: null,
-    sessionRef: null,
-    userAgent: null,
-    method: null,
-    route: null,
-    instance: null,
-    detail: null,
-  });
+const entryAbout = (
+  user: User,
+  time: string,
+  action = "user.email.change",
+  transaction?: Transaction,
+) =>
+  db.AuditLog.create(
+    {
+      time,
+      action,
+      outcome: "success",
+      actorUserId: null,
+      actorLabel: "someone@test",
+      actorAuthMethod: null,
+      actorIdentityId: null,
+      targetType: "User",
+      targetId: String(user.id),
+      targetLabel: user.email,
+      targetUserId: user.id,
+      relatedUserId: null,
+      sourceIp: null,
+      sessionRef: null,
+      userAgent: null,
+      method: null,
+      route: null,
+      instance: null,
+      detail: null,
+    },
+    { transaction },
+  );
 
 const entryBy = (user: User, time: string, action: string, targetUserId: number | null) =>
   db.AuditLog.create({
@@ -525,6 +534,26 @@ describe("POST /api/users/:id/identities/:identityId/reset", () => {
     expect(aboutTheAccount).toMatchObject({ total: 205, omitted: 5 });
     expect(byTheAccountElsewhere).toEqual({ total: 1, byAction: { "user.delete": 1 } });
   }, 30_000);
+
+  test("states the entries, the total and the omitted count from one read when an entry lands between the reads", async () => {
+    const { resetter, ann, placeholder } = await scene();
+    await entryAbout(ann, SINCE);
+    const findAll = db.AuditLog.findAll.bind(db.AuditLog) as (...args: any[]) => Promise<any[]>;
+    vi.spyOn(db.AuditLog, "findAll").mockImplementationOnce(async (options: any) => {
+      const rows = await findAll(options);
+      await entryAbout(ann, SINCE, "user.role.change", options.transaction);
+      return rows as any;
+    });
+
+    await resetBy(resetter, ann, placeholder.id);
+
+    vi.mocked(db.AuditLog.findAll).mockRestore();
+    const { aboutTheAccount } = (await resetEntries())[0].detail.sinceBind;
+    expect(aboutTheAccount.entries.map((entry: any) => entry.action)).toEqual([
+      "user.email.change",
+    ]);
+    expect(aboutTheAccount).toMatchObject({ total: 1, omitted: 0 });
+  });
 
   test("resets a placeholder bound to a login key longer than 1000 characters", async () => {
     const { resetter, ann, placeholder } = await scene();

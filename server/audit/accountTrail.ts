@@ -1,4 +1,4 @@
-import { Op, type Transaction } from "sequelize";
+import { literal, Op, type Transaction } from "sequelize";
 import { AuditLog } from "~/db/models";
 
 export const TRAIL_LIMIT = 200;
@@ -27,12 +27,21 @@ export async function accountTrailSince(
   const aboutTheAccount = { targetUserId: userId, time: inTheTrail };
   const entries = await AuditLog.findAll({
     where: aboutTheAccount,
-    attributes: ["id", "time", "action", "outcome", "actorLabel", "targetType", "targetId"],
+    attributes: [
+      "id",
+      "time",
+      "action",
+      "outcome",
+      "actorLabel",
+      "targetType",
+      "targetId",
+      [literal("COUNT(*) OVER ()"), "total"],
+    ],
     order: [["id", "ASC"]],
     limit: TRAIL_LIMIT,
     transaction,
   });
-  const total = await AuditLog.count({ where: aboutTheAccount, transaction });
+  const total = entries.length ? Number(entries[0].get("total")) : 0;
 
   const elsewhere = await AuditLog.count({
     where: {
@@ -59,7 +68,7 @@ export async function accountTrailSince(
         targetId: entry.targetId,
       })),
       total,
-      omitted: Math.max(0, total - TRAIL_LIMIT),
+      omitted: total - entries.length,
     },
     byTheAccountElsewhere: {
       total: elsewhere.reduce((sum, { count }) => sum + count, 0),
