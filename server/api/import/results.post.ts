@@ -175,32 +175,37 @@ export default defineEventHandler(async (event) => {
               }
 
               if (extension === ".ckl" || extension === ".cklb") {
-                const result =
-                  extension === ".ckl"
-                    ? await importChecklist(fileData, systemId)
-                    : await importChecklistV3(JSON.parse(fileData) as ChecklistV3, systemId);
+                try {
+                  const result =
+                    extension === ".ckl"
+                      ? await importChecklist(fileData, systemId)
+                      : await importChecklistV3(JSON.parse(fileData) as ChecklistV3, systemId);
 
-                if (result.error) {
+                  if (!result.error) {
+                    importedFiles.push(filename);
+                    continue;
+                  }
+
                   if (result.reason) {
                     rejectedChecklists.push(`${filename}: ${result.reason}`);
                     continue;
                   }
-
-                  throw createError({
-                    statusCode: 500,
-                    statusMessage: "Checklist import failed",
-                    message: [
-                      `An unexpected error occurred while importing ${filename}.`,
-                      ...(importedFiles.length
-                        ? [`Previously imported:\n${importedFiles.join("\n")}`]
-                        : []),
-                      "Some changes may have been saved. Review the system before retrying.",
-                    ].join("\n\n"),
-                    data: { refreshRequired: true },
-                  });
+                } catch (error) {
+                  logger.error(error);
                 }
 
-                importedFiles.push(filename);
+                throw createError({
+                  statusCode: 500,
+                  statusMessage: "Checklist import failed",
+                  message: [
+                    `An unexpected error occurred while importing ${filename}.`,
+                    ...(importedFiles.length
+                      ? [`Previously imported:\n${importedFiles.join("\n")}`]
+                      : []),
+                    "Some changes may have been saved. Review the system before retrying.",
+                  ].join("\n\n"),
+                  data: { refreshRequired: true },
+                });
               }
             }
           } finally {
