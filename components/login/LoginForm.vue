@@ -146,6 +146,7 @@
 <script setup lang="ts">
 import LoginFailed from "./LoginFailed.vue";
 import LoginBanner from "~/components/login/LoginBanner.vue";
+import { loginRefusalMessage } from "~/utils/loginRefusal";
 
 const props = defineProps({
   authMethod: {
@@ -169,7 +170,10 @@ const props = defineProps({
     required: false,
     default: true,
   },
+  consentPending: { type: Boolean, required: false, default: false },
 });
+
+const emit = defineEmits(["connect-pending"]);
 
 const open = ref(false);
 const userInput = ref({ username: "", passwordField: "", agree: false });
@@ -178,7 +182,22 @@ const dialogOpen = ref(false);
 
 const missingConsent = computed(() => props.consentMode === "checkbox" && !userInput.value.agree);
 
+const route = useRoute();
 const router = useRouter();
+
+const refusal = ref<string | null>(null);
+
+onMounted(() => {
+  refusal.value = loginRefusalMessage(route.query.refused);
+});
+
+watch([refusal, () => props.consentPending], () => {
+  if (!refusal.value || props.consentPending) return;
+  errorMessage.value = refusal.value;
+  refusal.value = null;
+  dialogOpen.value = true;
+  router.replace({ query: { ...route.query, refused: undefined } });
+});
 
 async function loginUser() {
   let data, error;
@@ -206,13 +225,22 @@ async function loginUser() {
     }));
   }
 
+  const answer = data?.value as
+    | { success?: boolean; connectPending?: boolean; connect?: string; data?: { connect?: string } }
+    | undefined;
+  if (answer?.connectPending) {
+    emit("connect-pending");
+    return;
+  }
+
   if (error?.value || data?.value?.success === false) {
     errorMessage.value = data?.value?.message || "Login failed. Please try again.";
     dialogOpen.value = true;
     return;
   }
 
-  router.push("/home");
+  const connect = answer?.connect ?? answer?.data?.connect;
+  router.push(connect ? { path: "/home", query: { connect } } : "/home");
 }
 
 function ssoLogin(href: string) {

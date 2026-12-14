@@ -1,4 +1,3 @@
-import { DateTime } from "luxon";
 import {
   AccessDeniedError,
   ConnectionAcquireTimeoutError,
@@ -10,12 +9,16 @@ import {
   ConnectionError,
 } from "sequelize";
 import { signalReady } from "../utils/startupSync";
+import { utcNow } from "~/db/utcNow";
 import { dbDebugEnabled, loadDotEnv } from "~/db/env.js";
 import { createMigrator, createSeeder, normalizeMetaTableNames } from "~/db/umzug.js";
+import { auditSettings } from "~/server/audit/settings";
 
 export default defineNitroPlugin(async () => {
   try {
     loadDotEnv();
+    const { problems } = auditSettings();
+    for (const problem of problems) logger.error({ service: "audit", message: problem });
 
     const RETRY_ATTEMPTS = 5;
     const RETRY_DELAY_MS = 500;
@@ -90,8 +93,6 @@ export default defineNitroPlugin(async () => {
       throw new Error("Database connection failed after all retry attempts.");
     }
 
-    const nowISO = () => DateTime.now().toISO();
-
     sequelize.addHook("beforeValidate", (model) => {
       if (!model.dataValues.creationDate) {
         model.dataValues.creationDate = "";
@@ -104,7 +105,7 @@ export default defineNitroPlugin(async () => {
     sequelize.addHook("beforeCreate", (model) => {
       const options = (model.constructor as any).options ?? {};
       if (options.noIsoTimestamps === true) return;
-      const now = nowISO();
+      const now = utcNow();
       model.dataValues.creationDate = now;
       model.dataValues.lastUpdate = now;
     });
@@ -125,7 +126,7 @@ export default defineNitroPlugin(async () => {
         });
         return;
       }
-      model.setDataValue("lastUpdate", nowISO());
+      model.setDataValue("lastUpdate", utcNow());
     });
 
     sequelize.addHook("beforeBulkUpdate", (opts: any) => {
@@ -147,7 +148,7 @@ export default defineNitroPlugin(async () => {
 
       opts.attributes = {
         ...(opts.attributes || {}),
-        lastUpdate: nowISO(),
+        lastUpdate: utcNow(),
       };
     });
 
@@ -190,7 +191,7 @@ export default defineNitroPlugin(async () => {
     }
 
     logger.info({ service: "database", message: "Database Started." });
-    signalReady("db");
+    signalReady("dbMigrated");
   } catch (error) {
     console.log(error);
     logger.error({ service: "database", message: error });

@@ -1,26 +1,33 @@
-import { UserRole } from "../../../db/models";
+import { Identity, UserRole } from "../../../db/models";
 import { User } from "../../../db/models/user";
-import { accountMethod } from "~/server/auth/signInMethod";
+import { summarizeIdentities } from "~/server/auth/identitySummary";
+import { loadAuthConfig } from "~/server/utils/config/authConfig";
 
 const BASE_ATTRIBUTES = ["id", "firstName", "lastName", "email", "UserRoleId", "TimezoneId"];
+const SUMMARIZED_IDENTITY_ATTRIBUTES = [
+  "id",
+  "kind",
+  "providerUid",
+  "externalKey",
+  "secret",
+  "placeholder",
+  "pinnedProviderUids",
+];
 
 export default defineEventHandler(async (event) => {
   const checkResult = await userCheck(event, undefined, undefined, undefined);
-  const isAdmin = checkResult.UserRoleId === 1;
+  if (checkResult.UserRoleId !== 1) {
+    return User.findAll({ attributes: BASE_ATTRIBUTES, include: [{ model: UserRole }] });
+  }
 
   const users = await User.findAll({
-    attributes: isAdmin ? [...BASE_ATTRIBUTES, "creationMethod", "password"] : BASE_ATTRIBUTES,
-    include: [
-      {
-        model: UserRole,
-      },
-    ],
+    attributes: BASE_ATTRIBUTES,
+    include: [{ model: UserRole }, { model: Identity, attributes: SUMMARIZED_IDENTITY_ATTRIBUTES }],
   });
-  if (!isAdmin) return users;
-
+  const config = await loadAuthConfig();
   return users.map((user) => {
-    const { password, creationMethod, ...rest } = user.toJSON() as Record<string, any>;
-    const signInMethod = accountMethod({ creationMethod });
-    return { ...rest, signInMethod, hasLocalPassword: Boolean(password) };
+    const listed = user.toJSON() as Record<string, any>;
+    delete listed.Identities;
+    return { ...listed, identities: summarizeIdentities(user.Identities ?? [], config) };
   });
 });

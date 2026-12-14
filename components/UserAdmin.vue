@@ -41,6 +41,9 @@
                       <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-black dark:text-white">
                         Email
                       </th>
+                      <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-black dark:text-white">
+                        Sign-ins
+                      </th>
                       <th scope="col" class="relative py-3.5 pl-3 pr-4 sm:pr-0"></th>
                     </tr>
                   </thead>
@@ -56,6 +59,11 @@
                       </td>
                       <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-600 dark:text-gray-300">
                         {{ person.email }}
+                      </td>
+                      <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-600 dark:text-gray-300">
+                        <div v-for="identity in person.identities ?? []" :key="identity.id">
+                          {{ identityLine(identity) }}
+                        </div>
                       </td>
                       <td class="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-0">
                         <!--3-dot menu bar with delete and edit options -->
@@ -86,6 +94,12 @@
                                       (edit = true),
                                       (open = true),
                                       (editId = person.id),
+                                      (deleteTokensOnReset = person.id !== signedInUser?.id),
+                                      (attachProviderUid = ''),
+                                      (editIdentities = person.identities ?? []),
+                                      (attachEmail = ''),
+                                      (newReset = ''),
+                                      (newConfirm = ''),
                                       (newFirstName = person.firstName),
                                       (newLastName = person.lastName),
                                       (newEmail = person.email),
@@ -93,8 +107,6 @@
                                       (editTimezoneName = timeZones.at(person.TimezoneId - 1)),
                                       (newRoleName = person.UserRole.name),
                                       (selected = person.UserRole),
-                                      (newSignInMethod = person.signInMethod ?? 'local'),
-                                      (editHasLocalPassword = person.hasLocalPassword === true),
                                     ]
                                   "
                                   >Edit<span class="sr-only">, </span></a
@@ -331,16 +343,240 @@
                                                   class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
                                                 />
                                               </div>
-                                              <br v-if="edit != true" />
+                                              <template v-if="edit === true && editIdentities.length">
+                                                <br />
+                                                <p class="block text-sm font-medium leading-6 text-gray-800 dark:text-white">Sign-ins</p>
+                                                <ul
+                                                  class="mt-2 divide-y divide-gray-300 text-sm text-gray-800 dark:divide-gray-600 dark:text-gray-200"
+                                                  data-testid="editor-sign-ins"
+                                                >
+                                                  <li
+                                                    v-for="identity in editIdentities"
+                                                    :key="identity.id"
+                                                    class="flex items-center justify-between py-1"
+                                                  >
+                                                    <span>{{ identityLine(identity) }}</span>
+                                                    <span class="flex shrink-0">
+                                                      <button
+                                                        v-if="identity.placeholder && identity.bound"
+                                                        type="button"
+                                                        class="ml-4 text-sm font-semibold text-red-600 hover:text-red-500"
+                                                        @click="openReset(identity)"
+                                                      >
+                                                        Reset
+                                                      </button>
+                                                      <button
+                                                        type="button"
+                                                        class="ml-4 text-sm font-semibold text-red-600 hover:text-red-500"
+                                                        @click="removingIdentity = identity"
+                                                      >
+                                                        Remove
+                                                      </button>
+                                                    </span>
+                                                  </li>
+                                                </ul>
+                                                <ModalDialog
+                                                  :show="removingIdentity !== null"
+                                                  title="Remove this sign-in?"
+                                                  :message="
+                                                    removingIdentity
+                                                      ? `${signInName(removingIdentity)} will no longer sign in to this account.`
+                                                      : ''
+                                                  "
+                                                  confirm-text="Remove"
+                                                  busy-text="Removing..."
+                                                  :busy="removingBusy"
+                                                  danger
+                                                  @confirm="removeSignIn"
+                                                  @cancel="removingIdentity = null"
+                                                />
+                                                <ModalDialog
+                                                  :show="resettingIdentity !== null"
+                                                  title="Reset this sign-in?"
+                                                  confirm-text="Reset"
+                                                  busy-text="Resetting..."
+                                                  :busy="resetBusy"
+                                                  :disabled="!resetPreviewShown"
+                                                  danger
+                                                  @confirm="resetSignIn"
+                                                  @cancel="closeReset"
+                                                >
+                                                  <div
+                                                    class="space-y-2 text-sm text-gray-600 dark:text-gray-300"
+                                                    data-testid="reset-preview"
+                                                    :data-state="resetPreviewState"
+                                                  >
+                                                    <p v-if="resetPreviewState === 'loading'">
+                                                      Checking what the reset will do...
+                                                    </p>
+                                                    <p v-else-if="resetRefusal" class="font-semibold text-red-600">
+                                                      {{ resetRefusal }}
+                                                    </p>
+                                                    <template v-else-if="resetPreview">
+                                                      <p>
+                                                        {{ signInName(resettingIdentity) }} first connected to this
+                                                        account on {{ shownTime(resetPreview.boundAt) }} with the login
+                                                        {{ resetPreview.externalKey }}.
+                                                      </p>
+                                                      <p>
+                                                        The reset disconnects that login and ends every session of this
+                                                        account. That login can never connect to this sign-in again.
+                                                      </p>
+                                                      <p v-if="resetPreview.pinnedProviderLabels.length">
+                                                        The next sign-in through
+                                                        {{ resetPreview.pinnedProviderLabels.join(" or ") }} with the
+                                                        address {{ resetPreview.placeholderEmail }} connects it.
+                                                      </p>
+                                                    </template>
+                                                    <div v-if="resetKeepable.length">
+                                                      <p>
+                                                        Sign-ins added since this sign-in first connected are removed
+                                                        unless you keep them:
+                                                      </p>
+                                                      <label
+                                                        v-for="added in resetKeepable"
+                                                        :key="added.id"
+                                                        class="mt-1 flex items-center gap-2"
+                                                      >
+                                                        <input
+                                                          v-model="resetKeepIds"
+                                                          type="checkbox"
+                                                          :value="added.id"
+                                                          :disabled="resetBusy"
+                                                          class="size-4 rounded border-gray-300 text-indigo-600"
+                                                          @change="loadResetPreview"
+                                                        />
+                                                        Keep {{ addedSignInName(added) }}, added
+                                                        {{ shownTime(added.creationDate) }},
+                                                        {{ addedSignInBinding(added) }}
+                                                      </label>
+                                                    </div>
+                                                    <template v-if="resetPreviewShown">
+                                                      <p v-if="resetPreview.passwordsCleared">
+                                                        The password set since then is cleared. The account cannot sign
+                                                        in with a password until a new one is set.
+                                                      </p>
+                                                      <p v-if="resetPreview.tokensRevoked.length">
+                                                        API tokens created since then are deleted:
+                                                        {{
+                                                          resetPreview.tokensRevoked
+                                                            .map((token) => token.name)
+                                                            .join(", ")
+                                                        }}.
+                                                      </p>
+                                                      <p>The account's role does not change.</p>
+                                                      <p v-if="!resetPreview.workingSignInAfter" class="font-semibold">
+                                                        After the reset this account has no working sign-in until one is
+                                                        added.
+                                                      </p>
+                                                      <p v-if="resetPreview.ownAccount" class="font-semibold">
+                                                        This is your own account. You are signed out when the reset is
+                                                        done.
+                                                      </p>
+                                                    </template>
+                                                  </div>
+                                                </ModalDialog>
+                                              </template>
+                                              <template v-if="edit === true">
+                                                <br />
+                                                <label
+                                                  for="add-sign-in"
+                                                  class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"
+                                                  >Add a sign-in
+                                                </label>
+                                                <select
+                                                  id="add-sign-in"
+                                                  v-model="attachProviderUid"
+                                                  name="add-sign-in"
+                                                  class="mt-2 block w-full rounded-md border-0 bg-white/5 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:text-white sm:text-sm sm:leading-6 [&_*]:text-black"
+                                                >
+                                                  <option value="">None</option>
+                                                  <option
+                                                    v-for="provider in enabledProviders"
+                                                    :key="provider.uid"
+                                                    :value="provider.uid"
+                                                  >
+                                                    {{ provider.label }} ({{ IDENTITY_KIND_LABELS[provider.kind] }})
+                                                  </option>
+                                                </select>
+                                              </template>
+                                              <template v-if="edit === true && attachProviderUid">
+                                                <br />
+                                                <label
+                                                  for="add-sign-in-email"
+                                                  class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"
+                                                  >Email at the provider
+                                                </label>
+                                                <div class="mt-2">
+                                                  <input
+                                                    id="add-sign-in-email"
+                                                    v-model="attachEmail"
+                                                    type="email"
+                                                    name="add-sign-in-email"
+                                                    :placeholder="newEmail"
+                                                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
+                                                  />
+                                                </div>
+                                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                                  The first sign-in through this provider with this email connects to
+                                                  the account. Leave it empty to use the account's email.
+                                                </p>
+                                              </template>
+                                              <template v-if="edit != true">
+                                                <br />
+                                                <label
+                                                  for="new-sign-in"
+                                                  class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"
+                                                  >Signs in with
+                                                </label>
+                                                <select
+                                                  id="new-sign-in"
+                                                  v-model="newProviderUid"
+                                                  name="new-sign-in"
+                                                  class="mt-2 block w-full rounded-md border-0 bg-white/5 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:text-white sm:text-sm sm:leading-6 [&_*]:text-black"
+                                                >
+                                                  <option value="">A password</option>
+                                                  <option
+                                                    v-for="provider in enabledProviders"
+                                                    :key="provider.uid"
+                                                    :value="provider.uid"
+                                                  >
+                                                    {{ provider.label }} ({{ IDENTITY_KIND_LABELS[provider.kind] }})
+                                                  </option>
+                                                </select>
+                                              </template>
+                                              <template v-if="edit != true && newProviderUid">
+                                                <br />
+                                                <label
+                                                  for="new-placeholder-email"
+                                                  class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"
+                                                  >Email at the provider
+                                                </label>
+                                                <div class="mt-2">
+                                                  <input
+                                                    id="new-placeholder-email"
+                                                    v-model="newPlaceholderEmail"
+                                                    type="email"
+                                                    name="new-placeholder-email"
+                                                    :placeholder="Email"
+                                                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
+                                                  />
+                                                </div>
+                                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                                  The first sign-in through this provider with this email connects to
+                                                  the account. Leave it empty to use the account's email.
+                                                </p>
+                                              </template>
+                                              <br v-if="edit != true && !newProviderUid" />
                                               <label
-                                                v-if="edit != true"
+                                                v-if="edit != true && !newProviderUid"
                                                 for="project-name"
                                                 class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"
                                                 >Set Password
                                               </label>
                                               <div class="mt-2">
                                                 <input
-                                                  v-if="edit != true"
+                                                  v-if="edit != true && !newProviderUid"
                                                   id="project-name"
                                                   v-model="newPassword"
                                                   required
@@ -380,38 +616,6 @@
                                                   {{ time }}
                                                 </option>
                                               </select>
-
-                                              <template v-if="edit === true">
-                                                <label
-                                                  for="sign-in-method"
-                                                  class="mt-4 block text-sm font-medium leading-6 text-gray-800 dark:text-white"
-                                                  >Sign-in method
-                                                </label>
-                                                <select
-                                                  id="sign-in-method"
-                                                  v-model="newSignInMethod"
-                                                  name="sign-in-method"
-                                                  class="mt-2 block w-full rounded-md border-0 bg-white/5 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:text-white sm:text-sm sm:leading-6 [&_*]:text-black"
-                                                >
-                                                  <option
-                                                    v-for="method in SIGN_IN_METHODS"
-                                                    :key="method"
-                                                    :value="method"
-                                                  >
-                                                    {{ SIGN_IN_METHOD_LABELS[method] }}
-                                                  </option>
-                                                </select>
-                                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                                  An account signs in through one method.
-                                                  <span v-if="newSignInMethod !== 'local' && editHasLocalPassword">
-                                                    The local password still works until the first sign-in through this
-                                                    method.
-                                                  </span>
-                                                  <span v-else-if="newSignInMethod === 'local'">
-                                                    Set a password below if the account has none.
-                                                  </span>
-                                                </p>
-                                              </template>
 
                                               <!-----------------------------------------UserRoles---------------------------------------------------------->
                                               <br />
@@ -585,6 +789,29 @@
                                                   class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
                                                 />
                                               </div>
+                                              <div v-if="edit === true && newReset" class="mt-4 flex items-start">
+                                                <input
+                                                  id="delete-tokens-on-reset"
+                                                  v-model="deleteTokensOnReset"
+                                                  name="delete-tokens-on-reset"
+                                                  type="checkbox"
+                                                  class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                                                />
+                                                <label
+                                                  for="delete-tokens-on-reset"
+                                                  class="ml-3 text-sm leading-6 text-gray-800 dark:text-white"
+                                                >
+                                                  {{
+                                                    editId === signedInUser?.id
+                                                      ? "Also delete my API tokens and end my other sessions"
+                                                      : "Also sign this account out and delete its API tokens"
+                                                  }}
+                                                  <span class="block text-gray-400"
+                                                    >Leave this on if someone else may know the password or a
+                                                    token. Turn it off for a forgotten password.</span
+                                                  >
+                                                </label>
+                                              </div>
                                               <br />
                                               <div
                                                 v-if="
@@ -674,8 +901,10 @@ import {
   DocumentDuplicateIcon,
 } from "@heroicons/vue/24/outline";
 import AdminSidebar from "~/components/AdminSidebar.vue";
+import ModalDialog from "~/components/ModalDialog.vue";
 import { useNotificationStore } from "~/stores/NotificationStore";
-import { SIGN_IN_METHODS, SIGN_IN_METHOD_LABELS } from "~/types/auth";
+import { useAlertsStore } from "~/stores/AlertsStore";
+import { IDENTITY_KIND_LABELS } from "~/types/auth";
 
 const notificationStore = useNotificationStore();
 const timeZones = Intl.supportedValuesOf("timeZone");
@@ -696,10 +925,23 @@ const newLastName = ref("");
 const newEmail = ref("");
 const newReset = ref("");
 const newConfirm = ref("");
+const deleteTokensOnReset = ref(true);
 const newPassword = ref("");
 const newRoleId = ref(0);
-const newSignInMethod = ref("local");
-const editHasLocalPassword = ref(false);
+const newProviderUid = ref("");
+const newPlaceholderEmail = ref("");
+const attachProviderUid = ref("");
+const attachEmail = ref("");
+const editIdentities = ref([]);
+const removingIdentity = ref(null);
+const removingBusy = ref(false);
+const resettingIdentity = ref(null);
+const resetPreview = ref(null);
+const resetPreviewState = ref("idle");
+const resetRefusal = ref("");
+const resetKeepIds = ref([]);
+const resetKeepable = ref([]);
+const resetBusy = ref(false);
 const newRoleName = ref();
 const flag = ref(true);
 const editTimezoneName = ref();
@@ -709,6 +951,22 @@ const errorObject = ref();
 
 const { data } = await useFetch("/api/users", { key: "userTableAPI" });
 const { data: roles } = await useFetch("/api/users/roles");
+const { data: signedInUser } = await useFetch("/api/auth/currentUser");
+const { data: authSettings, error: authSettingsError } = await useFetch("/api/config/authLoad");
+const alertsStore = useAlertsStore();
+onMounted(() => {
+  if (authSettingsError.value) {
+    alertsStore.reportError("Could not load the sign-in providers", authSettingsError.value);
+  }
+});
+const providers = computed(() =>
+  ["ldap", "oidc", "oauth"].flatMap((kind) =>
+    (authSettings.value?.[kind] ?? [])
+      .filter((provider) => provider.uid)
+      .map((provider) => ({ uid: provider.uid, label: provider.label, kind, enable: provider.enable })),
+  ),
+);
+const enabledProviders = computed(() => providers.value.filter((provider) => provider.enable));
 const selected = ref(roles.value[0]);
 
 //
@@ -725,7 +983,14 @@ async function addUser() {
         confirm: Confirm.value,
         UserRoleId: RoleId.value,
         TimezoneName: TimezoneName.value,
-        password: newPassword.value,
+        ...(newProviderUid.value
+          ? {
+              placeholder: {
+                providerUid: newProviderUid.value,
+                email: newPlaceholderEmail.value || Email.value,
+              },
+            }
+          : { password: newPassword.value }),
       },
     });
     open.value = false;
@@ -733,11 +998,169 @@ async function addUser() {
     LastName.value = "";
     Email.value = "";
     newPassword.value = "";
+    newProviderUid.value = "";
+    newPlaceholderEmail.value = "";
     refreshNuxtData("userTableAPI");
     notificationStore.addNotification({ type: "success", message: "User sucessfully created." });
   } catch (err) {
     open.value = false;
     notificationStore.addNotification({ type: "error", message: err.statusMessage });
+  }
+}
+
+function identityLine(identity) {
+  const providers = identity.providerLabels.length ? ` (${identity.providerLabels.join(", ")})` : "";
+  const states = [
+    identity.kind === "local" ? null : identity.bound ? "bound" : "unbound",
+    identity.working ? "working" : "not working",
+  ].filter(Boolean);
+  return `${IDENTITY_KIND_LABELS[identity.kind] ?? identity.kind}${providers} - ${states.join(", ")}`;
+}
+
+function signInName(identity) {
+  const kind = IDENTITY_KIND_LABELS[identity.kind] ?? identity.kind;
+  const providerLabels = identity.providerLabels.join(", ");
+  return providerLabels ? `The ${kind} sign-in through ${providerLabels}` : `The ${kind} sign-in`;
+}
+
+function shownTime(value) {
+  return new Date(value).toLocaleString();
+}
+
+function addedSignInName(identity) {
+  const kind = IDENTITY_KIND_LABELS[identity.kind] ?? identity.kind;
+  return identity.providerLabels.length ? `${kind} (${identity.providerLabels.join(", ")})` : kind;
+}
+
+function addedSignInBinding(identity) {
+  return identity.externalKey
+    ? `connected to this account with the login ${identity.externalKey}`
+    : "waiting for the first sign-in";
+}
+
+const resetPreviewShown = computed(() => resetPreview.value !== null && resetPreviewState.value === "done");
+
+let latestResetPreview = 0;
+
+async function loadResetPreview() {
+  const identity = resettingIdentity.value;
+  if (!identity) return;
+  const request = ++latestResetPreview;
+  resetPreviewState.value = "loading";
+  resetRefusal.value = "";
+  const keep = resetKeepIds.value.join(",");
+  try {
+    const preview = await $fetch(`/api/users/${editId.value}/identities/${identity.id}/reset`, {
+      query: keep ? { keep } : {},
+    });
+    if (request !== latestResetPreview) return;
+    resetPreview.value = preview;
+    resetKeepable.value = preview.addedSinceBind.filter((added) => added.kind !== "local");
+  } catch (error) {
+    if (request !== latestResetPreview) return;
+    resetPreview.value = null;
+    resetRefusal.value = error?.data?.statusMessage || "Could not check what the reset will do.";
+    resetKeepable.value = error?.data?.data?.keepable ?? [];
+  }
+  resetPreviewState.value = "done";
+}
+
+function openReset(identity) {
+  resettingIdentity.value = identity;
+  resetKeepIds.value = [];
+  resetKeepable.value = [];
+  resetPreview.value = null;
+  loadResetPreview();
+}
+
+function closeReset() {
+  latestResetPreview++;
+  resettingIdentity.value = null;
+  resetPreview.value = null;
+  resetKeepable.value = [];
+  resetRefusal.value = "";
+  resetPreviewState.value = "idle";
+}
+
+function showResetChanged(message) {
+  latestResetPreview++;
+  resetPreview.value = null;
+  resetKeepable.value = [];
+  resetRefusal.value = message;
+  resetPreviewState.value = "done";
+}
+
+async function postReset(accountId, identityId, preview) {
+  try {
+    return await $fetch(`/api/users/${accountId}/identities/${identityId}/reset`, {
+      method: "POST",
+      body: {
+        keep: resetKeepIds.value,
+        providerUid: preview.providerUid,
+        externalKey: preview.externalKey,
+        boundAt: preview.boundAt,
+        addedSinceBind: preview.addedSinceBind.map(({ id, providerUid, externalKey }) => ({
+          id,
+          providerUid,
+          externalKey,
+        })),
+      },
+    });
+  } catch (error) {
+    if (error?.statusCode === 409) return { changed: true, message: error.data?.statusMessage };
+    alertsStore.reportError("Could not reset the sign-in", error);
+    return null;
+  }
+}
+
+async function reloadSignIns(accountId) {
+  try {
+    const identities = await $fetch(`/api/users/${accountId}/identities`);
+    if (editId.value === accountId) editIdentities.value = identities;
+  } catch (error) {
+    alertsStore.reportError("Could not reload the account's sign-ins", error);
+  }
+}
+
+async function resetSignIn() {
+  if (!resettingIdentity.value || !resetPreviewShown.value || resetBusy.value) return;
+  resetBusy.value = true;
+  const accountId = editId.value;
+  const identity = resettingIdentity.value;
+  const answer = await postReset(accountId, identity.id, resetPreview.value);
+  if (answer?.signedOut) {
+    location.assign("/");
+    return;
+  }
+  resetBusy.value = false;
+  if (answer?.changed) {
+    if (resettingIdentity.value === identity) showResetChanged(answer.message);
+    return;
+  }
+  if (resettingIdentity.value === identity) closeReset();
+  if (!answer) return;
+  notificationStore.addNotification({ type: "success", message: "The sign-in was reset." });
+  refreshNuxtData("userTableAPI");
+  await reloadSignIns(accountId);
+}
+
+async function removeSignIn() {
+  if (!removingIdentity.value || removingBusy.value) return;
+  removingBusy.value = true;
+  const accountId = editId.value;
+  const removing = removingIdentity.value;
+  try {
+    await $fetch(`/api/users/${accountId}/identities/${removing.id}`, { method: "DELETE" });
+    if (editId.value === accountId) {
+      editIdentities.value = editIdentities.value.filter((identity) => identity.id !== removing.id);
+    }
+    notificationStore.addNotification({ type: "success", message: "The sign-in was removed." });
+    refreshNuxtData("userTableAPI");
+  } catch (error) {
+    alertsStore.reportError("Could not remove the sign-in", error);
+  } finally {
+    removingBusy.value = false;
+    if (removingIdentity.value === removing) removingIdentity.value = null;
   }
 }
 
@@ -757,37 +1180,54 @@ async function deleteUser(UserId) {
 }
 
 async function editUser() {
+  const accountId = editId.value;
+  const attachment = { providerUid: attachProviderUid.value, email: attachEmail.value };
+  const passwordSet = {
+    email: newEmail.value,
+    password: newReset.value,
+    confirm: newConfirm.value,
+    revokeAccess: deleteTokensOnReset.value,
+  };
   try {
     await $fetch("/api/users/edit", {
       method: "PUT",
       body: {
-        id: editId.value,
+        id: accountId,
         firstName: newFirstName.value,
         lastName: newLastName.value,
         email: newEmail.value,
         UserRoleId: newRoleId.value,
         timezone: editTimezoneName.value,
-        signInMethod: newSignInMethod.value,
       },
     });
-    if (newReset.value && newConfirm.value && newReset.value === newConfirm.value) {
-      const pwData = {
-        email: newEmail.value,
-        password: newReset.value,
-      };
-      console.log("updating PW for:", pwData.email);
+    if (attachment.providerUid) {
+      await $fetch(`/api/users/${accountId}/identities`, {
+        method: "POST",
+        body: {
+          providerUid: attachment.providerUid,
+          ...(attachment.email ? { email: attachment.email } : {}),
+        },
+      });
+      if (editId.value === accountId) {
+        attachProviderUid.value = "";
+        attachEmail.value = "";
+      }
+    }
+    if (passwordSet.password && passwordSet.confirm && passwordSet.password === passwordSet.confirm) {
+      console.log("updating PW for:", passwordSet.email);
       await $fetch("/api/auth/setPW", {
         method: "POST",
         body: {
-          email: newEmail.value,
-          password: newReset.value,
+          email: passwordSet.email,
+          password: passwordSet.password,
+          revokeAccess: passwordSet.revokeAccess,
         },
         headers: {
           "Content-Type": "application/json",
         },
       });
       console.log("The Password was updated successfully");
-    } else if (newReset.value || newConfirm.value) {
+    } else if (passwordSet.password || passwordSet.confirm) {
       console.log("PassWord do not match or are empty");
     }
     open.value = false;
