@@ -99,6 +99,7 @@ export default defineEventHandler(async (event) => {
         });
 
         const uploadedFiles = body.files;
+        const importedChecklists: string[] = [];
         const rejectedChecklists: string[] = [];
 
         for (let i = 0; i < uploadedFiles.length; i++) {
@@ -172,6 +173,7 @@ export default defineEventHandler(async (event) => {
               const extension = path.extname(baseFilename);
 
               if (extension === ".ckl" || extension === ".cklb") {
+                const filename = path.relative(tempDir, fileList[j]);
                 const result =
                   extension === ".ckl"
                     ? await importChecklist(fileData, systemId)
@@ -179,7 +181,6 @@ export default defineEventHandler(async (event) => {
 
                 if (result.error) {
                   if (result.reason) {
-                    const filename = path.relative(tempDir, fileList[j]);
                     rejectedChecklists.push(`${filename}: ${result.reason}`);
                     continue;
                   }
@@ -190,6 +191,7 @@ export default defineEventHandler(async (event) => {
                     message: `An unexpected error occurred while importing ${baseFilename}.`,
                   });
                 }
+                importedChecklists.push(filename);
               }
             }
           } finally {
@@ -197,10 +199,16 @@ export default defineEventHandler(async (event) => {
           }
         }
         if (rejectedChecklists.length) {
+          const rejected = rejectedChecklists.join("\n");
+
           throw createError({
             statusCode: 415,
-            statusMessage: "Checklist import failed",
-            message: rejectedChecklists.join("\n"),
+            statusMessage: importedChecklists.length
+              ? "Checklist import partially completed"
+              : "Checklist import failed",
+            message: importedChecklists.length
+              ? `Imported:\n${importedChecklists.join("\n")}\n\nRejected:\n${rejected}`
+              : rejected,
           });
         }
         return { success: true };

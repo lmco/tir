@@ -1703,7 +1703,6 @@ async function createSystem(isZip: any) {
     } catch (err) {
       errorObject.value = err;
       showErrorNotification.value = true;
-      setTimeout(() => (showErrorNotification.value = false), 6000);
     }
   } else {
     const fileInputS = document.getElementById("uploadFolder") as HTMLInputElement;;
@@ -1741,7 +1740,6 @@ async function createSystem(isZip: any) {
         } catch (err) {
           errorObject.value = err;
           showErrorNotification.value = true;
-          setTimeout(() => (showErrorNotification.value = false), 6000);
         }
 
         formdata.delete("files");
@@ -1764,7 +1762,6 @@ async function createSystem(isZip: any) {
         } catch (err) {
           errorObject.value = err;
           showErrorNotification.value = true;
-          setTimeout(() => (showErrorNotification.value = false), 6000);
         }
       }
     }
