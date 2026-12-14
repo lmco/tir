@@ -1,4 +1,5 @@
 import { parseStringPromise } from "xml2js";
+import { DateTime } from "luxon";
 import {
   Assessment,
   AssessmentItem,
@@ -13,6 +14,17 @@ import { findStigByStigId } from "./stigLibrary";
 export async function importXccdf(xmlContent: string, systemId: number) {
   const jsonObj = await parseStringPromise(xmlContent, { explicitArray: false });
 
+  const ns = getNamespace(jsonObj);
+  const benchmark = jsonObj[`${ns}Benchmark`];
+  const testResult = benchmark[`${ns}TestResult`];
+
+  if (testResult === undefined) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "XCCDF results must contain a TestResult element.",
+    });
+  }
+
   const system = (await System.findByPk(systemId, {
     include: {
       model: Boundary,
@@ -20,9 +32,7 @@ export async function importXccdf(xmlContent: string, systemId: number) {
   })) as SystemInterface;
 
   const stigLibraryId = system?.dataValues.Boundary.StigLibraryId;
-  const ns = getNamespace(jsonObj);
-
-  const xccdfStigId = jsonObj[`${ns}Benchmark`].$.id;
+  const xccdfStigId = benchmark.$.id;
   const stigId = xccdfStigId.replace("xccdf_mil.disa.stig_benchmark_", "");
 
   const stigMatch = await findStigByStigId(stigId, stigLibraryId);
@@ -68,9 +78,7 @@ export async function importXccdf(xmlContent: string, systemId: number) {
     ],
   });
 
-  const ruleResults = asResultArray(
-    jsonObj[`${ns}Benchmark`][`${ns}TestResult`]?.[`${ns}rule-result`],
-  );
+  const ruleResults = asResultArray(testResult?.[`${ns}rule-result`]);
 
   for (const check of stigChecks) {
     const elementMatched = findVulnElementBySV(ruleResults, check.dataValues.rule_id);
@@ -87,6 +95,7 @@ export async function importXccdf(xmlContent: string, systemId: number) {
       if (elementMatched[`${ns}message`]) {
         assessmentItemToUpdate.setDataValue("finding_details", elementMatched[`${ns}message`]._);
       }
+      assessmentItemToUpdate.setDataValue("lastUpdate", DateTime.now().toISO());
       await assessmentItemToUpdate.save();
     }
   }
