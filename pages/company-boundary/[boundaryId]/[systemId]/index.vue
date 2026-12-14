@@ -761,6 +761,11 @@ async function removeStigApi(stigId, systemId) {
   }
 }
 ///  Import Checklist
+async function refreshAfterImportError(err) {
+  if (err?.data?.data?.refreshRequired) {
+    await refreshNuxtData("SystemStigList");
+  }
+}
 
 async function handleChecklistChangeFolder() {
   loadingCKL.value = true;
@@ -783,10 +788,7 @@ async function handleChecklistChangeFolder() {
     errorObject.value = err;
     showErrorNotification.value = true;
     setTimeout(() => (showErrorNotification.value = false), 6000);
-    const importError = err?.data;
-    if (importError?.statusCode === 415 && importError.statusMessage === "Checklist import partially completed") {
-      await refreshNuxtData("SystemStigList");
-    }
+    await refreshAfterImportError(err);
   } finally {
     // displayNotification("STIG Library Upload", "Completed upload of STIG library.",false);
     loadingCKL.value = false;
@@ -815,10 +817,7 @@ async function handleZip() {
     errorObject.value = err;
     showErrorNotification.value = true;
     setTimeout(() => (showErrorNotification.value = false), 6000);
-    const importError = err?.data;
-    if (importError?.statusCode === 415 && importError.statusMessage === "Checklist import partially completed") {
-      await refreshNuxtData("SystemStigList");
-    }
+    await refreshAfterImportError(err);
   } finally {
     // displayNotification("STIG Library Upload", "Completed upload of STIG library.",false);
     loadingCKL.value = false;
@@ -854,10 +853,7 @@ async function handleChecklistChange() {
     errorObject.value = err;
     showErrorNotification.value = true;
     setTimeout(() => (showErrorNotification.value = false), 6000);
-    const importError = err?.data;
-    if (importError?.statusCode === 415 && importError.statusMessage === "Checklist import partially completed") {
-      await refreshNuxtData("SystemStigList");
-    }
+    await refreshAfterImportError(err);
   } finally {
     // displayNotification("STIG Library Upload", "Completed upload of STIG library.",false);
     loadingCKL.value = false;

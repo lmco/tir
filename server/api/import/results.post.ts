@@ -99,7 +99,7 @@ export default defineEventHandler(async (event) => {
         });
 
         const uploadedFiles = body.files;
-        const importedChecklists: string[] = [];
+        const importedFiles: string[] = [];
         const rejectedChecklists: string[] = [];
 
         for (let i = 0; i < uploadedFiles.length; i++) {
@@ -150,15 +150,18 @@ export default defineEventHandler(async (event) => {
               }
 
               const fileData = fs.readFileSync(fileList[j], "utf-8");
+              const extension = path.extname(baseFilename);
+              const filename = path.relative(tempDir, fileList[j]);
 
-              if (path.extname(baseFilename) === ".xml") {
+              if (extension === ".xml") {
                 if (verifyXccdf(fileData)) {
                   await importXccdf(fileData, systemId);
                   await updateSystemLastUpdate([systemId]);
+                  importedFiles.push(filename);
                 }
               }
 
-              if (path.extname(baseFilename) === ".nessus") {
+              if (extension === ".nessus") {
                 if (!nessusMatches[i]?.length) {
                   throw createError({
                     statusCode: 400,
@@ -168,12 +171,10 @@ export default defineEventHandler(async (event) => {
 
                 await importNessus(fileData, nessusMatches[i]);
                 await updateSystemLastUpdate(nessusMatches[i].map((match) => match.SystemId));
+                importedFiles.push(filename);
               }
 
-              const extension = path.extname(baseFilename);
-
               if (extension === ".ckl" || extension === ".cklb") {
-                const filename = path.relative(tempDir, fileList[j]);
                 const result =
                   extension === ".ckl"
                     ? await importChecklist(fileData, systemId)
@@ -188,10 +189,18 @@ export default defineEventHandler(async (event) => {
                   throw createError({
                     statusCode: 500,
                     statusMessage: "Checklist import failed",
-                    message: `An unexpected error occurred while importing ${baseFilename}.`,
+                    message: [
+                      `An unexpected error occurred while importing ${filename}.`,
+                      ...(importedFiles.length
+                        ? [`Previously imported:\n${importedFiles.join("\n")}`]
+                        : []),
+                      "Some changes may have been saved. Review the system before retrying.",
+                    ].join("\n\n"),
+                    data: { refreshRequired: true },
                   });
                 }
-                importedChecklists.push(filename);
+
+                importedFiles.push(filename);
               }
             }
           } finally {
@@ -200,15 +209,17 @@ export default defineEventHandler(async (event) => {
         }
         if (rejectedChecklists.length) {
           const rejected = rejectedChecklists.join("\n");
+          const partial = importedFiles.length > 0;
 
           throw createError({
             statusCode: 415,
-            statusMessage: importedChecklists.length
+            statusMessage: partial
               ? "Checklist import partially completed"
               : "Checklist import failed",
-            message: importedChecklists.length
-              ? `Imported:\n${importedChecklists.join("\n")}\n\nRejected:\n${rejected}`
+            message: partial
+              ? `Imported:\n${importedFiles.join("\n")}\n\nRejected:\n${rejected}`
               : rejected,
+            data: { refreshRequired: partial },
           });
         }
         return { success: true };
