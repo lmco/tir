@@ -4,6 +4,7 @@ import { DateTime } from "luxon";
 import { Op, type Transaction } from "sequelize";
 import { Session, User, UserRole } from "../../db/models";
 import { auditSessionStart, auditSessionStartOn } from "../audit/audit";
+import { requestContext } from "../utils/token";
 
 export const SESSION_COOKIE_NAME = "tirsession";
 const SESSION_EXPIRY_HOURS = 2;
@@ -113,6 +114,12 @@ export class SessionService {
 
     if (expiresAt < now) {
       await this.destroySession(id);
+
+      logger.warning({
+        service: "auth",
+        message: "Rejected expired session",
+        ...requestContext(event),
+      });
 
       throw createError({
         statusCode: 401,
