@@ -440,7 +440,6 @@ const systemAlias = useAliasStore().SystemAlias;
 
 function addTempStig(index, stigID, stigName) {
   // const sysId = store.SystemStigData.findIndex(o => o.id === systemId)
-  // console.log('systemId,stigID,stigName,  sysId', systemId,stigID,stigName )
   if (store.SystemStigData[index].TempStigList.findIndex((o) => o.StigId === stigID) === -1) {
     store.addTempStigList(index, stigID, stigName);
   }
@@ -489,7 +488,6 @@ async function quickAddSystems() {
         body: { name: store.SystemStigData[i].Name, BoundaryId: boundaryId },
       });
     } catch (err) {
-      console.log("Create Error");
       loading.value = false;
       openMembers = false;
       errorObject.value = err;
@@ -510,8 +508,10 @@ async function quickAddSystems() {
           });
         }
         loadingProgress.value = 3;
-      } catch {
-        console.log("ERROR");
+      } catch (err) {
+        errorObject.value = err;
+        showErrorNotification.value = true;
+        setTimeout(() => (showErrorNotification.value = false), 6000);
       }
     }
   }

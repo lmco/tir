@@ -695,7 +695,6 @@ const systemValue = systemInfo.value.find((o) => o.id === parseInt(route.params.
 const searchId = route.params.systemId;
 
 function addTempStig(stigID, stigName) {
-  console.log("LOGGING");
   if (tempStore.TempStigList.findIndex((o) => o.StigId === stigID) === -1) {
     tempStore.addTempStigList(stigID, searchId, stigName);
   }
@@ -729,7 +728,6 @@ function addStig() {
 
 async function addStigApi(stigData) {
   try {
-    // console.log("Staring Stig")
     loadingCKL.value = true;
     await $fetch("/api/systems/stig/add", {
       method: "POST",
@@ -776,7 +774,6 @@ async function handleChecklistChangeFolder() {
   try {
     await $fetch("/api/import/results", { method: "POST", body: formdata });
     await refreshNuxtData("SystemStigList");
-    console.log("Checklist Done");
     location.reload();
   } catch (err) {
     loadingCKL.value = false;
@@ -804,7 +801,6 @@ async function handleZip() {
   try {
     await $fetch("/api/import/results", { method: "POST", body: formdata });
     await refreshNuxtData("SystemStigList");
-    console.log("Zip Done");
     location.reload();
   } catch (err) {
     loadingCKL.value = false;
@@ -820,10 +816,8 @@ async function handleZip() {
 async function handleChecklistChange() {
   loadingCKL.value = true;
   const fileInputS = document.getElementById("uploadMultiple");
-  // console.log(fileInputS)
   const selectedFiles = fileInputS.files;
   // var filename = fileInputS.files[0].name;
-  // console.log('File Name', selectedFiles)
 
   // displayNotification("Checklist Uploading", "Starting upload of STIG library.",false);
   const formdata = new FormData();
@@ -834,12 +828,10 @@ async function handleChecklistChange() {
   }
   formdata.append("SystemId", currentSystem.SystemId);
   formdata.append("BoundaryId", BoundaryId);
-  // console.log('Form Data', ...formdata)
   //   const result = await useFetch("/api/import/checklist", { method: "POST", body: formdata });
   try {
     await $fetch("/api/import/results", { method: "POST", body: formdata });
     await refreshNuxtData("SystemStigList");
-    console.log("Checklist Done");
     location.reload();
   } catch (err) {
     loadingCKL.value = false;
@@ -855,7 +847,6 @@ async function handleChecklistChange() {
 /// ////// Finding Status
 
 function getStatus(findingStatus) {
-  // console.log('Finding Status',findingStatus)
 
   if (findingStatus != null) {
     const openStatus = findingStatus.filter((item) => {
@@ -889,7 +880,6 @@ function getStatus(findingStatus) {
       notApplicableStatus[0].count,
       notReviewed[0].count,
     );
-    // console.log('Final Status',finalStatus)
     return finalStatus;
   }
 }
@@ -913,6 +903,5 @@ function formatDate(isoDate) {
     return "Invalid date";
   }
 }
-// console.log(findingStatus)
 // })
 </script>

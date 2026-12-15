@@ -418,7 +418,7 @@ async function handleMatrixChange() {
       uploadingCci.value = false;
     },
     (error) => {
-      logger.error({ service: "CCIImport", message: `Unknown Error ${error}` });
+      clientLogger.error({ service: "CCIImport", message: `Unknown Error ${error}` });
       uploadingCci.value = false;
       notificationStore.addNotification({ type: "error", message: "Unknown Error" });
     },

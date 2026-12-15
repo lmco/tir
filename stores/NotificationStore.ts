@@ -37,7 +37,6 @@ export const useNotificationStore = defineStore("NotificationStore", {
         id: Date.now(),
         ...notification,
       };
-      console.log("Adding notification to queue:", note);
       this.queue.push(note);
 
       if (this.queue.length === 1) {
