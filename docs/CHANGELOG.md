@@ -1,3 +1,9 @@
+## [0.11.1](https://github.com/lmco/tir/compare/v0.11.0...v0.11.1) (2026-12-15)
+
+### Bug Fixes
+
+* stop writing debug output and user data to the browser console ([#204](https://github.com/lmco/tir/issues/204)) ([31dd5fb](https://github.com/lmco/tir/commit/31dd5fb7e4a7e3cab1470ff89e29cf1854ffbbe4)), closes [lmco/tir#203](https://github.com/lmco/tir/issues/203)
+
 ## [0.11.0](https://github.com/lmco/tir/compare/v0.10.4...v0.11.0) (2026-12-13)
 
 ### Features
