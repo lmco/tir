@@ -124,7 +124,7 @@ export class SessionService {
       throw createError({
         statusCode: 401,
         statusMessage: "Unauthorized",
-        data: { code: "SESSION_EXPIRED" },
+        message: "SESSION_EXPIRED",
       });
     }
 
