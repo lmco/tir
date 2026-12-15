@@ -470,17 +470,20 @@ const markAsRead = async (alertId) => {
     if (!responseData.success) {
       clientLogger.error({ service: "alerts", message: "Failed to mark alert as read" });
       alertsStore.reportError("Could not mark the alert as read", responseData);
+      return false;
     }
+    return true;
   } catch (error) {
     clientLogger.error({ service: "alerts", message: `Failed to mark alert as read: ${error}` });
     alertsStore.reportError("Could not mark the alert as read", error);
+    return false;
   }
 };
 
 const resetInput = async (alert) => {
   event.stopPropagation();
   const alertId = alert.id;
-  await markAsRead(alertId);
+  if (!(await markAsRead(alertId))) return;
   const alertIndex = currentAlert.value.findIndex((a) => a.id === alertId);
   if (alertIndex === -1) {
     clientLogger.error({ service: "alerts", message: "Alert not found in currentAlert.value" });
