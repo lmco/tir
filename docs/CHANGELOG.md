@@ -30,7 +30,7 @@
 * **boundary:** offer only RMF versions that have controls ([e5b2ce0](https://github.com/lmco/tir/commit/e5b2ce0bec8791e32e322eceb2dd1ab0fe336cfc)), closes [lmco/tir#80](https://github.com/lmco/tir/issues/80)
 * Changing Team Members vue file name ([#8](https://github.com/lmco/tir/issues/8)) ([b82a1c1](https://github.com/lmco/tir/commit/b82a1c17c783e0eadea4213d0d40ad6f2971071f))
 * **db:** enable WAL and busy timeout for sqlite ([#59](https://github.com/lmco/tir/issues/59)) ([0c7427e](https://github.com/lmco/tir/commit/0c7427e323e8335ec50ce8415babf025283f4d16))
-* **db:** run startup migrations on the app's sequelize instance ([#4](https://github.com/lmco/tir/issues/4)) ([eebc238](https://github.com/lmco/tir/commit/eebc238d28150b2ef1fce1e4e636627144a096d5)), closes [#264](https://github.com/lmco/tir/issues/264)
+* **db:** run startup migrations on the app's sequelize instance ([#4](https://github.com/lmco/tir/issues/4)) ([eebc238](https://github.com/lmco/tir/commit/eebc238d28150b2ef1fce1e4e636627144a096d5)), same change as [mitre/tir#264](https://github.com/mitre/tir/pull/264)
 * **db:** stamp creationDate and lastUpdate in UTC ([#186](https://github.com/lmco/tir/issues/186)) ([b3665e8](https://github.com/lmco/tir/commit/b3665e8bc319f6310c4d1b5e5e08ee4d695066d4)), closes [lmco/tir#133](https://github.com/lmco/tir/issues/133)
 * **exports:** return 422 when the control revision is missing ([#101](https://github.com/lmco/tir/issues/101)) ([de83e0e](https://github.com/lmco/tir/commit/de83e0e12fb5993e4a649fb6b453116bf371d461)), closes [lmco/tir#94](https://github.com/lmco/tir/issues/94)
 * **exports:** use the model field names in the SCA export query ([#87](https://github.com/lmco/tir/issues/87)) ([5ae154c](https://github.com/lmco/tir/commit/5ae154c40b7399b48772b0c9b73adff0326c23f4)), closes [lmco/tir#78](https://github.com/lmco/tir/issues/78)
@@ -38,15 +38,14 @@
 * **logging:** apply the saved log settings when TIR starts ([#86](https://github.com/lmco/tir/issues/86)) ([60d370d](https://github.com/lmco/tir/commit/60d370d0767faeaba17e6a14400dfe4bac60de1a)), closes [lmco/tir#85](https://github.com/lmco/tir/issues/85)
 * **logging:** report a failed log output instead of an uncaught exception ([#134](https://github.com/lmco/tir/issues/134)) ([fdca1ec](https://github.com/lmco/tir/commit/fdca1eccbc21fac46ac30de7a0f154a1e6adaaab)), closes [lmco/tir#127](https://github.com/lmco/tir/issues/127)
 * **members:** let a Co-owner manage members ([#88](https://github.com/lmco/tir/issues/88)) ([752f103](https://github.com/lmco/tir/commit/752f103de6a6ba7055e33d00f7df1da83c674954)), closes [lmco/tir#79](https://github.com/lmco/tir/issues/79)
-* **migration:** STIG baseline migration errors and lossy-migration warnings ([#11](https://github.com/lmco/tir/issues/11)) ([5c2571d](https://github.com/lmco/tir/commit/5c2571d60cb858bd3ef94c9b638c67ec35964378)), closes [#10](https://github.com/lmco/tir/issues/10)
+* **migration:** STIG baseline migration errors and lossy-migration warnings ([#11](https://github.com/lmco/tir/issues/11)) ([5c2571d](https://github.com/lmco/tir/commit/5c2571d60cb858bd3ef94c9b638c67ec35964378))
 * **override:** keep one STIG override per system, rule, and lock type ([#36](https://github.com/lmco/tir/issues/36)) ([b2a07d0](https://github.com/lmco/tir/commit/b2a07d002317775f7a9319822418de4ba32a233e)), closes [lmco/tir#34](https://github.com/lmco/tir/issues/34) [lmco/tir#51](https://github.com/lmco/tir/issues/51)
 * **overrides:** unlock a STIG override on one system only ([#32](https://github.com/lmco/tir/issues/32)) ([fa37821](https://github.com/lmco/tir/commit/fa378211b10f87ded9d939ca6f8d89fc97b83dba)), closes [lmco/tir#28](https://github.com/lmco/tir/issues/28)
 * **sctm:** key the control list on the record item id ([#98](https://github.com/lmco/tir/issues/98)) ([2f360ab](https://github.com/lmco/tir/commit/2f360ab89cb946dd1a350aba7c899b7d5ccff11a)), closes [lmco/tir#81](https://github.com/lmco/tir/issues/81)
 * **sctm:** list the CCIs of base controls in the SCTM and SCA exports ([#18](https://github.com/lmco/tir/issues/18)) ([bf3579d](https://github.com/lmco/tir/commit/bf3579de155b930671b8aab619bd10e9fb5db9ae)), closes [mitre/tir#218](https://github.com/mitre/tir/issues/218) [mitre/tir#217](https://github.com/mitre/tir/issues/217)
 * **sctm:** remove the unused Transition import ([#100](https://github.com/lmco/tir/issues/100)) ([29533a8](https://github.com/lmco/tir/commit/29533a8361aa06631c184007e380a6f06a21bdcc)), closes [lmco/tir#99](https://github.com/lmco/tir/issues/99)
-* **users:** only an Admin can change a user's role ([#288](https://github.com/lmco/tir/issues/288)) ([1297cd9](https://github.com/lmco/tir/commit/1297cd9f779a21408637fd0a27d5ee76c9f88a35))
 * **users:** only an Admin can change a user's role ([#54](https://github.com/lmco/tir/issues/54)) ([63a67b0](https://github.com/lmco/tir/commit/63a67b0e8a6cf5152280de8b625c614f0399745d))
 
 ### Performance
 
-* **db:** add indexes on foreign key columns ([#248](https://github.com/lmco/tir/issues/248)) ([00aa66b](https://github.com/lmco/tir/commit/00aa66b3a39467caeffc6c6e740f421dbaebb20b))
+* **db:** add indexes on foreign key columns ([mitre/tir#248](https://github.com/mitre/tir/pull/248)) ([00aa66b](https://github.com/lmco/tir/commit/00aa66b3a39467caeffc6c6e740f421dbaebb20b))
