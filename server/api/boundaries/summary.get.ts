@@ -3,8 +3,6 @@ import {
   Assessment,
   AssessmentItem,
   Boundary,
-  EvaluationItem,
-  Override,
   Stig,
   StigData,
   StigLibrary,
@@ -18,7 +16,11 @@ import {
   ControlNumber,
   ControlRevision,
 } from "../../../db/models";
-import { initializeCounts } from "../../utils/findings";
+import {
+  initializeCounts,
+  initializeSeverityCounts,
+  uniqueTransformSeverityCounts,
+} from "../../utils/findings";
 import { PerfTimer } from "../../utils/perfTimer";
 import { createControlRecords } from "../../utils/controls";
 import { NessusPlugin } from "~/db/models/nessusPlugin";
@@ -35,9 +37,9 @@ import {
 import { VulnCounts } from "~/types/nessus";
 import { FindingCounts } from "~/types/findings";
 import { ControlFindingCounts } from "~/types/controlFindings";
+import { SeverityCounts } from "~/types/severity";
 import { Tier } from "~/db/models/tier";
 import { PolicyDocument } from "~/db/models/policyDocument";
-import { StigOverride } from "~/db/models/stigOverride";
 
 export default defineEventHandler(async (event) => {
   const perfTimer = new PerfTimer();
@@ -92,26 +94,6 @@ export default defineEventHandler(async (event) => {
       {
         model: PolicyDocument,
       },
-      {
-        model: ControlRecord,
-        include: [
-          {
-            model: ControlRecordItem,
-            attributes: ["ComplianceStatusId", "AuditControlStatusId", "AssessorControlStatusId"],
-          },
-          {
-            model: ControlFamily,
-            attributes: ["id", "name"],
-            include: [
-              {
-                model: Control,
-                include: [ControlNumber],
-                limit: 1, // only need one to extract abbreviation
-              },
-            ],
-          },
-        ],
-      },
     ],
     where: {
       id: BoundaryId,
@@ -151,13 +133,13 @@ export default defineEventHandler(async (event) => {
     StigLibraryId: boundary.StigLibrary.id,
     stigLibrary: boundary.StigLibrary.filename,
     PolicyDocumentId: boundary.PolicyDocumentId,
-    PolicyDocument: boundary.PolicyDocument,
+    PolicyDocument: boundary?.PolicyDocument,
     TierId: boundary.TierId,
     Tier: boundary.Tier?.name,
   };
 
   const allFindingsOrdered = await StigData.findAll({
-    attributes: ["id"],
+    attributes: ["id", "severity"],
     include: [
       {
         model: AssessmentItem,
@@ -191,6 +173,7 @@ export default defineEventHandler(async (event) => {
       },
       {
         model: Stig,
+        required: true,
         attributes: ["id"],
         include: [
           {
@@ -244,31 +227,13 @@ export default defineEventHandler(async (event) => {
     ],
   });
 
-  const overrides = await Override.findAll({
-    include: {
-      model: System,
-      where: {
-        BoundaryId,
-      },
-    },
-  });
-
-  const stigOverrides = await StigOverride.findAll({
-    where: { type: "status" },
-    include: {
-      model: System,
-      where: {
-        BoundaryId,
-      },
-    },
-  });
-
   type SystemEntry = {
     id: number;
     name: string;
     stigsApplied: number[];
     override: boolean;
     findings: FindingCounts;
+    severities: SeverityCounts;
   };
 
   type StigEntry = {
@@ -278,12 +243,15 @@ export default defineEventHandler(async (event) => {
     date: string;
     lastUpdate: string;
     findings: FindingCounts;
+    severities: SeverityCounts;
   };
 
   let tempCounts = initializeCounts();
   const uniqueCounts = initializeCounts();
   const totalCounts = initializeCounts();
-
+  let tempSeverityCounts = initializeSeverityCounts();
+  const uniqueSeverityCounts = initializeSeverityCounts();
+  const totalSeverityCounts = initializeSeverityCounts();
   const boundaryView: StigEntry[] = [];
   const systemView: SystemEntry[] = [];
 
@@ -301,25 +269,36 @@ export default defineEventHandler(async (event) => {
     }
 
     if (!uniqueFinding.Stigs[0]?.id) {
-      break;
+      continue;
     }
 
     for (let j = 0; j < uniqueFinding.AssessmentItems.length; j++) {
       const assessmentItem = uniqueFinding.AssessmentItems[j];
       const assessment = assessmentItem.Assessment!;
-      let override = false;
-      if (assessmentItem.statusOverride) {
-        override = true;
-      }
+      const override = Boolean(assessmentItem.statusOverride || assessmentItem.severityOverride);
       const status = assessmentItem.statusOverride || assessmentItem.status;
       const rawStatus = assessmentItem.status;
-
+      const severity = assessmentItem.severityOverride || uniqueFinding.severity;
       perfTimer.start("Findings Map");
       const currentFinding = {
         Open: status === "Open" ? 1 : 0,
         NotAFinding: status === "NotAFinding" ? 1 : 0,
         Not_Reviewed: status === "Not_Reviewed" ? 1 : 0,
         Not_Applicable: status === "Not_Applicable" ? 1 : 0,
+      };
+
+      const currentSeverity = {
+        catI: status === "Open" && severity === "high" ? 1 : 0,
+        catII: status === "Open" && severity === "medium" ? 1 : 0,
+        catIII: status === "Open" && severity === "low" ? 1 : 0,
+      };
+
+      const rawSeverity = uniqueFinding.severity;
+
+      const rawSeverityCounts = {
+        catI: rawStatus === "Open" && rawSeverity === "high" ? 1 : 0,
+        catII: rawStatus === "Open" && rawSeverity === "medium" ? 1 : 0,
+        catIII: rawStatus === "Open" && rawSeverity === "low" ? 1 : 0,
       };
 
       const rawFinding = {
@@ -331,6 +310,9 @@ export default defineEventHandler(async (event) => {
       perfTimer.stop("Findings Map");
       addFindings(tempCounts, currentFinding);
       addFindings(totalCounts, currentFinding);
+
+      addSeverityCounts(tempSeverityCounts, currentSeverity);
+      addSeverityCounts(totalSeverityCounts, currentSeverity);
 
       if (!assessment.System) {
         throw createError({
@@ -345,18 +327,25 @@ export default defineEventHandler(async (event) => {
         override,
         uniqueFinding.Stigs[0].id,
         rawFinding,
+        rawSeverityCounts,
       );
     }
 
     addFindings(uniqueCounts, uniqueTransformCounts(tempCounts));
-    findOrAddStigById(uniqueFinding.Stigs[0].id, uniqueTransformCounts(tempCounts));
+    addSeverityCounts(uniqueSeverityCounts, uniqueTransformSeverityCounts(tempSeverityCounts));
+    findOrAddStigById(
+      uniqueFinding.Stigs[0].id,
+      uniqueTransformCounts(tempCounts),
+      uniqueTransformSeverityCounts(tempSeverityCounts),
+    );
 
     tempCounts = initializeCounts();
+    tempSeverityCounts = initializeSeverityCounts();
   }
 
   const stigDetails = [];
 
-  if (boundary?.Systems) {
+  if (boundary && boundary.Systems) {
     for (const system of boundary.Systems) {
       if (system.Stigs) {
         if (system.Stigs.length === 0) {
@@ -376,13 +365,13 @@ export default defineEventHandler(async (event) => {
       boundaryView[i].title = details.title;
       boundaryView[i].version = `v${details.version}r${details.stigRelease}`;
       boundaryView[i].date = details.stigDate;
-      if (details.Evaluations[0]) {
+      if (details.Evaluations && details.Evaluations[0]) {
         boundaryView[i].lastUpdate = details.Evaluations[0].lastUpdate;
       }
     }
   }
 
-  const severityToValue = {
+  const severityToValue: { [key: string]: number } = {
     None: 0,
     Low: 1,
     Medium: 2,
@@ -416,8 +405,8 @@ export default defineEventHandler(async (event) => {
         pluginOutput: reportItem.pluginOutput,
         cvss3TemporalScore: reportItem.cvss3TemporalScore,
         cvssTemporalScore: reportItem.cvssTemporalScore,
-        severityOverride: reportItem.severityOverride,
-        statusOverride: reportItem.statusOverride,
+        severityOverride: reportItem.severityOverride ?? undefined,
+        statusOverride: reportItem.statusOverride ?? undefined,
         NessusReport: {
           id: reportItem.NessusReportId,
           System: {
@@ -461,7 +450,7 @@ export default defineEventHandler(async (event) => {
       id: vulnSummary[i].id,
       pluginId: vulnSummary[i].pluginId,
       pluginName: vulnSummary[i].pluginName,
-      riskFactor: valueToSeverity[severitySummary],
+      riskFactor: valueToSeverity[severitySummary as keyof typeof valueToSeverity],
       riskOverride: severityOverriden,
       status: uniqueTransform(statusSummary),
       Cves: cvesInVuln,
@@ -484,7 +473,7 @@ export default defineEventHandler(async (event) => {
   }
 
   vulnView.push(...notOpenVulns);
-
+  perfTimer.start("SCTM");
   const sctmView: SctmEntry[] = [];
   const auditCounts: ControlFindingCounts = {
     Compliant: 0,
@@ -499,56 +488,96 @@ export default defineEventHandler(async (event) => {
     Not_Applicable: 0,
     Not_Reviewed: 0,
   };
-  const revName = `rev${boundary.PolicyDocument.version}`;
-  const revision = await ControlRevision.findOne({ where: { name: revName } });
-
-  let controlRecords: any[] = [];
-  if (revision) {
-    controlRecords = (boundary?.ControlRecords || []).filter(
-      (cr: any) => cr.ControlRevisionId === revision.id,
-    );
-  } else {
-    logger.info({
-      service: "SCTM",
-      message: `Revision ${revName} not found. Skipping ControlRecord filtering/creation...`,
+  if (!boundary.PolicyDocument) {
+    throw createError({
+      statusCode: 422,
+      statusMessage: "A policy document is required to generate the SCTM.",
     });
   }
 
-  if (revision && !controlRecords?.length && boundary?.PolicyDocument?.version) {
+  const revName = `rev${boundary.PolicyDocument.version}`;
+  const revision = await ControlRevision.findOne({
+    where: { name: revName },
+  });
+
+  if (!revision) {
+    throw createError({
+      statusCode: 422,
+      statusMessage: `Control Revision ${revName} not found.`,
+    });
+  }
+
+  let controlRecords = revision
+    ? await ControlRecord.findAll({
+        where: {
+          BoundaryId,
+          ControlRevisionId: revision.id,
+        },
+        include: [
+          {
+            model: ControlRecordItem,
+            attributes: ["ComplianceStatusId", "AuditControlStatusId", "AssessorControlStatusId"],
+          },
+          {
+            model: ControlFamily,
+            attributes: ["id", "name"],
+            include: [
+              {
+                model: Control,
+                include: [ControlNumber],
+                limit: 1,
+              },
+            ],
+          },
+        ],
+      })
+    : [];
+  if (revision && !controlRecords.length && boundary?.PolicyDocument?.version) {
     // Create new ControlRecords
     await createControlRecords(boundary.id, boundary.PolicyDocument.version);
 
     // Reload the boundary's ControlRecords after creation
-    const refreshedBoundary = await Boundary.findByPk(boundary.id, {
+    controlRecords = await ControlRecord.findAll({
+      where: { BoundaryId, ControlRevisionId: revision.id },
       include: [
         {
-          model: ControlRecord,
+          model: ControlRecordItem,
+          attributes: ["ComplianceStatusId", "AuditControlStatusId", "AssessorControlStatusId"],
+        },
+        {
+          model: ControlFamily,
+          attributes: ["id", "name"],
           include: [
             {
-              model: ControlRecordItem,
-              attributes: ["ComplianceStatusId", "AuditControlStatusId", "AssessorControlStatusId"],
-            },
-            {
-              model: ControlFamily,
-              attributes: ["id", "name"],
-              include: [
-                {
-                  model: Control,
-                  include: [ControlNumber],
-                  limit: 1, // only need one to extract abbreviation
-                },
-              ],
+              model: Control,
+              include: [ControlNumber],
+              limit: 1,
             },
           ],
         },
       ],
     });
-    controlRecords = (refreshedBoundary?.ControlRecords || []).filter(
-      (cr: any) => cr.ControlRevisionId === revision.id,
-    );
   }
 
   // Populate sctmView
+  const increment = (counts: any, id?: number) => {
+    if (!id) return;
+    switch (id) {
+      case 1:
+        counts.Compliant++;
+        break;
+      case 2:
+        counts.Non_Compliant++;
+        break;
+      case 3:
+        counts.Not_Applicable++;
+        break;
+      case 4:
+        counts.Not_Reviewed++;
+        break;
+    }
+  };
+
   for (const record of controlRecords) {
     const family = record.ControlFamily;
     const counts: ControlFindingCounts = {
@@ -558,51 +587,10 @@ export default defineEventHandler(async (event) => {
       Not_Reviewed: 0,
     };
 
-    if (record.ControlRecordItems?.length) {
-      for (const item of record.ControlRecordItems) {
-        switch (item.ComplianceStatusId) {
-          case 1:
-            counts.Compliant += 1;
-            break;
-          case 2:
-            counts.Non_Compliant += 1;
-            break;
-          case 3:
-            counts.Not_Applicable += 1;
-            break;
-          case 4:
-            counts.Not_Reviewed += 1;
-            break;
-        }
-        switch (item.AuditControlStatusId) {
-          case 1:
-            auditCounts.Compliant += 1;
-            break;
-          case 2:
-            auditCounts.Non_Compliant += 1;
-            break;
-          case 3:
-            auditCounts.Not_Applicable += 1;
-            break;
-          case 4:
-            auditCounts.Not_Reviewed += 1;
-            break;
-        }
-        switch (item.AssessorControlStatusId) {
-          case 1:
-            assessorCounts.Compliant += 1;
-            break;
-          case 2:
-            assessorCounts.Non_Compliant += 1;
-            break;
-          case 3:
-            assessorCounts.Not_Applicable += 1;
-            break;
-          case 4:
-            assessorCounts.Not_Reviewed += 1;
-            break;
-        }
-      }
+    for (const item of record.ControlRecordItems || []) {
+      increment(counts, item.ComplianceStatusId);
+      increment(auditCounts, item.AuditControlStatusId);
+      increment(assessorCounts, item.AssessorControlStatusId);
     }
 
     const abbreviation = family?.Controls?.[0]?.ControlNumber?.number?.split("-")[0] ?? "N/A";
@@ -617,6 +605,7 @@ export default defineEventHandler(async (event) => {
     };
     sctmView.push(sctmEntry);
   }
+  perfTimer.stop("SCTM");
 
   perfTimer.globalSummaryPrint();
   const boundarySummary: BoundarySumary = {
@@ -631,6 +620,8 @@ export default defineEventHandler(async (event) => {
     vulnUniqueCounts,
     auditCounts,
     assessorCounts,
+    uniqueSeverityCounts,
+    totalSeverityCounts,
   };
 
   return boundarySummary;
@@ -641,6 +632,7 @@ export default defineEventHandler(async (event) => {
     override: boolean,
     stigId?: number,
     findings?: FindingCounts,
+    severities?: SeverityCounts,
   ): void {
     const existingSystem = systemView.find((systemEntry) => systemEntry.id === id);
     let targetSystem: SystemEntry;
@@ -652,6 +644,7 @@ export default defineEventHandler(async (event) => {
         override,
         stigsApplied: [],
         findings: initializeCounts(),
+        severities: initializeSeverityCounts(),
       };
     } else {
       targetSystem = existingSystem;
@@ -659,6 +652,9 @@ export default defineEventHandler(async (event) => {
 
     if (findings) {
       addFindings(targetSystem.findings, findings);
+    }
+    if (severities) {
+      addSeverityCounts(targetSystem.severities, severities);
     }
 
     if (stigId) {
@@ -676,11 +672,16 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  function findOrAddStigById(id: number, findings: FindingCounts): void {
+  function findOrAddStigById(
+    id: number,
+    findings: FindingCounts,
+    severities: SeverityCounts,
+  ): void {
     const existingSystem = boundaryView.find((stigEntry) => stigEntry.id === id);
 
     if (existingSystem) {
       addFindings(existingSystem.findings, findings);
+      addSeverityCounts(existingSystem.severities, severities);
     } else {
       const newStig: StigEntry = {
         id,
@@ -689,6 +690,7 @@ export default defineEventHandler(async (event) => {
         date: "",
         lastUpdate: "",
         findings,
+        severities,
       };
       boundaryView.push(newStig);
     }
@@ -702,33 +704,17 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  function addCounts<T extends { [key: string]: number }>(count1: T, count2: T): T {
-    const result = {} as T;
-
-    (Object.keys(count1) as (keyof T)[]).forEach((key) => {
-      result[key] = (count1[key] + count2[key]) as T[keyof T];
-    });
-
-    return result;
-  }
-
-  function addCountsSafe<T extends { [key: string]: number }>(count1: T, count2: T): T {
-    const result = {} as T;
-
-    const allKeys = new Set([...Object.keys(count1), ...Object.keys(count2)]);
-
-    allKeys.forEach((key) => {
-      result[key as keyof T] = ((count1[key] || 0) + (count2[key] || 0)) as T[keyof T];
-    });
-
-    return result;
-  }
-
   function addSingleCount<T extends { [key: string]: number }>(
     target: T,
     key: keyof T,
     value: number,
   ): void {
     target[key] = ((target[key] || 0) + value) as T[keyof T];
+  }
+
+  function addSeverityCounts(target: SeverityCounts, source: SeverityCounts) {
+    target.catI += source.catI;
+    target.catII += source.catII;
+    target.catIII += source.catIII;
   }
 });

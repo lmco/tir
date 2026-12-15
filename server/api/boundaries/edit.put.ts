@@ -56,6 +56,17 @@ export default defineEventHandler(async (event) => {
     checkResult.BoundaryRoleId === 2 ||
     checkResult.UserRoleId === 1
   ) {
+    // An unchanged value passes so a boundary saved before this check can still be edited.
+    const policyDocumentChanged =
+      body.PolicyDocumentId !== undefined &&
+      Number(body.PolicyDocumentId) !== boundary.PolicyDocumentId;
+    if (policyDocumentChanged && !(await isRmfVersion(body.PolicyDocumentId))) {
+      throw createError({
+        statusCode: 422,
+        statusMessage: "The specified policy document does not have controls.",
+      });
+    }
+
     attributesToUpdate.forEach((attr) => {
       const value = body[attr as keyof UpdateBoundaryRequest];
       if (value !== undefined) {

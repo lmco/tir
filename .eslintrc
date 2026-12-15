@@ -2,7 +2,8 @@
   "overrides": [
     {
       "files": ["*.vue"],
-      "extends": ["@nuxtjs/eslint-config-typescript", "prettier"],
+      "plugins": ["tailwindcss"],
+      "extends": ["@nuxtjs/eslint-config-typescript", "plugin:tailwindcss/recommended", "prettier"],
       "rules": {
         "vue/first-attribute-linebreak": [
           "error",

@@ -13,13 +13,13 @@
       >
         <div
           v-if="show"
-          class="pointer-events-auto mt-12 w-full max-w-sm overflow-hidden rounded-lg bg-white shadow-lg ring-1 ring-black ring-opacity-5 dark:bg-gray-600"
+          class="pointer-events-auto mt-12 w-full max-w-sm overflow-hidden rounded-lg bg-white shadow-lg ring-1 ring-black/5 dark:bg-gray-600"
         >
           <div class="p-4">
             <div class="flex items-start">
-              <div class="flex-shrink-0">
-                <CheckCircleIcon v-if="success" class="h-6 w-6 text-green-400" aria-hidden="true" />
-                <XCircleIcon v-else class="h-6 w-6 text-red-400" aria-hidden="true" />
+              <div class="shrink-0">
+                <CheckCircleIcon v-if="success" class="size-6 text-green-400" aria-hidden="true" />
+                <XCircleIcon v-else class="size-6 text-red-400" aria-hidden="true" />
               </div>
               <div class="ml-3 w-0 flex-1">
                 <!-- <p v-if="success" class="text-sm font-bold text-gray-900">Message:</p>
@@ -37,14 +37,14 @@
                   {{ error.data.message }}
                 </div>
               </div>
-              <div class="ml-4 flex flex-shrink-0">
+              <div class="ml-4 flex shrink-0">
                 <button
                   type="button"
                   class="inline-flex rounded-md bg-white text-gray-400 hover:text-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:bg-gray-600 dark:text-gray-800 dark:hover:text-gray-500"
                   @click="$emit('show', false)"
                 >
                   <span class="sr-only">Close</span>
-                  <XMarkIcon class="h-5 w-5" aria-hidden="true" />
+                  <XMarkIcon class="size-5" aria-hidden="true" />
                 </button>
               </div>
             </div>

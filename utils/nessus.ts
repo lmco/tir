@@ -7,34 +7,34 @@ export async function processNessus(xmlContent: any, systemView: any[]) {
   let hostMAC = "N/A";
   let hostFqdn = "N/A";
   let systemId = null;
+  let credentialed = "";
   const totalSystemIDs: any[] = [];
   const hostArray = [];
-  let credentialed = "";
   const jsonObj = await parseStringPromise(xmlContent, { explicitArray: false });
   const reportHost = jsonObj.NessusClientData_v2.Report.ReportHost;
-  if (reportHost.length > 0) {
+  if (Array.isArray(reportHost)) {
     console.log("Multiple Hosts");
     for (let i = 0; i < reportHost.length; i++) {
-      const credentialedResult = jsonObj.NessusClientData_v2.Report.ReportHost[
-        i
-      ].HostProperties.tag.filter(
+      let netBiosName = "N/A";
+      let hostName = "N/A";
+      let hostIp = "N/A";
+      let hostMAC = "N/A";
+      let hostFqdn = "N/A";
+      let systemId = null;
+      let credentialed = "";
+
+      const tag = reportHost[i].HostProperties?.tag;
+      const tags = Array.isArray(tag) ? tag : tag ? [tag] : [];
+      const credentialedResult = tags.filter(
         (tag: { $: { name: string } }) => tag.$.name === "Credentialed_Scan",
       );
-      const tagResults = jsonObj.NessusClientData_v2.Report.ReportHost[i].HostProperties.tag.filter(
+      const tagResults = tags.filter(
         (tag: { $: { name: string } }) => tag.$.name === "netbios-name",
       );
-      const tagHostResults = jsonObj.NessusClientData_v2.Report.ReportHost[
-        i
-      ].HostProperties.tag.filter((tag: { $: { name: string } }) => tag.$.name === "hostname");
-      const tagIpResults = jsonObj.NessusClientData_v2.Report.ReportHost[
-        i
-      ].HostProperties.tag.filter((tag: { $: { name: string } }) => tag.$.name === "host-ip");
-      const tagMacResults = jsonObj.NessusClientData_v2.Report.ReportHost[
-        i
-      ].HostProperties.tag.filter((tag: { $: { name: string } }) => tag.$.name === "mac-address");
-      const tagFqdnResults = jsonObj.NessusClientData_v2.Report.ReportHost[
-        i
-      ].HostProperties.tag.filter((tag: { $: { name: string } }) => tag.$.name === "host-fqdn");
+      const tagHostResults = tags.filter((tag: { $: { name: string } }) => tag.$.name === "hostname");
+      const tagIpResults = tags.filter((tag: { $: { name: string } }) => tag.$.name === "host-ip");
+      const tagMacResults = tags.filter((tag: { $: { name: string } }) => tag.$.name === "mac-address");
+      const tagFqdnResults = tags.filter((tag: { $: { name: string } }) => tag.$.name === "host-fqdn");
 
       let match = false;
 
@@ -102,23 +102,25 @@ export async function processNessus(xmlContent: any, systemView: any[]) {
     }
   } else {
     console.log("One Hosts");
+    const tag = reportHost.HostProperties?.tag;
+    const tags = Array.isArray(tag) ? tag : tag ? [tag] : [];
     const credentialedResult =
-      jsonObj.NessusClientData_v2.Report.ReportHost.HostProperties.tag.filter(
+      tags.filter(
         (tag: { $: { name: string } }) => tag.$.name === "Credentialed_Scan",
       );
-    const tagResults = jsonObj.NessusClientData_v2.Report.ReportHost.HostProperties.tag.filter(
+    const tagResults = tags.filter(
       (tag: { $: { name: string } }) => tag.$.name === "netbios-name",
     );
-    const tagHostResults = jsonObj.NessusClientData_v2.Report.ReportHost.HostProperties.tag.filter(
+    const tagHostResults = tags.filter(
       (tag: { $: { name: string } }) => tag.$.name === "hostname",
     );
-    const tagIpResults = jsonObj.NessusClientData_v2.Report.ReportHost.HostProperties.tag.filter(
+    const tagIpResults = tags.filter(
       (tag: { $: { name: string } }) => tag.$.name === "host-ip",
     );
-    const tagMacResults = jsonObj.NessusClientData_v2.Report.ReportHost.HostProperties.tag.filter(
+    const tagMacResults = tags.filter(
       (tag: { $: { name: string } }) => tag.$.name === "mac-address",
     );
-    const tagFqdnResults = jsonObj.NessusClientData_v2.Report.ReportHost.HostProperties.tag.filter(
+    const tagFqdnResults = tags.filter(
       (tag: { $: { name: string } }) => tag.$.name === "host-fqdn",
     );
 

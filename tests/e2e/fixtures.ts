@@ -24,7 +24,10 @@ export async function waitForHydration(page: Page) {
 
 export async function acceptLoginBanner(page: Page) {
   const modalConfirm = page.getByRole("dialog").getByRole("button", { name: /accept|agree|ok/i });
-  if (await modalConfirm.isVisible().catch(() => false)) await modalConfirm.click();
+  if (await modalConfirm.isVisible().catch(() => false)) {
+    await modalConfirm.click();
+    await modalConfirm.waitFor({ state: "hidden" });
+  }
 
   const consent = page.locator("#consent-checkbox");
   if (await consent.isVisible().catch(() => false)) await consent.check();

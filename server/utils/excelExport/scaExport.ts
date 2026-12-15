@@ -16,10 +16,13 @@ import {
   FrequencyType,
   ImplementationStatus,
   TestMethod,
-  CciItem,
-  CciReference,
   ComplianceStatus,
 } from "~/db/models";
+import {
+  getCciMappingData,
+  normalizeCciControlIndex,
+} from "~/server/utils/cciMapping";
+import { rollUpStigStatuses } from "~/server/utils/controls";
 
 export async function generateSecurityControlAssessment(
   boundaryId: number,
@@ -374,33 +377,7 @@ export async function generateSecurityControlAssessment(
     ],
   });
 
-  const cciItems = await CciItem.findAll({
-    attributes: ["cciId", "definition"],
-    include: [
-      {
-        model: CciReference,
-        attributes: ["index"],
-        through: { attributes: [] },
-        where: {
-          PolicyDocumentId: boundary?.PolicyDocumentId,
-        },
-      },
-    ],
-  });
-  const cciItemMap = new Map(cciItems.map((item) => [item.cciId, item]));
-  const cciMap = new Map<string, string[]>();
-
-  for (const cciItem of cciItems) {
-    const refs = cciItem.CciReferences ?? [];
-    for (const ref of refs) {
-      if (!ref.index) continue;
-      const normalizedIndex = ref.index.replace(/\s+/g, "");
-      if (!cciMap.has(normalizedIndex)) {
-        cciMap.set(normalizedIndex, []);
-      }
-      cciMap.get(normalizedIndex)!.push(cciItem.cciId);
-    }
-  }
+  const { cciItemMap, cciMap } = await getCciMappingData(boundary?.PolicyDocumentId);
 
   const stigResults = await getEvaluationSummary(boundaryId, undefined, false);
 
@@ -418,19 +395,26 @@ export async function generateSecurityControlAssessment(
 
       for (const cciId of cciIds) {
         const cciItem = cciItemMap.get(cciId);
-        const cciRef = cciItem?.CciReferences?.[0]?.index ?? "";
-        const normalizedControl = cciRef.replace(/\s+/g, "");
-        if (!normalizedControl) continue;
+        const refs = cciItem?.CciReferences ?? [];
 
-        if (!controlToStatusMap.has(normalizedControl)) {
-          controlToStatusMap.set(normalizedControl, new Map());
-        }
+        for (const ref of refs) {
+          if (!ref.index) continue;
 
-        const statusMap = controlToStatusMap.get(normalizedControl)!;
-        if (!statusMap.has(status)) {
-          statusMap.set(status, new Set());
+          const normalizedControl = normalizeCciControlIndex(ref.index);
+          if (!normalizedControl) continue;
+
+          if (!controlToStatusMap.has(normalizedControl)) {
+            controlToStatusMap.set(normalizedControl, new Map());
+          }
+
+          const statusMap = controlToStatusMap.get(normalizedControl)!;
+
+          if (!statusMap.has(status)) {
+            statusMap.set(status, new Set());
+          }
+
+          statusMap.get(status)!.add(displayValue);
         }
-        statusMap.get(status)!.add(displayValue);
       }
     }
   }
@@ -442,8 +426,8 @@ export async function generateSecurityControlAssessment(
     include: [
       {
         model: ControlRecord,
-        attributes: ["controlFamilyId"],
-        where: { boundaryId, controlRevisionId: revision?.id },
+        attributes: ["ControlFamilyId"],
+        where: { BoundaryId: boundaryId, ControlRevisionId: revision?.id },
         required: true,
         include: [{ model: ControlFamily, attributes: ["name"] }],
       },
@@ -489,7 +473,7 @@ export async function generateSecurityControlAssessment(
   sheet.headerFooter.oddHeader = classificationString;
   sheet.headerFooter.oddFooter = classificationString;
   sheet.getCell("A1").value = classificationString;
-  sheet.getCell("C2").value = boundary.name;
+  sheet.getCell("C2").value = boundary?.name;
   const bannerColor = boundary?.Classification?.dataValues.color;
 
   sheet.getCell("A1").font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
@@ -564,7 +548,7 @@ export async function generateSecurityControlAssessment(
     }
 
     newRow[Columns.controlNumber] = controlNumber;
-    const normalizedControlNumber = controlNumber.replace(/\s+/g, "");
+    const normalizedControlNumber = normalizeCciControlIndex(controlNumber) ?? "";
     const statusMap = controlToStatusMap.get(normalizedControlNumber);
     const cciIds = cciMap.get(normalizedControlNumber) || [];
     newRow[Columns.cci] = cciIds.length ? cciIds.join("\n") + "\n" : "";
@@ -594,6 +578,9 @@ export async function generateSecurityControlAssessment(
       newRow[Columns.assessmentStatus] = "";
       newRow[Columns.assessmentComments] = "";
     } else {
+      newRow[Columns.technicalAssessmentStatus] = rollUpStigStatuses(
+        new Set(statusMap?.keys() ?? []),
+      );
       newRow[Columns.auditStatus] = complianceStatusMap.get(item.AuditControlStatusId ?? -1) || "";
       newRow[Columns.assessmentStatus] =
         complianceStatusMap.get(item.AssessorControlStatusId ?? -1) || "";
@@ -619,22 +606,6 @@ export async function generateSecurityControlAssessment(
     newRow[Columns.narrative] = item.implementationNarrative || "";
 
     controlArray.push(newRow);
-  }
-  for (const row of controlArray) {
-    if (row[Columns.implementationStatus] === "Not Applicable") continue;
-    const statusText = row[Columns.technicalAssessmentComments] || "";
-
-    if (statusText.includes("Open")) {
-      row[Columns.technicalAssessmentStatus] = "Non-Compliant";
-    } else if (statusText.includes("Not_Reviewed")) {
-      row[Columns.technicalAssessmentStatus] = "Not Reviewed";
-    } else if (statusText.includes("NotAFinding")) {
-      row[Columns.technicalAssessmentStatus] = "Compliant";
-    } else if (statusText.includes("Not_Applicable")) {
-      row[Columns.technicalAssessmentStatus] = "Not-Applicable";
-    } else {
-      row[Columns.technicalAssessmentStatus] = "Not-Applicable";
-    }
   }
 
   sheet.insertRows(6, controlArray);

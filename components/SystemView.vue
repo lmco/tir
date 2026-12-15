@@ -20,6 +20,9 @@
                     <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-800 dark:text-white">
                       Finding Status
                     </th>
+                    <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-800 dark:text-white">
+                      Severity Counts
+                    </th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-400 dark:divide-gray-800">
@@ -37,7 +40,7 @@
                     <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-600 dark:text-gray-300">
                       {{ system.stigsApplied.length }}
                     </td>
-                    <td class="flex whitespace-nowrap px-3 py-4 text-sm text-gray-800 dark:text-gray-300">
+                    <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-800 dark:text-gray-300">
                       <div class="flex">
                         <p class="text-green-500">{{ system.findings.NotAFinding }}</p>
                         /
@@ -54,7 +57,32 @@
                           class="ml-4"
                           :popper="{ placement: 'right' }"
                         >
-                          <InformationCircleIcon class="h-5 w-5" />
+                          <InformationCircleIcon class="size-5" />
+                          <template #text>
+                            <div>
+                              <p>This displays raw data.</p>
+                              <p>Overrides are not reflected.</p>
+                            </div>
+                          </template>
+                        </UTooltip>
+                      </div>
+                    </td>
+                    <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-800 dark:text-gray-300">
+                      <div class="flex">
+                        <p class="text-red-500">{{ system.severities.catI }}</p>
+                        /
+                        <p class="text-orange-600">{{ system.severities.catII }}</p>
+                        /
+                        <p class="text-yellow-500">{{ system.severities.catIII }}</p>
+                        <UTooltip
+                          v-if="system.override"
+                          :ui="{
+                            base: 'h-full',
+                          }"
+                          class="ml-4"
+                          :popper="{ placement: 'right' }"
+                        >
+                          <InformationCircleIcon class="size-5" />
                           <template #text>
                             <div>
                               <p>This displays raw data.</p>
@@ -72,7 +100,7 @@
                           @click.stop=""
                         >
                           <span class="sr-only">Open options</span>
-                          <EllipsisVerticalIcon class="h-6 w-6" aria-hidden="true" />
+                          <EllipsisVerticalIcon class="size-6" aria-hidden="true" />
                         </MenuButton>
                         <transition
                           enter-active-class="transition ease-out duration-100"
@@ -151,7 +179,7 @@
                                       >
                                         <span class="absolute -inset-2.5" />
                                         <span class="sr-only">Close panel</span>
-                                        <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                                        <XMarkIcon class="size-6" aria-hidden="true" />
                                       </button>
                                     </div>
                                   </div>
@@ -294,7 +322,7 @@
                                           <span
                                             class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2"
                                           >
-                                            <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                                            <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                                           </span>
                                         </ListboxButton>
 
@@ -304,7 +332,7 @@
                                           leave-to-class="opacity-0"
                                         >
                                           <ListboxOptions
-                                            class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm"
+                                            class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                                           >
                                             <ListboxOption
                                               v-for="item in role"
@@ -336,7 +364,7 @@
                                                     'absolute inset-y-0 right-0 flex items-center pr-4',
                                                   ]"
                                                 >
-                                                  <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                                  <CheckIcon class="size-5" aria-hidden="true" />
                                                 </span>
                                               </li>
                                             </ListboxOption>
@@ -358,7 +386,7 @@
                                               aria-describedby="comments-description"
                                               name="comments"
                                               type="checkbox"
-                                              class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                                              class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
                                             />
                                           </div>
                                           <div class="ml-3 text-sm leading-6">
@@ -415,7 +443,7 @@
                                   <!-- end of the new labels -->
                                 </div>
                               </div>
-                              <div class="flex flex-shrink-0 justify-end px-4 py-4">
+                              <div class="flex shrink-0 justify-end p-4">
                                 <button
                                   type="button"
                                   class="rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"

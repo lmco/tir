@@ -10,7 +10,7 @@
         leave-from="opacity-100"
         leave-to="opacity-0"
       >
-        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+        <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
       </TransitionChild>
 
       <div class="fixed inset-0 z-10 max-h-screen">
@@ -25,7 +25,7 @@
             leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
           >
             <DialogPanel
-              class="relative transform overflow-y-auto rounded-lg bg-gray-100 p-6 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-5xl"
+              class="relative overflow-y-auto rounded-lg bg-gray-100 p-6 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-5xl"
             >
               <div>
                 <div class="border-b border-gray-200 pb-5 sm:pb-0">
@@ -40,7 +40,7 @@
                             tab.current
                               ? 'border-indigo-500 text-indigo-600'
                               : 'border-transparent text-gray-800 hover:border-gray-300 hover:text-gray-400 dark:text-white',
-                            'text-md relative inline-flex whitespace-nowrap border-b-2 px-1 pb-4 pt-2 font-bold',
+                            'relative inline-flex whitespace-nowrap border-b-2 px-1 pb-4 pt-2 text-base font-bold',
                           ]"
                           :aria-current="tab.current ? 'page' : undefined"
                           >{{ tab.name }}
@@ -70,7 +70,7 @@
                       <span>Filters</span>
                       <ChevronDownIcon
                         :class="open ? 'text-black dark:text-gray-300' : 'text-gray-800 dark:text-gray-300/70'"
-                        class="ml-2 h-5 w-5 transition duration-150 ease-in-out dark:group-hover:text-gray-300/80"
+                        class="ml-2 size-5 transition duration-150 ease-in-out dark:group-hover:text-gray-300/80"
                         aria-hidden="true"
                       />
                     </PopoverButton>
@@ -83,7 +83,7 @@
                       leave-from-class="translate-y-0 opacity-100"
                       leave-to-class="translate-y-1 opacity-0"
                     >
-                      <PopoverPanel class="absolute z-10 mt-1 w-44 transform px-4 sm:px-0">
+                      <PopoverPanel class="absolute z-10 mt-1 w-44 px-4 sm:px-0">
                         <div class="overflow-hidden rounded-lg shadow-lg ring-1 ring-black/5">
                           <div class="relative bg-white p-4 dark:bg-gray-700">
                             <div class="mr-4 flex items-center">
@@ -91,7 +91,7 @@
                                 id="inline-checkbox"
                                 type="checkbox"
                                 :checked="selectAll"
-                                class="h-4 w-4 rounded border-gray-400 bg-white text-indigo-600 ring-offset-gray-600 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
+                                class="size-4 rounded border-gray-400 bg-white text-indigo-600 ring-offset-gray-600 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
                                 @click.stop="[(selectAll = !selectAll), updateCheckboxes()]"
                               />
                               <label
@@ -106,7 +106,7 @@
                                 type="checkbox"
                                 value=""
                                 :checked="openFilter"
-                                class="h-4 w-4 rounded border-gray-400 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
+                                class="size-4 rounded border-gray-400 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
                                 @click="[(openFilter = !openFilter), updateCheckboxes()]"
                               />
                               <label
@@ -121,7 +121,7 @@
                                 type="checkbox"
                                 value=""
                                 :checked="notAFindingFilter"
-                                class="h-4 w-4 rounded border-gray-400 bg-gray-100 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
+                                class="size-4 rounded border-gray-400 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
                                 @click="[(notAFindingFilter = !notAFindingFilter), updateCheckboxes()]"
                               />
                               <label
@@ -136,7 +136,7 @@
                                 type="checkbox"
                                 value=""
                                 :checked="notApplicableFilter"
-                                class="h-4 w-4 rounded border-gray-400 bg-gray-100 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
+                                class="size-4 rounded border-gray-400 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
                                 @click="[(notApplicableFilter = !notApplicableFilter), updateCheckboxes()]"
                               />
                               <label
@@ -151,7 +151,7 @@
                                 type="checkbox"
                                 value=""
                                 :checked="notReviewedFilter"
-                                class="h-4 w-4 rounded border-gray-400 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-500 focus:ring-indigo-600 dark:bg-gray-700"
+                                class="size-4 rounded border-gray-400 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
                                 @click="[(notReviewedFilter = !notReviewedFilter), updateCheckboxes()]"
                               />
                               <label
@@ -179,7 +179,7 @@
                         <span v-if="setFindingStatus" class="block truncate">{{ setFindingStatus.title }}</span>
                         <span v-else class="block truncate">{{ setFindingStatus }}</span>
                         <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                          <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                          <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                         </span>
                       </ListboxButton>
 
@@ -189,7 +189,7 @@
                         leave-to-class="opacity-0"
                       >
                         <ListboxOptions
-                          class="absolute z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-base text-sm shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-700"
+                          class="absolute z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-sm shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700"
                         >
                           <ListboxOption
                             v-for="stat in status"
@@ -215,7 +215,7 @@
                                   'absolute inset-y-0 right-0 flex items-center pr-4',
                                 ]"
                               >
-                                <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                <CheckIcon class="size-5" aria-hidden="true" />
                               </span>
                             </li>
                           </ListboxOption>
@@ -243,7 +243,7 @@
                         <span v-if="setOverrideStatus" class="block truncate">{{ setOverrideStatus.title }}</span>
                         <span v-else class="block truncate">{{ setOverrideStatus }}</span>
                         <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                          <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                          <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                         </span>
                       </ListboxButton>
 
@@ -253,7 +253,7 @@
                         leave-to-class="opacity-0"
                       >
                         <ListboxOptions
-                          class="absolute z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-base text-sm shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-700"
+                          class="absolute z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-sm shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700"
                         >
                           <ListboxOption
                             v-for="stat in overrideStatus"
@@ -279,7 +279,7 @@
                                   'absolute inset-y-0 right-0 flex items-center pr-4',
                                 ]"
                               >
-                                <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                <CheckIcon class="size-5" aria-hidden="true" />
                               </span>
                             </li>
                           </ListboxOption>
@@ -299,20 +299,20 @@
               <div class="max-h-96 overflow-y-auto">
                 <Disclosure v-for="(system, index) in systemListChecks" as="div" class="mt-2">
                   <div
-                    class="text-md grid h-16 grid-cols-12 items-center gap-4 rounded-lg bg-gray-200 px-4 py-2 text-left font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500 focus-visible:ring-opacity-75 dark:bg-gray-300/5 dark:text-white dark:hover:bg-gray-900"
+                    class="grid h-16 grid-cols-12 items-center gap-4 rounded-lg bg-gray-200 px-4 py-2 text-left text-base font-medium text-gray-800 hover:bg-gray-300 focus:outline-none focus-visible:ring focus-visible:ring-purple-500/75 dark:bg-gray-300/5 dark:text-white dark:hover:bg-gray-900"
                   >
                     <div class="col-span-3">
                       <input
                         :id="system"
                         type="checkbox"
                         :checked="system.check"
-                        class="z-10 mr-4 h-4 w-4 rounded border-gray-600 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
+                        class="z-10 mr-4 size-4 rounded border-gray-600 bg-white text-indigo-600 ring-offset-gray-800 focus:ring-2 focus:ring-indigo-600 dark:bg-gray-700"
                         @click.stop="[(system.check = !system.check)]"
                       />
                       {{ system.Assessment.System.name }}
                     </div>
 
-                    <div class="col-span-4 flex grid grid-cols-4 items-center gap-4">
+                    <div class="col-span-4 grid grid-cols-4 items-center gap-4">
                       <Listbox v-model="selected[index]">
                         <ListboxLabel class="col-span-1 text-sm font-medium text-gray-800 dark:text-gray-300"
                           >Current:
@@ -323,7 +323,7 @@
                           >
                             <span class="block truncate">{{ selected[index].title }}</span>
                             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                              <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                              <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                             </span>
                           </ListboxButton>
 
@@ -333,7 +333,7 @@
                             leave-to-class="opacity-0"
                           >
                             <ListboxOptions
-                              class="fixed z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-base text-sm shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-700"
+                              class="fixed z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-sm shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700"
                             >
                               <ListboxOption
                                 v-for="stat in status"
@@ -360,7 +360,7 @@
                                       'absolute inset-y-0 right-0 flex items-center pr-4',
                                     ]"
                                   >
-                                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                    <CheckIcon class="size-5" aria-hidden="true" />
                                   </span>
                                 </li>
                               </ListboxOption>
@@ -370,7 +370,7 @@
                       </Listbox>
                     </div>
 
-                    <div class="col-span-4 flex grid grid-cols-4 items-center gap-4">
+                    <div class="col-span-4 grid grid-cols-4 items-center gap-4">
                       <Listbox v-model="selectedOverride[index]">
                         <ListboxLabel class="col-span-1 text-sm font-medium text-gray-800 dark:text-gray-300"
                           >Override:
@@ -381,7 +381,7 @@
                           >
                             <span class="block truncate">{{ selectedOverride[index].title }}</span>
                             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                              <ChevronUpDownIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                              <ChevronUpDownIcon class="size-5 text-gray-400" aria-hidden="true" />
                             </span>
                           </ListboxButton>
 
@@ -391,7 +391,7 @@
                             leave-to-class="opacity-0"
                           >
                             <ListboxOptions
-                              class="fixed z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-base text-sm shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none dark:bg-gray-700"
+                              class="fixed z-10 mt-10 max-h-60 w-40 overflow-auto rounded-md bg-white py-1 text-sm shadow-lg ring-1 ring-black/5 focus:outline-none dark:bg-gray-700"
                             >
                               <ListboxOption
                                 v-for="stat in overrideStatus"
@@ -418,7 +418,7 @@
                                       'absolute inset-y-0 right-0 flex items-center pr-4',
                                     ]"
                                   >
-                                    <CheckIcon class="h-5 w-5" aria-hidden="true" />
+                                    <CheckIcon class="size-5" aria-hidden="true" />
                                   </span>
                                 </li>
                               </ListboxOption>

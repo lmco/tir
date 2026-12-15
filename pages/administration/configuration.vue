@@ -42,11 +42,11 @@
               <div class="flex w-1/4 items-center justify-end">
                 <ShieldCheckIcon
                   v-if="aliasUpdateGood"
-                  :class="['m-2 h-6 w-6 font-light text-green-500', { 'animate-pulse': aliasUpdate }]"
+                  :class="['m-2 size-6 font-light text-green-500', { 'animate-pulse': aliasUpdate }]"
                 />
                 <XCircleIcon
                   v-if="aliasUpdateError"
-                  :class="['m-2 h-6 w-6 font-light text-red-500', { 'animate-pulse': aliasUpdate }]"
+                  :class="['m-2 size-6 font-light text-red-500', { 'animate-pulse': aliasUpdate }]"
                 />
                 <button class="font-semibold text-indigo-600 hover:text-indigo-500" type="button" @click="saveAliases">
                   Save
@@ -71,7 +71,7 @@
                       class="rounded-md border pr-2 text-xs file:mr-2 file:rounded-l-md file:border-0 file:bg-gray-200 file:px-3 file:py-2 file:text-xs file:font-medium file:text-black hover:file:cursor-pointer hover:file:bg-gray-100 hover:file:text-indigo-700 dark:file:bg-white dark:hover:file:bg-gray-100"
                       :class="{ 'border-red-500': caError, 'border-indigo-400': !caError }"
                     />
-                    <ExclamationCircleIcon v-if="caError" class="ml-2 h-6 w-6 animate-bounce text-red-500" />
+                    <ExclamationCircleIcon v-if="caError" class="ml-2 size-6 animate-bounce text-red-500" />
                   </div>
                 </div>
 
@@ -86,13 +86,13 @@
                       class="rounded-md border pr-2 text-xs file:mr-2 file:rounded-l-md file:border-0 file:bg-gray-200 file:px-3 file:py-2 file:text-xs file:font-medium file:text-black hover:file:cursor-pointer hover:file:bg-gray-100 hover:file:text-indigo-700 dark:file:bg-white dark:hover:file:bg-gray-100"
                       :class="{ 'border-red-500': siteError, 'border-indigo-400': !siteError }"
                     />
-                    <ExclamationCircleIcon v-if="siteError" class="ml-2 h-6 w-6 animate-bounce text-red-500" />
+                    <ExclamationCircleIcon v-if="siteError" class="ml-2 size-6 animate-bounce text-red-500" />
                   </div>
                 </div>
 
                 <!-- Success Indicator -->
                 <div v-if="certImportSuccess" class="flex animate-pulse items-center text-green-500">
-                  <ShieldCheckIcon class="m-2 h-6 w-6" />
+                  <ShieldCheckIcon class="m-2 size-6" />
                   <span>Certificate Import Successful!</span>
                 </div>
               </div>
@@ -141,11 +141,11 @@
   <!-- Modal Spinner -->
   <TransitionRoot as="template" :show="loading">
     <Dialog as="div" class="relative z-10" @close="loading = false">
-      <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+      <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
       <div class="fixed inset-0 z-10 overflow-y-auto">
         <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
           <DialogPanel
-            class="relative transform overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:my-8 sm:w-full sm:max-w-xl sm:p-6"
+            class="relative overflow-hidden rounded-lg bg-gray-100 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:my-8 sm:w-full sm:max-w-xl sm:p-6"
           >
             <div class="flex h-7 items-center justify-end">
               <button
@@ -153,7 +153,7 @@
                 class="rounded-md bg-gray-100 text-gray-700 dark:bg-gray-900 dark:text-indigo-200"
                 @click="loading = false"
               >
-                <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                <XMarkIcon class="size-6" aria-hidden="true" />
               </button>
             </div>
             <div class="text-center">
@@ -163,7 +163,7 @@
               <p class="mt-2 text-sm text-gray-800 dark:text-white">Please Wait...</p>
               <div class="absolute left-1/2 top-3/4 -translate-x-1/2 -translate-y-1/2">
                 <svg
-                  class="h-7 w-7 animate-spin rounded-full border-4 border-gray-300 border-t-blue-600"
+                  class="size-7 animate-spin rounded-full border-4 border-gray-300 border-t-blue-600"
                   viewBox="0 0 24 24"
                 ></svg>
               </div>

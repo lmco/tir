@@ -3,6 +3,9 @@ import {
   type BelongsToManyAddAssociationMixin,
   type BelongsToManyRemoveAssociationMixin,
   type BelongsToManyHasAssociationMixin,
+  type InferAttributes,
+  type InferCreationAttributes,
+  Model,
 } from "sequelize";
 
 import { DataTypes } from "sequelize";
@@ -48,6 +51,7 @@ import { TirNotification } from "./tirNotifications";
 import { NotificationCategory } from "./notificationCategory";
 import { StigOverride } from "./stigOverride";
 import { Session } from "./session";
+import { Identity } from "./identity";
 import { Control } from "./controls";
 import { ControlNumber } from "./controlNumber";
 import { ControlFamily } from "./controlFamily";
@@ -145,9 +149,17 @@ export const MilestoneDates_User = sequelize.define(
 Milestone.belongsToMany(User, { through: MilestoneDates_User });
 User.belongsToMany(Milestone, { through: MilestoneDates_User });
 
-export const Stig_StigData = sequelize.define(
+export interface StigStigDataRow
+  extends Model<InferAttributes<StigStigDataRow>, InferCreationAttributes<StigStigDataRow>> {
+  StigId: number;
+  StigDatumId: number;
+}
+export const Stig_StigData = sequelize.define<StigStigDataRow>(
   "Stig_StigData",
-  {},
+  {
+    StigId: { type: DataTypes.INTEGER, primaryKey: true },
+    StigDatumId: { type: DataTypes.INTEGER, primaryKey: true },
+  },
   { timestamps: false, noIsoTimestamps: true },
 );
 StigData.belongsToMany(Stig, { through: Stig_StigData });
@@ -158,7 +170,7 @@ Boundary.belongsTo(StigLibrary, { onDelete: "RESTRICT", onUpdate: "CASCADE" });
 System.belongsTo(Boundary, { onDelete: "CASCADE", onUpdate: "CASCADE" });
 Boundary.hasMany(System, { onDelete: "CASCADE", onUpdate: "CASCADE" });
 
-const Stig_System = sequelize.define(
+export const Stig_System = sequelize.define(
   "Stig_System",
   {},
   { timestamps: false, noIsoTimestamps: true },
@@ -176,7 +188,7 @@ export interface SystemWithStigs extends System {
   Stigs: Stig[];
 }
 
-const StigData_StigResponsibility = sequelize.define(
+export const StigData_StigResponsibility = sequelize.define(
   "StigData_StigResponsibility",
   {},
   { timestamps: false, noIsoTimestamps: true },
@@ -184,9 +196,17 @@ const StigData_StigResponsibility = sequelize.define(
 StigResponsibility.belongsToMany(StigData, { through: StigData_StigResponsibility });
 StigData.belongsToMany(StigResponsibility, { through: StigData_StigResponsibility });
 
-const StigLibrary_Stig = sequelize.define(
+export interface StigLibraryStigRow
+  extends Model<InferAttributes<StigLibraryStigRow>, InferCreationAttributes<StigLibraryStigRow>> {
+  StigLibraryId: number;
+  StigId: number;
+}
+export const StigLibrary_Stig = sequelize.define<StigLibraryStigRow>(
   "StigLibrary_Stig",
-  {},
+  {
+    StigLibraryId: { type: DataTypes.INTEGER, primaryKey: true },
+    StigId: { type: DataTypes.INTEGER, primaryKey: true },
+  },
   { timestamps: false, noIsoTimestamps: true },
 );
 Stig.belongsToMany(StigLibrary, { through: StigLibrary_Stig });
@@ -196,7 +216,7 @@ export interface StigLibraryWithStigs extends StigLibrary {
   Stigs: Stig[];
 }
 
-const StigData_StigReference = sequelize.define(
+export const StigData_StigReference = sequelize.define(
   "StigData_StigReference",
   {},
   { timestamps: false, noIsoTimestamps: true },
@@ -410,6 +430,13 @@ StigData.hasMany(StigOverride, { onDelete: "NO ACTION", onUpdate: "CASCADE" });
 Session.belongsTo(User, { onUpdate: "CASCADE", onDelete: "CASCADE" });
 User.hasMany(Session, { onUpdate: "CASCADE", onDelete: "CASCADE" });
 
+Identity.belongsTo(User, {
+  foreignKey: { allowNull: false },
+  onUpdate: "CASCADE",
+  onDelete: "CASCADE",
+});
+User.hasMany(Identity, { onUpdate: "CASCADE", onDelete: "CASCADE" });
+
 Control.belongsTo(ControlNumber, { onUpdate: "CASCADE", onDelete: "CASCADE" });
 Control.belongsTo(ControlFamily, { onUpdate: "CASCADE", onDelete: "CASCADE" });
 Control.belongsTo(ControlClass, { onUpdate: "CASCADE", onDelete: "CASCADE" });
@@ -616,6 +643,54 @@ ControlRevision.hasMany(ControlRecord, { onDelete: "CASCADE", onUpdate: "CASCADE
 
 ControlFamily.hasMany(Control);
 
+export const User_FavoriteTier = sequelize.define(
+  "User_FavoriteTier",
+  {},
+  {
+    tableName: "User_FavoriteTiers",
+    timestamps: false,
+    noIsoTimestamps: true,
+  },
+);
+
+export const User_FavoriteBoundary = sequelize.define(
+  "User_FavoriteBoundary",
+  {},
+  {
+    tableName: "User_FavoriteBoundaries",
+    timestamps: false,
+    noIsoTimestamps: true,
+  },
+);
+
+User.belongsToMany(Tier, {
+  through: User_FavoriteTier,
+  as: "FavoriteTiers",
+  foreignKey: "UserId",
+  otherKey: "TierId",
+});
+
+Tier.belongsToMany(User, {
+  through: User_FavoriteTier,
+  as: "FavoritedByUsers",
+  foreignKey: "TierId",
+  otherKey: "UserId",
+});
+
+User.belongsToMany(Boundary, {
+  through: User_FavoriteBoundary,
+  as: "FavoriteBoundaries",
+  foreignKey: "UserId",
+  otherKey: "BoundaryId",
+});
+
+Boundary.belongsToMany(User, {
+  through: User_FavoriteBoundary,
+  as: "FavoritedByUsers",
+  foreignKey: "BoundaryId",
+  otherKey: "UserId",
+});
+
 export {
   User,
   Boundary,
@@ -638,6 +713,7 @@ export {
   StigReference,
   Theme,
   Token,
+  Session,
   CciList,
   CciItem,
   CciReference,
@@ -675,4 +751,9 @@ export {
   EnhancementWithdrawn,
   ControlStatement,
   ControlEnhancementStatement,
+  Identity,
 };
+export { ImportJob } from "./importJob";
+export { AuditLog } from "./auditLog";
+export { PendingConnect } from "./pendingConnect";
+export { ConnectIntent } from "./connectIntent";

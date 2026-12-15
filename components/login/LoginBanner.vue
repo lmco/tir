@@ -10,7 +10,7 @@
         leave-from="opacity-100"
         leave-to="opacity-0"
       >
-        <div class="fixed inset-0 bg-gray-900 bg-opacity-75 transition-opacity" />
+        <div class="fixed inset-0 bg-gray-900/75 transition-opacity" />
       </TransitionChild>
 
       <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -24,7 +24,7 @@
           leave-to="opacity-0 scale-95"
         >
           <DialogPanel
-            class="w-full max-w-xl transform overflow-hidden rounded-xl bg-white p-6 text-left align-middle shadow-xl transition-all dark:bg-gray-800"
+            class="w-full max-w-xl overflow-hidden rounded-xl bg-white p-6 text-left align-middle shadow-xl transition-all dark:bg-gray-800"
           >
             <DialogTitle class="text-lg font-semibold text-gray-900 dark:text-white"> {{ title }}</DialogTitle>
             <div class="mt-4 text-sm text-gray-700 dark:text-gray-300">
