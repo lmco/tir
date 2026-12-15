@@ -101,6 +101,10 @@ export default defineEventHandler(async (event) => {
         const uploadedFiles = body.files;
         const importedFiles: string[] = [];
         const rejectedChecklists: string[] = [];
+        const importSummary = () => [
+          ...(importedFiles.length ? [`Previously imported:\n${importedFiles.join("\n")}`] : []),
+          ...(rejectedChecklists.length ? [`Rejected:\n${rejectedChecklists.join("\n")}`] : []),
+        ];
 
         for (let i = 0; i < uploadedFiles.length; i++) {
           const tempDir = fs.mkdtempSync(path.join(config.temp_folder, "results-"));
@@ -153,25 +157,37 @@ export default defineEventHandler(async (event) => {
               const extension = path.extname(baseFilename);
               const filename = path.relative(tempDir, fileList[j]);
 
-              if (extension === ".xml") {
-                if (verifyXccdf(fileData)) {
-                  await importXccdf(fileData, systemId);
-                  await updateSystemLastUpdate([systemId]);
+              try {
+                if (extension === ".xml") {
+                  if (verifyXccdf(fileData)) {
+                    await importXccdf(fileData, systemId);
+                    await updateSystemLastUpdate([systemId]);
+                    importedFiles.push(filename);
+                  }
+                }
+
+                if (extension === ".nessus") {
+                  if (!nessusMatches[i]?.length) {
+                    throw createError({
+                      statusCode: 400,
+                      statusMessage: "Missing Nessus system assignments.",
+                    });
+                  }
+
+                  await importNessus(fileData, nessusMatches[i]);
+                  await updateSystemLastUpdate(nessusMatches[i].map((match) => match.SystemId));
                   importedFiles.push(filename);
                 }
-              }
-
-              if (extension === ".nessus") {
-                if (!nessusMatches[i]?.length) {
-                  throw createError({
-                    statusCode: 400,
-                    statusMessage: "Missing Nessus system assignments.",
-                  });
-                }
-
-                await importNessus(fileData, nessusMatches[i]);
-                await updateSystemLastUpdate(nessusMatches[i].map((match) => match.SystemId));
-                importedFiles.push(filename);
+              } catch (error) {
+                const failure = createError(error instanceof Error ? error : { cause: error });
+                failure.message = [
+                  failure.statusMessage || `An unexpected error occurred while importing ${filename}.`,
+                  ...importSummary(),
+                ].join("\n\n");
+                failure.data = {
+                  refreshRequired: importedFiles.length > 0 || failure.statusCode >= 500,
+                };
+                throw failure;
               }
 
               if (extension === ".ckl" || extension === ".cklb") {
@@ -199,9 +215,7 @@ export default defineEventHandler(async (event) => {
                   statusMessage: "Checklist import failed",
                   message: [
                     `An unexpected error occurred while importing ${filename}.`,
-                    ...(importedFiles.length
-                      ? [`Previously imported:\n${importedFiles.join("\n")}`]
-                      : []),
+                    ...importSummary(),
                     "Some changes may have been saved. Review the system before retrying.",
                   ].join("\n\n"),
                   data: { refreshRequired: true },
