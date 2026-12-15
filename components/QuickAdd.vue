@@ -495,9 +495,9 @@ async function quickAddSystems() {
       setTimeout(() => (showErrorNotification.value = false), 6000);
     } finally {
       const systemId = await getSystemId(store.SystemStigData[i].Name);
-      try {
-        loadingProgress.value = 2;
-        for (let index = 0; index < store.SystemStigData[i].TempStigList.length; index++) {
+      loadingProgress.value = 2;
+      for (let index = 0; index < store.SystemStigData[i].TempStigList.length; index++) {
+        try {
           await $fetch("/api/systems/stig/add", {
             method: "POST",
             body: {
@@ -506,13 +506,13 @@ async function quickAddSystems() {
               BoundaryId: boundaryId,
             },
           });
+        } catch (err) {
+          errorObject.value = err;
+          showErrorNotification.value = true;
+          setTimeout(() => (showErrorNotification.value = false), 6000);
         }
-        loadingProgress.value = 3;
-      } catch (err) {
-        errorObject.value = err;
-        showErrorNotification.value = true;
-        setTimeout(() => (showErrorNotification.value = false), 6000);
       }
+      loadingProgress.value = 3;
     }
   }
   setTimeout(() => (loading.value = false), 2000);
