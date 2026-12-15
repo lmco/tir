@@ -598,7 +598,6 @@
                                                 v-model="editTimezoneName"
                                                 name="timezone"
                                                 class="mt-2 block w-full rounded-md border-0 bg-white/5 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:text-white sm:text-sm sm:leading-6 [&_*]:text-black"
-                                                @click="console.log(editTimezoneName)"
                                               >
                                                 <option v-for="time in timeZones">
                                                   {{ time }}
@@ -610,7 +609,6 @@
                                                 v-model="TimezoneName"
                                                 name="timezone"
                                                 class="mt-2 block w-full rounded-md border-0 bg-white/5 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:text-white sm:text-sm sm:leading-6 [&_*]:text-black"
-                                                @click="console.log(TimezoneName)"
                                               >
                                                 <option v-for="time in timeZones">
                                                   {{ time }}
@@ -1165,7 +1163,6 @@ async function removeSignIn() {
 }
 
 async function deleteUser(UserId) {
-  //  console.log(UserId);
   try {
     await $fetch("/api/users/delete", {
       method: "POST",
@@ -1188,6 +1185,14 @@ async function editUser() {
     confirm: newConfirm.value,
     revokeAccess: deleteTokensOnReset.value,
   };
+  if (passwordSet.password !== passwordSet.confirm) {
+    notificationStore.addNotification({
+      type: "error",
+      title: "User not saved",
+      message: "The password and its confirmation do not match.",
+    });
+    return;
+  }
   try {
     await $fetch("/api/users/edit", {
       method: "PUT",
@@ -1213,8 +1218,7 @@ async function editUser() {
         attachEmail.value = "";
       }
     }
-    if (passwordSet.password && passwordSet.confirm && passwordSet.password === passwordSet.confirm) {
-      console.log("updating PW for:", passwordSet.email);
+    if (passwordSet.password) {
       await $fetch("/api/auth/setPW", {
         method: "POST",
         body: {
@@ -1226,9 +1230,6 @@ async function editUser() {
           "Content-Type": "application/json",
         },
       });
-      console.log("The Password was updated successfully");
-    } else if (passwordSet.password || passwordSet.confirm) {
-      console.log("PassWord do not match or are empty");
     }
     open.value = false;
     location.reload();

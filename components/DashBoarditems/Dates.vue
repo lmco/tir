@@ -71,7 +71,10 @@ onMounted(async () => {
 
     currentAlert.value = data.value || [];
   } catch (error) {
-    logger.error({ service: "auth", message: `[DashboardItemsDates]: ${error}` });
+    clientLogger.error({
+      service: "auth",
+      message: `[DashboardItemsDates]: status ${error?.statusCode ?? "unknown"}`,
+    });
     currentAlert.value = [];
   }
 });
