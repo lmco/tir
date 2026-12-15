@@ -498,7 +498,7 @@ async function quickAddSystems() {
       try {
         loadingProgress.value = 2;
         for (let index = 0; index < store.SystemStigData[i].TempStigList.length; index++) {
-          await useFetch("/api/systems/stig/add", {
+          await $fetch("/api/systems/stig/add", {
             method: "POST",
             body: {
               StigId: store.SystemStigData[i].TempStigList[index].StigId,
