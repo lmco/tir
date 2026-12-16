@@ -91,6 +91,8 @@ async function openPostgres(url: string) {
   return { sequelize, remove };
 }
 
+export const openTestDatabase = () => (POSTGRES_URL ? openPostgres(POSTGRES_URL) : openSqlite());
+
 async function migrate(sequelize: Sequelize) {
   const tables = sequelize.getQueryInterface();
   for (const [name, columns] of Object.entries(TABLES_BEFORE_THE_MIGRATION)) {
@@ -109,9 +111,7 @@ function blankMissingTimestampsLikeTheGlobalHook(sequelize: Sequelize) {
 }
 
 export async function openIdentityDb() {
-  const { sequelize, remove } = POSTGRES_URL
-    ? await openPostgres(POSTGRES_URL)
-    : await openSqlite();
+  const { sequelize, remove } = await openTestDatabase();
   vi.stubGlobal("sequelize", sequelize);
   await migrate(sequelize);
   blankMissingTimestampsLikeTheGlobalHook(sequelize);
