@@ -14,7 +14,11 @@ export function tempPath(...segments: string[]): string {
   return target;
 }
 
-export async function removeTempPaths(targets: string[], context: string): Promise<void> {
+export async function removeTempPaths(
+  targets: string[],
+  context: string,
+  onCleanupError?: (error: unknown) => void,
+): Promise<void> {
   for (const target of targets) {
     try {
       await fs.promises.rm(target, { recursive: true, force: true });
@@ -23,15 +27,20 @@ export async function removeTempPaths(targets: string[], context: string): Promi
         service: "tempFiles",
         message: `${context}: could not remove ${target}: ${error}`,
       });
+      onCleanupError?.(error);
     }
   }
 }
 
-export async function withTempDir<T>(prefix: string, fn: (dir: string) => Promise<T>): Promise<T> {
+export async function withTempDir<T>(
+  prefix: string,
+  fn: (dir: string) => Promise<T>,
+  onCleanupError?: (error: unknown) => void,
+): Promise<T> {
   const dir = await fs.promises.mkdtemp(tempPath(`${prefix}-`));
   try {
     return await fn(dir);
   } finally {
-    await removeTempPaths([dir], prefix);
+    await removeTempPaths([dir], prefix, onCleanupError);
   }
 }

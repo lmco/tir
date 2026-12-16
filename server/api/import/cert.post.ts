@@ -19,6 +19,7 @@ export default defineEventHandler(async (event) => {
       const keyName = "ssl_certificate_key.key";
       try {
         const filename = `${body.caCert[0].newFilename}.tar`;
+        const archivePath = path.parse(path.join(config.temp_folder, certName));
         fs.renameSync(body.caCert[0].filepath, path.join(dir, certName));
         fs.renameSync(body.siteCert[0].filepath, path.join(dir, keyName));
         await tar.c(
@@ -26,7 +27,7 @@ export default defineEventHandler(async (event) => {
             file: `${certLocation}/${filename}`,
             cwd: dir,
             // Keep the existing archive paths without the random request directory.
-            prefix: config.temp_folder.slice(path.parse(config.temp_folder).root.length),
+            prefix: archivePath.dir.slice(archivePath.root.length),
           },
           [certName, keyName],
         );
@@ -34,7 +35,7 @@ export default defineEventHandler(async (event) => {
       } catch (error) {
         stagingError(error);
       }
-    });
+    }, stagingError);
 
     let done = false;
     let count = 0;

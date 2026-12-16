@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
-import type { H3Event } from "h3";
 import { IncomingMessage } from "http";
+import type { QueryObject } from "ufo";
 import formidable from "formidable";
 import Excel from "exceljs";
 import { withTempDir } from "../../utils/tempFiles";
@@ -24,16 +24,7 @@ import {
 } from "../../../db/models";
 
 export default defineEventHandler(async (event) => {
-  await fs.promises.mkdir(useRuntimeConfig().temp_folder, { recursive: true });
-  return withTempDir("control-import", (dir) => importControls(event, dir));
-});
-
-async function importControls(event: H3Event, dir: string) {
-  const body = await proccessNodeRequest(event.node.req, dir);
   const query = await getQuery(event);
-  const isPreview = false;
-  const uploadedFiles = Array.isArray(body.file) ? body.file : [body.file];
-  const warnings: { controlNumber: string; field: string; value: any; message: string }[] = [];
   if (query === undefined || query.boundaryId === undefined) {
     return "Must specify boundary ID parameter";
   }
@@ -41,6 +32,16 @@ async function importControls(event: H3Event, dir: string) {
   const checkResult = await userCheck(event, undefined, query.boundaryId?.toString(), undefined);
 
   if (![1, 2, 3].includes(checkResult.BoundaryRoleId)) return;
+
+  await fs.promises.mkdir(useRuntimeConfig().temp_folder, { recursive: true });
+  return withTempDir("control-import", (dir) => importControls(event.node.req, dir, query));
+});
+
+async function importControls(req: IncomingMessage, dir: string, query: QueryObject) {
+  const body = await proccessNodeRequest(req, dir);
+  const isPreview = false;
+  const uploadedFiles = Array.isArray(body.file) ? body.file : [body.file];
+  const warnings: { controlNumber: string; field: string; value: any; message: string }[] = [];
 
   try {
     let totalUpdated = 0;
