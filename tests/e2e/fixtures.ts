@@ -50,11 +50,12 @@ export async function submitLogin(page: Page, { email, password }: Credentials) 
 }
 
 export async function expectLoginAccepted(response: Response, email: string) {
-  const body = await response.text();
-  expect(response.status(), `login API answered ${response.status()} for ${email}: ${body}`).toBe(
-    200,
-  );
-  expect(JSON.parse(body).success, `login API rejected ${email}: ${body}`).toBe(true);
+  const status = response.status();
+  const answer = await response.json().catch(() => null);
+  if (status === 200 && answer?.success === true) return;
+
+  // The success body holds the session id, so only the message field may reach the report.
+  throw new Error(`login API answered ${status} for ${email}: ${answer?.message ?? "no message"}`);
 }
 
 export async function login(page: Page, account: Account) {
