@@ -1,6 +1,7 @@
 import { DateTime } from "luxon";
 import { InferAttributes } from "sequelize";
 import { Boundary, User, UserRole, Boundary_User } from "../../../db/models";
+import { createControlRecordsForPolicyDocument } from "../../utils/controls";
 
 type UpdateBoundaryRequest = {
   id: number;
@@ -77,7 +78,10 @@ export default defineEventHandler(async (event) => {
       }
     });
 
-    boundary.save();
+    await boundary.save();
+    if (policyDocumentChanged) {
+      await createControlRecordsForPolicyDocument(boundary.id, body.PolicyDocumentId);
+    }
     logger.info({
       service: "Boundary",
       message: `User: ${checkResult.user?.email} Edited Boundary:"${originalBoundary}" ${editMsg}`,
