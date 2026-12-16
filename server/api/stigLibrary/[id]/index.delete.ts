@@ -6,6 +6,7 @@ import { requireLibraryManager } from "~/server/utils/libraryAccess";
 import {
   Assessment,
   Boundary,
+  Boundary_Stig,
   Evaluation,
   Stig,
   StigData,
@@ -81,6 +82,7 @@ async function assertLibraryUnused(
   const referrers = [
     { model: Assessment, noun: "assessment(s)", hint: "Migrate or delete them first." },
     { model: Evaluation, noun: "evaluation(s)", hint: "Remove them first." },
+    { model: Boundary_Stig, noun: "supplemental attachment(s)", hint: "Detach them first." },
   ];
   for (const { model, noun, hint } of referrers) {
     const count = await model.count({
