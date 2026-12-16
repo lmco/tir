@@ -1,7 +1,8 @@
 import * as fs from "fs";
 import * as path from "path";
-import { parseXml, XMLDocument } from "libxmljs";
+import { MalformedXmlError, validateXml, XmlTooLargeError } from "../../../utils/validateXml";
 import { importChecklist, importChecklistV3 } from "../../../utils/checklist";
+import { logCklSchemaFindings } from "../../../utils/cklSchema";
 import { ChecklistV3 } from "../../../utils/checklist_v3";
 import { importXccdf } from "../../../utils/xccdf";
 import { System } from "../../../../db/models";
@@ -171,11 +172,12 @@ export default defineEventHandler(async (event) => {
         });
       }
 
-      const fileData = fs.readFileSync(file.path, "utf8");
+      const fileBuffer = fs.readFileSync(file.path);
 
       if (file.ext === ".ckl") {
         if (!systemId) continue;
-        const result = await importChecklist(fileData, systemId);
+        logCklSchemaFindings(fileBuffer, file.originalName);
+        const result = await importChecklist(fileBuffer.toString("utf-8"), systemId);
         if (result.error) {
           skippedFiles.push(file.originalName);
           continue;
@@ -186,7 +188,7 @@ export default defineEventHandler(async (event) => {
 
       if (file.ext === ".cklb") {
         if (!systemId) continue;
-        const checklistData: ChecklistV3 = JSON.parse(fileData);
+        const checklistData: ChecklistV3 = JSON.parse(fileBuffer.toString("utf-8"));
         // The importer is not transactional. Earlier STIG writes in a failed file remain.
         const result = await importChecklistV3(checklistData, systemId);
         if (result.error) {
@@ -217,7 +219,7 @@ export default defineEventHandler(async (event) => {
         const nessusMatches = [...autoMatches, ...assignedMatches];
 
         if (nessusMatches.length > 0) {
-          await importNessus(fileData, nessusMatches);
+          await importNessus(fileBuffer.toString("utf-8"), nessusMatches);
           await updateSystemLastUpdate(nessusMatches.map((match) => match.SystemId));
           filesWritten++;
         }
@@ -232,9 +234,9 @@ export default defineEventHandler(async (event) => {
         let isValid = false;
 
         try {
-          isValid = verifyXccdf(fileData);
+          isValid = verifyXccdf(fileBuffer, file.originalName);
         } catch (error) {
-          if ((error as { statusCode?: number }).statusCode !== 400) {
+          if (![400, 413].includes((error as { statusCode?: number }).statusCode ?? 0)) {
             throw error;
           }
         }
@@ -245,7 +247,7 @@ export default defineEventHandler(async (event) => {
         }
 
         try {
-          await importXccdf(fileData, systemId);
+          await importXccdf(fileBuffer.toString("utf-8"), systemId);
         } catch (error) {
           // importXccdf answers 415 before writing anything when the library lacks the benchmark's STIG.
           if ((error as { statusCode?: number }).statusCode !== 415) {
@@ -291,35 +293,29 @@ export default defineEventHandler(async (event) => {
   }
 });
 
-const verifyXccdf = (xmlData: string): boolean => {
-  const xsdData = fs.readFileSync("./lib/schema/xccdf_1.2.xsd", "utf8");
-  let xmlDoc;
+const verifyXccdf = (xmlData: Buffer, fileName: string): boolean => {
   try {
-    xmlDoc = parseXml(xmlData);
-  } catch (error) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: `Error parsing XML file.`,
-    });
-  }
-
-  const xsdDoc: XMLDocument = parseXml(xsdData, { baseUrl: "./lib/schema/" });
-
-  try {
-    const validationResult = xmlDoc.validate(xsdDoc);
-
-    if (typeof validationResult === "boolean") {
-      if (validationResult) {
-        console.log("XML is valid according to the XSD.");
-        return true;
-      } else {
-        console.error("XML is invalid according to the XSD:");
-        xmlDoc.validationErrors.forEach((error: any) => console.error(error));
-      }
+    const { valid, errors } = validateXml(xmlData, "xccdf_1.2.xsd");
+    if (!valid) {
+      console.error("XML is invalid according to the XSD:");
+      errors.forEach((error) => console.error(error));
     }
+    return valid;
   } catch (error) {
-    console.error("Error during validation:", error);
+    if (error instanceof XmlTooLargeError) {
+      console.error(error.message);
+      throw createError({ statusCode: 413, statusMessage: error.message });
+    }
+    if (error instanceof MalformedXmlError) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: `Error parsing XML file.`,
+      });
+    }
+    logger.error({
+      service: "SchemaValidation",
+      message: `Unable to validate ${fileName}: ${error}`,
+    });
     return false;
   }
-  return false;
 };
