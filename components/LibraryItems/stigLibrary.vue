@@ -230,7 +230,7 @@ function formatLibraryDate(libraryDate) {
 
 // legacy rows are date-only, newer ones full ISO datetime
 function formatCompleted(importedDate) {
-  if (!importedDate) return "";
+  if (!importedDate) return "Incomplete";
   const dt = DateTime.fromISO(importedDate);
   if (!dt.isValid) return importedDate;
   return importedDate.includes("T") ? dt.toLocaleString(DateTime.DATETIME_MED) : dt.toLocaleString(DateTime.DATE_MED);

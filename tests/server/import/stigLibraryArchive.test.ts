@@ -2,15 +2,20 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import JSZip from "jszip";
+import { UniqueConstraintError } from "sequelize";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { processLibrary } from "~/server/utils/stigLibrary";
 
-vi.mock("~/db/models", () => {
-  const library = { save: vi.fn(), dataValues: { id: 1 }, importedDate: null };
-  return {
-    StigLibrary: { build: () => library, findOne: () => library },
-  };
-});
+const library = vi.hoisted(() => ({
+  id: 1,
+  dataValues: { id: 1 },
+  filename: "original.zip",
+  importedDate: null as string | null,
+  save: vi.fn(),
+}));
+vi.mock("~/db/models", () => ({
+  StigLibrary: { build: () => library, findOne: () => library },
+}));
 vi.mock("~/server/utils/assessments", () => ({ createBlankAssessment: vi.fn() }));
 vi.mock("~/server/utils/libraryRevisions", () => ({ recomputeAndSummarize: () => null }));
 
@@ -21,10 +26,12 @@ const readBenchmark = vi.fn((file: string) => {
 });
 
 beforeEach(() => {
+  library.importedDate = null;
   root = fs.mkdtempSync(join(tmpdir(), "stig-library-test-"));
   workDir = join(root, "job-work");
   vi.stubGlobal("useRuntimeConfig", () => ({ temp_folder: root }));
   vi.stubGlobal("parseXmlStig", readBenchmark);
+  vi.stubGlobal("logger", { error: vi.fn() });
 });
 
 afterEach(() => {
@@ -55,11 +62,30 @@ test("derives the date and imports both benchmarks when marked packages use the 
     newStigCount: 2,
     libraryDate: "2026-10-23",
   });
+  expect(library.importedDate).toEqual(expect.any(String));
+  expect(library.save).toHaveBeenCalledTimes(2);
   expect(readBenchmark.mock.results.map(({ value }) => value.content)).toEqual([
     '<Benchmark><status date="2026-10-23"/></Benchmark>',
     '<Benchmark><status date="2026-09-23"/></Benchmark>',
   ]);
   expect(fs.existsSync(join(workDir, "tempExtraction"))).toBe(false);
+});
+
+test("directs the user to delete an incomplete library before retrying the same file", async () => {
+  library.save.mockRejectedValueOnce(new UniqueConstraintError({}));
+  await expect(runImport()).rejects.toThrow(
+    "The previous import of this exact file did not finish. Delete incomplete library 1 (original.zip) from the Libraries page before uploading it again.",
+  );
+  expect(readBenchmark).not.toHaveBeenCalled();
+});
+
+test("keeps the existing duplicate message for a completed library", async () => {
+  library.importedDate = "2026-10-23";
+  library.save.mockRejectedValueOnce(new UniqueConstraintError({}));
+  await expect(runImport()).rejects.toThrow(
+    "This exact file was already imported as library 1 (original.zip).",
+  );
+  expect(readBenchmark).not.toHaveBeenCalled();
 });
 
 test("rejects and cleans up when the output directory cannot be created", async () => {

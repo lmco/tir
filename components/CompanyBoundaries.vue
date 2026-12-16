@@ -1682,37 +1682,26 @@ const loading = ref(false);
 const openConfirmation = ref(false);
 
 /// Stig Library baseline
-const { data: stigLibrary } = await useFetch("/api/stigLibrary", { key: "stigLibrary" });
+const props = defineProps({
+  stigLibraries: { type: Array, required: true },
+});
 /// classification API
 const { data: classLibrary } = await useFetch("/api/boundaries/listClassification");
 // RMF Version API
 const { data: rmfLibrary } = await useFetch("/api/boundaries/listRMFVersions");
 
 function libraryLabel(lib) {
+  if (lib && !lib.importedDate) return `Incomplete - ${lib.filename}`;
   if (!lib || !lib.libraryDate) return lib?.classification || "";
   const date = DateTime.fromISO(lib.libraryDate).toLocaleString(DateTime.DATE_MED);
   return [lib.classification, date, lib.revisionLabel].filter(Boolean).join(" - ");
 }
 
-const sortedStigLibrary = ref({});
-if (stigLibrary.value === null) {
-  refreshNuxtData();
-  location.reload();
-} else {
-  sortedStigLibrary.value = stigLibrary.value.sort((a, b) => {
-    const nameA = a.libraryDate.toUpperCase(); // ignore upper and lowercase
-    const nameB = b.libraryDate.toUpperCase(); // ignore upper and lowercase
-    if (nameA > nameB) {
-      return -1;
-    }
-    if (nameA < nameB) {
-      return 1;
-    }
-
-    // names must be equal
-    return 0;
-  });
-}
+const sortedStigLibrary = computed(() =>
+  props.stigLibraries
+    .filter((library) => library.importedDate)
+    .sort((a, b) => (b.libraryDate ?? "").localeCompare(a.libraryDate ?? "")),
+);
 
 const boundaryData = ref();
 const editData = ref();
@@ -1750,7 +1739,8 @@ function updateDetails() {
 function editBoundaryMenu(enclave) {
   editId.value = enclave.id;
   newName.value = enclave.name;
-  editBase.value = sortedStigLibrary.value[sortedStigLibrary.value.findIndex((o) => o.id === enclave.StigLibraryId)];
+  // Keep the current baseline visible even if it is no longer selectable.
+  editBase.value = props.stigLibraries.find((library) => library.id === enclave.StigLibraryId);
   editClassification.value = classLibrary.value[classLibrary.value.findIndex((o) => o.id === enclave.ClassificationId)];
   newCaveat.value = enclave.caveats;
   editPolicyDoc.value = rmfLibrary.value.find((o) => o.id === enclave.PolicyDocumentId);
