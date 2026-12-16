@@ -321,26 +321,34 @@ export const migrateBoundary = async (
       skippedCount: 0,
     };
 
-    const mappingsByOldStig = new Map<number, StigMapping[]>();
+    const mappingsByTarget = new Map<string, StigMapping[]>();
     for (const mapping of mappings) {
       if (mapping.newStig && mapping.oldStig.id === mapping.newStig.id) continue;
-      const group = mappingsByOldStig.get(mapping.oldStig.id) ?? [];
+      const key = mapping.newStig
+        ? `target:${mapping.newStig.id}`
+        : `removed:${mapping.oldStig.id}`;
+      const group = mappingsByTarget.get(key) ?? [];
       group.push(mapping);
-      mappingsByOldStig.set(mapping.oldStig.id, group);
+      mappingsByTarget.set(key, group);
     }
 
-    for (const stigMappings of mappingsByOldStig.values()) {
+    for (const stigMappings of mappingsByTarget.values()) {
       const first = stigMappings[0];
       if (!first) continue;
       const { oldStig, newStig } = first;
 
-      await migrateEvaluation(
-        boundaryId,
-        oldStig,
-        newStig,
-        evaluationSummary,
-      );
-
+      if (!newStig) {
+        await migrateEvaluation(boundaryId, oldStig, null, evaluationSummary);
+      } else {
+        // Deduplicate oldStigs mapping to this newStig, keeping the first pass for evaluation migration
+        const uniqueOldStigs = new Map<number, Stig>();
+        for (const m of stigMappings) {
+          uniqueOldStigs.set(m.oldStig.id, m.oldStig);
+        }
+        for (const uniqueOldStig of uniqueOldStigs.values()) {
+          await migrateEvaluation(boundaryId, uniqueOldStig, newStig, evaluationSummary);
+        }
+      }
 
       for (const migration of stigMappings) {
         await migrateAssessment(migration);
@@ -379,21 +387,10 @@ async function migrateEvaluation(
       where: { BoundaryId: boundaryId, StigId: oldStig.id },
     });
     if (oldEval) {
-      const oldItems = await EvaluationItem.findAll({
+      const obsoleteItems = await EvaluationItem.count({
         where: { EvaluationId: oldEval.id },
-        attributes: ["id"],
       });
-      summary.obsoleteCount += oldItems.length;
-
-      const oldItemIds = oldItems.map((item) => item.id);
-      if (oldItemIds.length > 0) {
-        await Milestone.destroy({
-          where: { EvaluationItemId: { [Op.in]: oldItemIds } },
-        });
-        await EvaluationItem.destroy({
-          where: { EvaluationId: oldEval.id },
-        });
-      }
+      summary.obsoleteCount += obsoleteItems;
       await oldEval.destroy();
     }
     return;
