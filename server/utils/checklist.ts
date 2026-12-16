@@ -24,7 +24,7 @@ import { findStigByStigId } from "./stigLibrary";
 export async function importChecklistV3(
   cklbData: ChecklistV3,
   systemId: number,
-): Promise<{ error: boolean; new: boolean }> {
+): Promise<{ error: boolean; new: boolean; reason?: string }> {
   // const jsonObj = await parseStringPromise(cklbData, { explicitArray: false });
 
   const system = (await System.findByPk(systemId, {
@@ -34,24 +34,33 @@ export async function importChecklistV3(
   })) as SystemInterface;
 
   try {
+    const stigLibraryId = system?.Boundary?.StigLibraryId;
+
+    if (!stigLibraryId) {
+      throw createError({
+        statusCode: 500,
+        statusMessage: "System does not have an assigned boundary STIG library",
+      });
+    }
+
+    const matchedStigs = [];
+
     for (const stigFromCkl of cklbData.stigs) {
       const cklStigId = stigFromCkl.stig_id;
-      const stigLibraryId = system?.Boundary?.StigLibraryId;
-      if (!stigLibraryId) {
-        throw createError({
-          statusCode: 500,
-          statusMessage: "System does not have an assigned boundary STIG library",
-        });
-      }
       const stigMatchingCkl = await findStigByStigId(cklStigId, stigLibraryId);
 
       if (!stigMatchingCkl) {
-        throw createError({
-          statusCode: 415,
-          statusMessage: `No STIG matching id "${cklStigId}" found in system's assigned Library`,
-        });
+        return {
+          error: true,
+          new: false,
+          reason: `No STIG matching id "${cklStigId}" found in the system's assigned library.`,
+        };
       }
 
+      matchedStigs.push({ stigFromCkl, cklStigId, stigMatchingCkl });
+    }
+
+    for (const { stigFromCkl, cklStigId, stigMatchingCkl } of matchedStigs) {
       const alreadyHasStig = await system.hasStig(stigMatchingCkl.dataValues.id);
       if (!alreadyHasStig) {
         await system.addStig(stigMatchingCkl?.dataValues.id);
@@ -156,7 +165,7 @@ export async function importChecklistV3(
     // setIfCurrentlyEmpty("targetKey", targetDataFromCkl?.TARGET_KEY);
     setIfCurrentlyEmpty("webOrDatabase", targetDataFromCkl?.is_web_database);
 
-    system.save();
+    await system.save();
     return { error: false, new: true };
   } catch (error) {
     logger.error(error);
@@ -168,7 +177,7 @@ export async function importChecklistV3(
 export async function importChecklist(
   xmlData: string,
   systemId: number,
-): Promise<{ error: boolean; new: boolean }> {
+): Promise<{ error: boolean; new: boolean; reason?: string }> {
   const jsonObj = await parseStringPromise(xmlData, { explicitArray: false });
 
   const system = (await System.findByPk(systemId, {
@@ -185,6 +194,31 @@ export async function importChecklist(
   }
 
   try {
+    const matchedStigs = [];
+
+    for (const stigFromCkl of stigArrayFromCkl) {
+      const cklStigId = getSI_DataByName(stigFromCkl.STIG_INFO.SI_DATA, "stigid");
+
+      if (!cklStigId) {
+        return {
+          error: true,
+          new: false,
+          reason: "No STIG ID found in the checklist.",
+        };
+      }
+
+      const stigMatchingCkl = await findStigByStigId(cklStigId, stigLibraryId);
+
+      if (!stigMatchingCkl) {
+        return {
+          error: true,
+          new: false,
+          reason: `No STIG matching id "${cklStigId}" found in the system's assigned library.`,
+        };
+      }
+
+      matchedStigs.push({ stigFromCkl, cklStigId, stigMatchingCkl });
+    }
     const setIfCurrentlyEmpty = (key, newValue) => {
       const currentValue = system.getDataValue(key);
       if (
@@ -209,23 +243,9 @@ export async function importChecklist(
     setIfCurrentlyEmpty("targetKey", assetFromCkl?.TARGET_KEY);
     setIfCurrentlyEmpty("webOrDatabase", assetFromCkl?.WEB_OR_DATABASE);
 
-    system.save();
-    for (const stigFromCkl of stigArrayFromCkl) {
-      const cklStigId = getSI_DataByName(stigFromCkl.STIG_INFO.SI_DATA, "stigid");
+    await system.save();
 
-      if (!cklStigId) {
-        throw new Error("No matching Stig for checklist found.");
-      }
-
-      const stigMatchingCkl = await findStigByStigId(cklStigId, stigLibraryId);
-
-      if (!stigMatchingCkl) {
-        throw createError({
-          statusCode: 415,
-          statusMessage: `No STIG matching id "${cklStigId}" found in system's assigned Library`,
-        });
-      }
-
+    for (const { stigFromCkl, cklStigId, stigMatchingCkl } of matchedStigs) {
       const alreadyHasStig = await system.hasStig(stigMatchingCkl.dataValues.id);
       if (!alreadyHasStig) {
         await system.addStig(stigMatchingCkl?.dataValues.id);
