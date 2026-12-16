@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
     migrated: response.migrated, 
     vulnOnly: response.vulnOnly,
     obsolete: response.obsolete,
-    unmatched: response.unmatched
+    unmatched: response.unmatched, 
     message: `User: ${user?.email} Edited Boundary STIG Baseline:"${boundary.name}" `,
   });
   return response;

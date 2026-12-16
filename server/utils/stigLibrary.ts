@@ -14,7 +14,6 @@ import {
   StigAlias,
   Evaluation,
   EvaluationItem,
-  Boundary,
   Milestone,
 } from "../../db/models";
 import { hashFile } from "./hash";
@@ -248,17 +247,16 @@ async function copyCheckResultsEvaluation(
     check.Scheduled_Completion_Date = matchingCheck.dataValues.Scheduled_Completion_Date;
     check.Milestone_Changes = matchingCheck.dataValues.Milestone_Changes;
     check.Poam_Comments = matchingCheck.dataValues.Poam_Comments;
-    if (matchType === "vuln") {
-      const existingComment = matchingCheck.dataValues.Poam_Comments?.trim() ?? '';
-      if (hasContent) {
+    if (matchType === "vuln" && hasContent) {
+      const existingComment = matchingCheck.dataValues.Poam_Comments?.trim() ?? "";
+      if (existingComment) {
         check.Poam_Comments = existingComment.startsWith(MIGRATION_PREFIX)
           ? existingComment
           : `${MIGRATION_PREFIX} ${existingComment}`;
+      } else {
+        check.Poam_Comments = MIGRATION_PREFIX;
       }
-
-      if (hasContent) {
-        vulnOnlyCount++;
-      }
+      vulnOnlyCount++;
     }
 
     check.Mitigations = matchingCheck.dataValues.Mitigations;
@@ -289,26 +287,26 @@ async function copyCheckResultsEvaluation(
 
 async function migrateAssessment(
   boundaryId: number,
-  migration: AssessmentMigration,
-): Promise<void> {
+  migration: StigMapping,
+): Promise<boolean> {
   const { system, oldStig, newStig } = migration;
-  if (oldStig && newStig && oldStig.id === newStig.id) return;
   if (newStig && oldStig.id === newStig.id) {
     return false;
   }
-  if (!oldStig && !newStig) return;
+  if (!oldStig && !newStig) return false;
 
   // Before, so a failure partway still leaves a newer lastUpdate. After, so a poll that
   // ran between the two sees the finished change as newer.
   await touchSystem(system.id);
-  await dropOrReplaceAssessment(boundaryId, migration);
+  const changed = await dropOrReplaceAssessment(boundaryId, migration);
   await touchSystem(system.id);
+  return changed;
 }
 
 async function dropOrReplaceAssessment(
   boundaryId: number,
-  { system, assessment, oldStig, newStig }: AssessmentMigration,
-): Promise<void> {
+  { system, oldStig, newStig }: StigMapping,
+): Promise<boolean> {
   const oldAssessment = await Assessment.findOne({
     where: {
       SystemId: system.id,
@@ -380,23 +378,16 @@ export const migrateBoundary = async (
       );
     }
 
-    try {
-      for await (const migration of mappings) {
-        if (migration.newStig && migration.oldStig.id === migration.newStig.id) continue;
-        const migrated = await migrateAssessment(boundaryId, migration);
-        if (!migrated) continue;
-          if (newStig) {
-          await system.addStig(newStig);
-        }
-        await system.removeStig(oldStig);
-        }
-        return { results: "Success" };
-    } catch (error) {
-      logger.error(error);
-      throw createError({
-        statusCode: 400,
-        statusMessage: "Error with Migration",
-      });
+    for (const migration of mappings) {
+      if (migration.newStig && migration.oldStig.id === migration.newStig.id) continue;
+
+      const migrated = await migrateAssessment(boundaryId, migration);
+      if (!migrated) continue;
+
+      if (migration.newStig) {
+        await migration.system.addStig(migration.newStig);
+      }
+      await migration.system.removeStig(migration.oldStig);
     }
     return {
       results: "Success",

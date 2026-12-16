@@ -1877,7 +1877,6 @@ async function editBoundary(editData): Promise<boolean> {
       watch: false,
     });
   } catch (err) {
-    console.log("ERROR EDITING BOUNDARY", err)
     success=false
     errorObject.value = err;
     showErrorNotification.value = true;
