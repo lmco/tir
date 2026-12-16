@@ -371,10 +371,22 @@ async function migrateEvaluation(
       where: { BoundaryId: boundaryId, StigId: oldStig.id },
     });
     if (oldEval) {
-      const obsoleteItems = await EvaluationItem.count({
+      const oldItems = await EvaluationItem.findAll({
         where: { EvaluationId: oldEval.id },
+        attributes: ["id"],
       });
-      summary.obsoleteCount += obsoleteItems;
+      summary.obsoleteCount += oldItems.length;
+
+      const oldItemIds = oldItems.map((item) => item.id);
+      if (oldItemIds.length > 0) {
+        await Milestone.destroy({
+          where: { EvaluationItemId: { [Op.in]: oldItemIds } },
+        });
+        await EvaluationItem.destroy({
+          where: { EvaluationId: oldEval.id },
+        });
+      }
+      await oldEval.destroy();
     }
     return;
   }
