@@ -1,4 +1,4 @@
-ARG BASE_CONTAINER=registry1.dso.mil/ironbank/opensource/nodejs/nodejs20:20-slim
+ARG BASE_CONTAINER=registry1.dso.mil/ironbank/opensource/nodejs/nodejs24:24-npm12-yarn4-slim
 FROM $BASE_CONTAINER 
 USER root
 RUN mkdir /cert_loc && chown 1000:1000 /cert_loc
