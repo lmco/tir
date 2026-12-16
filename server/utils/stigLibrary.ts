@@ -161,6 +161,19 @@ async function copyCheckResultsEvaluation(
     ],
   });
 
+  const byRuleId = new Map<string, EvaluationItem>();
+  const byVulnNum = new Map<string, EvaluationItem>();
+  for (const oldCheck of oldChecks) {
+    const ruleId = oldCheck.StigDatum?.rule_id;
+    if (ruleId && !byRuleId.has(ruleId)) {
+      byRuleId.set(ruleId, oldCheck);
+    }
+    const vulnNum = oldCheck.StigDatum?.vuln_num;
+    if (vulnNum && !byVulnNum.has(vulnNum)) {
+      byVulnNum.set(vulnNum, oldCheck);
+    }
+  }
+
   const MIGRATION_PREFIX = "[THIS EVALUATION HAS BEEN MIGRATED, PLEASE VERIFY ACCURACY]";
   const matchedOldCheckIds = new Set<number>();
 
@@ -170,7 +183,18 @@ async function copyCheckResultsEvaluation(
   let skippedCount = 0;
 
   for (const check of newChecks) {
-    const { match: matchingCheck, matchType } = findMatchEval(check, oldChecks);
+    const targetRuleId = check.StigDatum?.rule_id;
+    const targetVulnNum = check.StigDatum?.vuln_num;
+
+    const ruleMatch = targetRuleId ? byRuleId.get(targetRuleId) : undefined;
+    const vulnMatch = !ruleMatch && targetVulnNum ? byVulnNum.get(targetVulnNum) : undefined;
+    const matchingCheck = ruleMatch ?? vulnMatch;
+    const matchType: EvalMatchResult["matchType"] = ruleMatch
+      ? "rule"
+      : vulnMatch
+        ? "vuln"
+        : "none";
+
     if (!matchingCheck || matchType === "none") {
       unmatchedCount++;
       continue;
@@ -184,6 +208,10 @@ async function copyCheckResultsEvaluation(
       if (hasContent) {
         skippedCount++;
       }
+      continue;
+    }
+
+    if (!hasContent) {
       continue;
     }
 
@@ -213,7 +241,7 @@ async function copyCheckResultsEvaluation(
     check.Milestone_Changes = matchingCheck.dataValues.Milestone_Changes;
     check.Poam_Comments = matchingCheck.dataValues.Poam_Comments;
 
-    if (matchType === "vuln" && hasContent) {
+    if (matchType === "vuln") {
       const existingComment = matchingCheck.dataValues.Poam_Comments?.trim() ?? "";
       if (existingComment) {
         check.Poam_Comments = existingComment.startsWith(MIGRATION_PREFIX)
@@ -237,9 +265,7 @@ async function copyCheckResultsEvaluation(
     check.EvaluationId = newEvaluationId;
     await check.save();
 
-    if (hasContent) {
-      copiedCount++;
-    }
+    copiedCount++;
   }
 
   const obsoleteCount = oldChecks.filter((oldCheck) => !matchedOldCheckIds.has(oldCheck.id)).length;
@@ -340,7 +366,6 @@ export const migrateBoundary = async (
       if (!newStig) {
         await migrateEvaluation(boundaryId, oldStig, null, evaluationSummary);
       } else {
-        // Deduplicate oldStigs mapping to this newStig, keeping the first pass for evaluation migration
         const uniqueOldStigs = new Map<number, Stig>();
         for (const m of stigMappings) {
           uniqueOldStigs.set(m.oldStig.id, m.oldStig);
