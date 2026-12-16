@@ -731,10 +731,9 @@ const nessusDownload = async () => {
   ] as const;
 
   const queryParams = new URLSearchParams();
-  queryParams.append("BoundaryId", boundaryId);
   queryParams.append("selectedHeaders", selectedHeaders);
   await downloadBlob(
-    `/api/boundaries/nessus?${queryParams}`,
+    `/api/boundaries/${encodeURIComponent(boundaryId)}/exports/nessus?${queryParams}`,
     `${boundaryName}_NessusExport.csv`,
     "Nessus",
   );

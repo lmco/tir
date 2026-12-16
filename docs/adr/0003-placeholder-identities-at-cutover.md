@@ -8,15 +8,15 @@ decision-makers: Mark Rivera
 
 ## Context and Problem Statement
 
-ADR 0001 moves login onto an Identity table resolved by provider and external
-key. Like ADR 0001, this ADR takes as its starting point main after
+ADR 0001 moves external login onto an Identity table resolved by provider and
+external key. Like ADR 0001, this ADR takes as its starting point main after
 lmco/tir#14.
 
 The external keys are not stored today. OIDC checks the subject and discards
 it, LDAP binds with the DN, OAuth keeps no account id, and each then finds the
-User by email. No release separates lmco/tir#14 from Phase 1, so no deployment
-has a period in which the keys could be collected first. So the Phase 1
-migration cannot fill the keys in, and without a bridge every existing
+User by email. No deployed release separates lmco/tir#14 from Phase 1, so no
+deployment has a period in which the keys could be collected first. So the
+Phase 1 migration cannot fill the keys in, and without a bridge every existing
 external user would arrive after the cutover as an unrecognised identity. ADR
 0001 would then ask each of them to sign in with an existing credential, which
 an account with only an external login does not have. The same gap exists
@@ -49,16 +49,19 @@ because it carries every working login across the cutover, trusts an email
 match for a single login instead of indefinitely, and leaves a recovery that
 does not depend on the person being able to sign in.
 
-The migration creates a local Identity for each User with a stored password
-and, for each User whose sign-in method is an external one, a placeholder
-Identity for that method holding the User's email at migration and no key. The
-sign-in method is the account's single method under ADR 0004, which keeps it
-in the `creationMethod` column, changes it only through the method switch, and
+The migration creates a local Identity for each User with a readable stored
+password and, for each User whose sign-in method is an external one, a
+placeholder Identity for that method holding the User's email at migration and
+no key. A stored password the migration cannot read, one with no salt or one
+that is not a hash TIR writes, does not sign in today either. It is not
+carried over, and the migration logs and flags the account. The sign-in method
+is the account's single method under ADR 0004, which keeps it in the
+`creationMethod` column, changes it only through the method switch, and
 refuses a login through any other method. Without that rule the column would
 only say how the account was created. ADR 0004 also keeps a stored password
 working as a local fallback after a switch away from Local, until the first
-login through the new method clears it, so a local Identity for every stored
-password carries over what works at the cutover.
+login through the new method clears it, so a local Identity for every readable
+stored password carries over what works at the cutover.
 
 Nothing records which provider an account uses, so a placeholder is pinned to
 the providers of its method that are enabled when the migration runs, a single
@@ -77,24 +80,25 @@ differs. Addresses are compared exactly, case included, as today's lookup and
 the unique `email` column do, here and for the reservation below. Where the
 provider's verified-email setting from lmco/tir#14 is on, an address the
 provider reports as unverified binds nothing. An address the provider says
-nothing about is accepted, as it is at sign-in today. This is the one place a
-login is tied to a User by email. When no provider of an account's method is
-enabled at migration, no placeholder is created. The migration logs and flags
-every account it leaves without an Identity, so the operator can see who will
-need help signing in. That is an account with no stored password whose method
-either has no enabled provider or is Local, which ADR 0004 allows after a
-switch to Local until a password is set. An Admin attaches an Identity to such
-an account as to any User (ADR 0001), an Admin's account included.
+nothing about is accepted, as it is at sign-in today. This is the one place an
+external login is tied to a User by email. When no provider of an account's
+method is enabled at migration, no placeholder is created. The migration logs
+and flags every account it leaves without an Identity, so the operator can see
+who will need help signing in. That is an account with no readable stored
+password whose method either has no enabled provider or is Local, which ADR
+0004 allows after a switch to Local until a password is set. An Admin attaches
+an Identity to such an account as to any User (ADR 0001), an Admin's account
+included.
 
 The migration also logs and flags every provider it pins a placeholder to
 whose verified-email setting is off, and every LDAP provider it pins one to,
 because a placeholder at such a provider binds on an address the provider has
 not verified. The flag arrives with the cutover and not ahead of it, because
-the verified-email setting comes in the same upgrade and no earlier release
-exists in which to set it. Acting on it is the operator's first step after the
-upgrade: turn the setting on, or confirm that users of the directory cannot
-edit their own mail attribute. Until then a placeholder at a flagged provider
-can be bound on an unverified address.
+the verified-email setting comes in the same upgrade and no earlier release is
+deployed in which to set it. Acting on it is the operator's first step after
+the upgrade: turn the setting on, or confirm that users of the directory
+cannot edit their own mail attribute. Until then a placeholder at a flagged
+provider can be bound on an unverified address.
 
 An email must never name two accounts at a login. An address held by a
 placeholder is reserved for as long as the placeholder exists, bound or not,
@@ -148,25 +152,33 @@ paragraph describes.
 
 A wrongly bound person holds the account until the reset and can use it as its
 owner would. The reset therefore also undoes what it mechanically can. It
-removes every Identity connected to the account since the bind, ends the
-account's sessions, revokes every API token created since the bind, and clears
-a local password set since the bind, so that it has to be set again. A local
-Identity that existed before the bind is kept. If its password was changed
-since the bind it is kept without one, and until one is set it does not count
-as a working Identity for the lockout guard or the last-working-Identity rule
-(ADR 0001). Every Identity added since the bind is removed, whoever attached
-it and also when a merge moved it onto the account, unless the resetting Admin
-chooses to keep it. They would keep the corrected placeholder that releases an
-address collision, and the logins of a person whose account was rightly merged
-in, who would otherwise be left with none. Nothing is kept on the word of
-another Admin account, because a wrongly bound person on an Admin's account
-can create one and can run a merge. It goes by time and not by which session
-made the change, because a wrongly bound person can connect a second login and
-carry on through that one. Anything the owner added in that window goes too
-and can be added again. It does not undo other edits made since the bind, such
-as a changed `primaryEmail` or an Identity that was removed. The audit entry
-lists them for the resetting Admin, and the owner gets back in by binding the
-placeholder again.
+removes every external Identity connected to the account since the bind, ends
+the account's sessions, revokes every API token created since the bind, and
+clears a local password set since the bind, so that it has to be set again. A
+local Identity is always kept, so that the account keeps one row to set a new
+password on and nothing the wrong person set survives. One that existed before
+the bind keeps its password unless that was set since the bind. One added
+since the bind is kept without its password, and the resetting Admin is not
+asked whether to keep it. Until a password is set, a local Identity without
+one does not count as a working Identity for the lockout guard or the
+last-working-Identity rule (ADR 0001). Every external Identity added since the
+bind is removed, whoever attached it and also when a merge moved it onto the
+account, unless the resetting Admin chooses to keep it. They would keep the
+corrected placeholder that releases an address collision, and the logins of a
+person whose account was rightly merged in, who would otherwise be left with
+none. Nothing is kept on the word of another Admin account, because a wrongly
+bound person on an Admin's account can create one and can run a merge. It goes
+by time and not by which session made the change, because a wrongly bound
+person can connect a second login and carry on through that one. Anything the
+owner added in that window goes too and can be added again. A placeholder an
+Admin added after the bind is an Identity added since the bind even if a login
+bound it later: the resetting Admin sees it and can keep it, and otherwise it
+goes. A placeholder that existed before the bind and was first bound after it
+cannot yet be offered that way, so while one exists the reset is refused rather
+than remove it or leave it bound (lmco/tir#192). The reset does not undo other
+edits made since the bind, such as a changed `primaryEmail` or an Identity that
+was removed. The audit entry lists them for the resetting Admin, and the owner
+gets back in by binding the placeholder again.
 
 An Admin cannot know a person's subject or DN in advance, so attaching an
 external Identity under ADR 0001 means choosing a provider and entering the
@@ -177,15 +189,21 @@ included. With the create switch off, this is how the person's first login
 through their provider reaches the account the Admin made.
 
 For the lockout guard and the last-working-Identity rule in ADR 0001, an
-unbound placeholder counts as a working Identity at every provider in its pin,
-and a retired merge source is not a live account. An unbound placeholder that
-a merge moved does not count, since it binds only after a sign-in with another
-of the target's credentials and so cannot be the account's only way in.
+unbound placeholder counts as a working Identity at every provider in its pin
+that exists and is enabled, and a retired merge source is not a live account.
+An unbound placeholder that a merge moved does not count, since it binds only
+after a sign-in with another of the target's credentials and so cannot be the
+account's only way in. The lockout guard judges a reset without the placeholder
+being reset, whoever performs it, because the key it clears is refused from then
+on and nobody else may be able to bind it.
 
 ### Consequences
 
 - Good, because every external login that works before the cutover works after
   it without the person doing anything.
+  An LDAP entry that exposes neither `objectGUID` nor `entryUUID` to the bind
+  account is the exception. It cannot sign in after the cutover until the
+  directory exposes one.
 - Good, because after the first bind the stable key decides, so an address the
   provider later gives to someone else does not inherit the account.
 - Bad, because the bind trusts a matching email from a pinned provider and
@@ -237,11 +255,17 @@ of the target's credentials and so cannot be the account's only way in.
   address in place of the made-up one before that account's first login after
   the cutover. The other is its address colliding with another User's, which
   no action these ADRs allow produces. The third is a wrong first bind on that
-  Admin's placeholder, since only another Admin can reset it. With a second
-  Admin each is fixed, by attaching a login or by the reset. For a sole Admin
-  an operator correcting the row in the database is the interim answer.
+  Admin's placeholder, which leaves the wrongly bound person holding the only
+  Admin session, when that person takes neither of the steps below. With a
+  second Admin each is fixed, by attaching a login or by the reset. Since the
+  lockout guard does not count the placeholder being reset, the only Admin who
+  can sign in and would have no other working Identity left after the reset
+  cannot reset their own placeholder either, and has to make a second Admin, or
+  give the account another working sign-in, first. For a sole Admin an
+  operator correcting the row in the database is the interim answer.
 - Bad, because a reset cannot give back what a wrongly bound person changed or
-  removed by hand, and it also removes what the owner added since the bind.
+  removed by hand, and it also removes or clears what the owner added since
+  the bind.
   It lists the edits in the audit entry and leaves them to the owner and the
   resetting Admin.
 
@@ -260,11 +284,12 @@ of the target's credentials and so cannot be the account's only way in.
   placeholder is pinned to it.
 - The migration log names every provider that has a placeholder pinned to it
   and either has its verified-email setting off or is an LDAP provider.
-- Every User with a stored password holds a local Identity after the
-  migration.
+- Every User with a readable stored password holds a local Identity after the
+  migration. An unreadable one is not carried over, and the migration logs and
+  flags the account.
 - No placeholder is created for an account whose method had no enabled
   provider at migration. The migration logs every account it leaves with no
-  Identity, including a Local account with no stored password.
+  Identity, including a Local account with no readable stored password.
 - An Admin resetting a bound placeholder clears its key, bound provider and
   stored claims and writes an audit entry, on an Admin's account as on any
   other. It does not change the global role, and it changes no password except
@@ -285,17 +310,19 @@ of the target's credentials and so cannot be the account's only way in.
 - A User cannot remove an Identity that began as a placeholder from the
   profile page, bound or not. An Admin can, on any account but their own.
 - After a reset, the key that was cleared cannot bind the placeholder again. A
-  local Identity that existed before the bind is kept, with its password
-  unchanged unless that was set since the bind. One whose password was cleared
-  does not count as a working Identity until a password is set. A reset that
-  would leave no Admin who can sign in is refused (ADR 0001).
-- A reset removes every Identity connected to the account since the placeholder
-  bound, including one connected through a login that was itself connected
-  since then, ends the account's sessions, revokes the API tokens created
-  since then, clears a local password set since then, and lists the other
-  edits made since then in its audit entry. An Identity added since then, one
-  a merge moved onto the account included, is kept only when the resetting
-  Admin chooses it.
+  local Identity is always kept. One that existed before the bind keeps its
+  password unless that was set since the bind, and one added since the bind is
+  kept without its password and is not offered to the resetting Admin to keep.
+  One whose password was cleared does not count as a working Identity until a
+  password is set. A reset that would leave no Admin who can sign in, not
+  counting the placeholder being reset, is refused (ADR 0001).
+- A reset removes every external Identity connected to the account since the
+  placeholder bound, including one connected through a login that was itself
+  connected since then, ends the account's sessions, revokes the API tokens
+  created since then, clears a local password set since then, and lists the
+  other edits made since then in its audit entry. An external Identity added
+  since then, one a merge moved onto the account included, is kept only when
+  the resetting Admin chooses it.
 - A login that resolves to no Identity, binds nothing and presents an address a
   placeholder holds creates no account and is asked to sign in to that
   placeholder's User. Local sign-up with such an address is refused.
@@ -308,7 +335,7 @@ of the target's credentials and so cannot be the account's only way in.
   have one attached by an Admin.
 - For the lockout guard and the last-working-Identity rule in ADR 0001, an
   unbound placeholder counts as a working Identity at every provider in its
-  pin, unless a merge moved it.
+  pin that exists and is enabled, unless a merge moved it.
 
 ## Pros and Cons of the Options
 
@@ -339,5 +366,5 @@ Bridge for Phase 1 of ADR 0001. Reads the sign-in method that ADR 0004 defines.
 
 Recording the external key at each login ahead of Phase 1 would let the
 migration fill in real keys and leave placeholders only for accounts that did
-not sign in. It was left out because no release separates lmco/tir#14 from
-Phase 1, so no deployment would collect any.
+not sign in. It was left out because no deployed release separates lmco/tir#14
+from Phase 1, so no deployment would collect any.

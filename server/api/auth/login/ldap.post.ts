@@ -1,5 +1,6 @@
 import { H3Error } from "h3";
 import { getAuthServiceManager } from "~/server/auth/authServiceManager";
+import { ConnectPromptError } from "~/server/auth/connectPromptError";
 
 export default defineEventHandler(async (event) => {
   const { credentials } = await readBody(event);
@@ -27,11 +28,15 @@ export default defineEventHandler(async (event) => {
     const ldapProvider = authService.getProvider(`ldap:${providerId}`);
     const result = await ldapProvider.authenticate(event, credentials);
 
-    if (!result) {
-      throw new H3Error("Invalid LDAP credentials");
-    }
+    if (!result) return { success: false, message: "Invalid LDAP credentials" };
 
-    return { success: true, message: "Authenticated via LDAP", sessionId: result.sessionId, userId: result.user.id };
+    return {
+      success: true,
+      message: "Authenticated via LDAP",
+      sessionId: result.sessionId,
+      userId: result.user.id,
+      connect: result.connect,
+    };
   } catch (error) {
     let errorMessage = "An unknown error occurred";
     if (error instanceof H3Error) {
@@ -40,6 +45,10 @@ export default defineEventHandler(async (event) => {
       errorMessage = error.message;
     }
     logger.error({ service: "auth", message: `LDAP Authentication error: ${errorMessage}` });
-    return { success: false, message: errorMessage };
+    return {
+      success: false,
+      message: errorMessage,
+      connectPending: error instanceof ConnectPromptError,
+    };
   }
 });

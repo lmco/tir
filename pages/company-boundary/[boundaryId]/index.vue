@@ -318,11 +318,19 @@
                   </h1>
                 </div>
               </div>
-              <div
-                class="order-first flex-none rounded-full bg-indigo-400/10 px-2 py-1 text-xs font-medium text-indigo-400 ring-1 ring-inset ring-indigo-400/30 sm:order-none"
+              <button
+                type="button"
+                :class="[
+                  isFavorite
+                    ? 'bg-yellow-400/10 text-yellow-500 ring-yellow-400/30'
+                    : 'bg-gray-400/10 text-gray-500 ring-gray-400/30 dark:text-gray-400',
+                  'order-first flex items-center gap-x-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset sm:order-none',
+                ]"
+                @click="toggleFavorite"
               >
-                Production
-              </div>
+                <StarIcon :class="[isFavorite ? 'fill-current' : '', 'h-4 w-4']" />
+                {{ isFavorite ? "Favorited" : "Favorite" }}
+              </button>
             </div>
 
             <!-- Stats -->
@@ -1460,6 +1468,7 @@ import {
   Cog6ToothIcon,
   ArrowDownTrayIcon,
   ArrowUpTrayIcon,
+  StarIcon
 } from "@heroicons/vue/24/outline";
 import inflection from "inflection";
 import { ref } from "vue";
@@ -1471,6 +1480,16 @@ import type { BoundarySumary, SystemEntry } from "~/types/boundarySummary";
 
 definePageMeta({
   middleware: ["member-access"],
+});
+
+onMounted(async () => {
+  try {
+  await loadFavorites();
+} catch (err) {
+  errorObject.value = err;
+  showErrorNotification.value = true;
+  setTimeout(() => (showErrorNotification.value = false), 6000);
+}
 });
 const id = useId();
 // const storeID = useIdStorageStore();
@@ -1523,6 +1542,40 @@ const roles = Object.keys(SystemRoles).map((key) => ({
   id: key,
   name: SystemRoles[key as keyof typeof SystemRoles],
 }));
+
+const favorites = ref();
+
+let latestFavoritesRequest = 0;
+const loadFavorites = async () => {
+  const request = ++latestFavoritesRequest;
+  const response = await $fetch("/api/favorites/list");
+  if (request === latestFavoritesRequest) {
+    favorites.value = response;
+  }
+};
+
+const isFavorite = computed(() => {
+  if (!favorites.value) {
+    return false;
+  }
+
+  return favorites.value.FavoriteBoundaries.some(
+    (boundary: { id: number; }) => boundary.id === Number(boundaryId),
+  );
+});
+
+const toggleFavorite = async () => {
+  try {
+    const method = isFavorite.value ? "DELETE" : "POST";
+    await $fetch(`/api/favorites/boundaries/${boundaryId}`, { method });
+    await loadFavorites();
+  } catch (err) {
+    errorObject.value = err;
+    showErrorNotification.value = true;
+    setTimeout(() => (showErrorNotification.value = false), 6000);
+  }
+};
+
 
 const hoverItems = [
   { name: "NotAFinding", text: "Not a Finding", color: "green" },

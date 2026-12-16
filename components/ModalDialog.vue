@@ -60,7 +60,7 @@
               <div class="mt-5 sm:mt-4 sm:flex sm:flex-row-reverse">
                 <button
                   type="button"
-                  :disabled="busy"
+                  :disabled="busy || disabled"
                   class="inline-flex w-full justify-center rounded-md px-3 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50 sm:ml-3 sm:w-auto"
                   :class="danger ? 'bg-red-600 hover:bg-red-500' : 'bg-indigo-600 hover:bg-indigo-500'"
                   @click="$emit('confirm', showInput ? inputText : undefined)"
@@ -97,6 +97,7 @@ const props = defineProps({
   cancelText: { type: String, default: "Cancel" },
   danger: { type: Boolean, default: false },
   busy: { type: Boolean, default: false },
+  disabled: { type: Boolean, default: false },
   showInput: { type: Boolean, default: false },
   initialValue: { type: String, default: "" },
   placeholder: { type: String, default: "" },

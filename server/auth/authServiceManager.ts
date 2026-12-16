@@ -1,6 +1,7 @@
 import type { H3Event } from "h3";
 import { AuthProvider } from "./authProvider";
 import { authProviderRegistry } from "./authProviderRegistry";
+import { ProviderNotActiveError } from "./loginRefusal";
 import { type AuthConfig } from "~/types/auth";
 import { getRawConfigValue } from "~/server/utils/config/tirConfig";
 import { hasEnabledProvider } from "~/server/utils/config/authConfig";
@@ -66,7 +67,7 @@ export class AuthService {
   getProvider(key: string): AuthProvider {
     const provider = this.providers.get(key);
     if (!provider) {
-      throw new Error(`Auth provider '${key}' not found or not active`);
+      throw new ProviderNotActiveError(`Auth provider '${key}' not found or not active`);
     }
     return provider;
   }

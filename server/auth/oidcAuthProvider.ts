@@ -1,11 +1,30 @@
 import { webcrypto } from "crypto";
 import https from "node:https";
 import http from "node:http";
-import { H3Error } from "h3";
-import { AuthProvider, assertEmailVerified } from "./authProvider";
+import { AuthProvider, emailVerifiedClaim, testLoginWarning } from "./authProvider";
 import type { TestLoginResult } from "./authProvider";
 import { GroupClaimExtractor } from "./groupClaimExtractor";
+import { LoginRefusedError, ProviderUnreachableError } from "./loginRefusal";
+import { redirectState, type RedirectPurpose } from "./redirectState";
 import type { AuthEvent, OIDCProviderConfig } from "~/types/auth";
+
+const UNREACHABLE_CODES = new Set([
+  "OAUTH_TIMEOUT",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+]);
+
+function isNetworkFailure(error: any): boolean {
+  if (error instanceof TypeError && error.message === "fetch failed") return true;
+  return [error, error?.cause].some(
+    (failure) => UNREACHABLE_CODES.has(failure?.code) || typeof failure?.syscall === "string",
+  );
+}
 
 function insecureFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const url = input instanceof Request ? input.url : input.toString();
@@ -109,12 +128,13 @@ export class OIDCAuthProvider extends AuthProvider {
         cause: error.cause?.message,
         issuerUrl: issuerUrl.href,
       });
-      throw error;
+      if (!isNetworkFailure(error)) throw error;
+      throw new ProviderUnreachableError(error.message, { cause: error });
     }
     return this.cachedMetadata;
   }
 
-  async authenticate(event: AuthEvent, _credentials: any) {
+  async authenticate(event: AuthEvent, credentials?: { purpose?: RedirectPurpose }) {
     const client = await import("openid-client");
     const config = this.config;
 
@@ -125,7 +145,7 @@ export class OIDCAuthProvider extends AuthProvider {
     const codeVerifier = client.randomPKCECodeVerifier();
     const codeChallenge = await client.calculatePKCECodeChallenge(codeVerifier);
     // Full provider key encoded in state so the callback can dispatch without family-specific logic
-    const state = `oidc:${config.id}~${randomState}`;
+    const state = redirectState(`oidc:${config.id}`, randomState, credentials?.purpose);
 
     const scopeAdditions = this.extractor.buildScopeAdditions();
     const scope = ["openid", "profile", "email", ...scopeAdditions].join(" ");
@@ -181,6 +201,7 @@ export class OIDCAuthProvider extends AuthProvider {
           message: `Token exchange headers: ${JSON.stringify(error.response.headers)}`,
         });
       }
+      if (isNetworkFailure(error)) throw new ProviderUnreachableError("Token exchange failed.", { cause: error });
       throw new Error("Token exchange failed.");
     }
 
@@ -206,29 +227,53 @@ export class OIDCAuthProvider extends AuthProvider {
     const email = String(idTokenClaims.email ?? "");
     const firstName = String(idTokenClaims.given_name || "Unknown");
     const lastName = String(idTokenClaims.family_name || "Unknown");
+    const name = typeof idTokenClaims.name === "string" ? idTokenClaims.name : null;
+    const emailVerified = emailVerifiedClaim(idTokenClaims);
 
-    if (!email) throw new Error("ID token is missing an email claim.");
-    assertEmailVerified(idTokenClaims, config.requireVerifiedEmail);
-
-    return { email, firstName, lastName, groups, userRoleId };
+    return { sub, email, emailVerified, firstName, lastName, name, groups, userRoleId };
   }
 
   async handleCallback(event: AuthEvent) {
     const config = this.config;
-    const { email, firstName, lastName, userRoleId } = await this.resolveFromTokens(event);
+    const resolved = await this.resolveFromTokens(event).catch(async (error) => {
+      await this.auditRefusedLogin(event, "oidc", "callback rejected", "", {
+        cause: error.message,
+      });
+      throw error;
+    });
+    const { sub, userRoleId, ...profile } = resolved;
 
     if ((config.groupMappings || "").length > 0 && !userRoleId) {
-      throw new H3Error("Unauthorized: You do not belong to any permitted groups.");
+      await this.auditRefusedLogin(event, "oidc", "not in a permitted group", profile.email);
+      throw new LoginRefusedError("notInPermittedGroup");
     }
 
-    return this.finalizeLogin(event, { email, firstName, lastName }, "oidc", userRoleId);
+    const login = {
+      kind: "oidc" as const,
+      providerUid: config.uid ?? "",
+      externalKey: sub,
+      grantedRoleId: userRoleId,
+      ...profile,
+    };
+    const { requireVerifiedEmail, createAccounts } = config;
+    return this.finalizeLogin(event, login, { requireVerifiedEmail, createAccounts });
   }
 
   async handleTestCallback(event: AuthEvent): Promise<TestLoginResult> {
     const config = this.config;
-    const { email, firstName, lastName, groups, userRoleId } = await this.resolveFromTokens(event);
+    const { email, emailVerified, firstName, lastName, groups, userRoleId } =
+      await this.resolveFromTokens(event);
     const denied = (config.groupMappings || "").length > 0 && userRoleId === null;
 
-    return { providerId: config.id, email, firstName, lastName, groups, userRoleId, denied };
+    return {
+      providerId: config.id,
+      email,
+      firstName,
+      lastName,
+      groups,
+      userRoleId,
+      denied,
+      warning: testLoginWarning({ email, emailVerified }, config.requireVerifiedEmail),
+    };
   }
 }

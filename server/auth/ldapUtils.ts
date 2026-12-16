@@ -48,6 +48,38 @@ export function escapeFilter(value: string): string {
     .replaceAll("*", String.raw`\2a`);
 }
 
+const OBJECT_GUID = "objectGUID";
+const GUID_LENGTH = 16;
+const PRINTABLE = /^[\x20-\x7E]+$/;
+
+export function directoryKeyAttribute(template: string): string {
+  return template === "msad" ? OBJECT_GUID : "entryUUID";
+}
+
+const reversedHex = (bytes: Buffer) => Buffer.from(bytes).reverse().toString("hex");
+
+function guidString(guid: Buffer): string {
+  return [
+    reversedHex(guid.subarray(0, 4)),
+    reversedHex(guid.subarray(4, 6)),
+    reversedHex(guid.subarray(6, 8)),
+    guid.subarray(8, 10).toString("hex"),
+    guid.subarray(10, 16).toString("hex"),
+  ].join("-");
+}
+
+export function directoryKey(entry: Record<string, unknown>, attribute: string): string | null {
+  const name = Object.keys(entry).find((key) => key.toLowerCase() === attribute.toLowerCase());
+  const values = name === undefined ? [] : [entry[name]].flat();
+  if (values.length !== 1) return null;
+  const [value] = values;
+  if (attribute === OBJECT_GUID) {
+    return Buffer.isBuffer(value) && value.length === GUID_LENGTH ? guidString(value) : null;
+  }
+  const text = Buffer.isBuffer(value) ? value.toString("utf8") : value;
+  return typeof text === "string" && PRINTABLE.test(text) ? text : null;
+}
+
 export function firstAttr(val: unknown, fallback = ""): string {
   if (Array.isArray(val)) return (val[0] as string) || fallback;
   return (val as string) || fallback;

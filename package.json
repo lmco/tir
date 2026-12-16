@@ -1,6 +1,6 @@
 {
   "name": "tir",
-  "version": "0.10.4",
+  "version": "0.11.1",
   "build": "2024-08-191T15:00:00.000+00:00",
   "private": true,
   "type": "module",
@@ -83,10 +83,14 @@
     "winston-syslog": "^2.7.0",
     "xml2js": "^0.6.2",
     "yauzl": "^3.4.0",
-    "yazl": "^3.3.1"
+    "yazl": "^3.3.1",
+    "zod": "^4.3.6"
   },
   "overrides": {
-    "@parcel/watcher": "2.1.0"
+    "@parcel/watcher": "2.1.0",
+    "@nuxt/ui": {
+      "zod": "$zod"
+    }
   },
   "engines": {
     "node": "^22"
