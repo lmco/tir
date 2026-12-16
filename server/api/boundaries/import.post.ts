@@ -25,6 +25,7 @@ import {
 import { System } from "../../../db/models/system";
 import { Stig } from "../../../db/models/stig";
 import { StigData } from "../../../db/models/stigData";
+import { createControlRecordsForPolicyDocument } from "../../utils/controls";
 import { StigOverride } from "~/db/models/stigOverride";
 import { BoundaryLookup, BoundaryExportObject } from "../../utils/exporter";
 import { latestOverridesForSystem } from "../../utils/stigOverrideImport";
@@ -491,6 +492,7 @@ export default defineEventHandler(async (event) => {
                 }
               }
             }
+            await createControlRecordsForPolicyDocument(ExistingBoundary.id, PolicyDocumentId);
             console.log("Finished importing boundary");
             return ExistingBoundary;
           } catch (err) {
