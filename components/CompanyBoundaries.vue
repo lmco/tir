@@ -1845,8 +1845,8 @@ async function changeStigLibrary() {
   });
   const success = await editBoundary(editData.value);
   if (success) {
-    result.message = "STIG migration completed successfully. Migrated: " + result.migrated + " total items. " +
-        "Note: Of those migrated items, " + result.vulnOnly + " items were matched only by vuln_num. " + result.unmatched + " items were unmatched, " + result.obsolete + " items are obsolete, and " + result.skipped + "items were skipped."
+    result.message = "STIG migration completed successfully. Migrated: " + result.migrated + " items with migrated data. " +
+        "Note: Of those migrated items, " + result.vulnOnly + " items were matched only by vuln_num. " + result.unmatched + " items were unmatched, " + result.obsolete + " items are obsolete, and " + result.skipped + " items were skipped."
   }
   return { success, result };
 }

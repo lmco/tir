@@ -391,7 +391,6 @@ async function migrateEvaluation(
         where: { EvaluationId: oldEval.id },
       });
       summary.obsoleteCount += obsoleteItems;
-      await oldEval.destroy();
     }
     return;
   }
