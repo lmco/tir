@@ -50,8 +50,8 @@ gh workflow run destroy.yml --ref main -f name=pr-247
 
 `deploy.yml` builds the image on a GitHub-hosted runner with the `Dockerfile` here and pushes
 it to `ghcr.io/<owner>/tir`, tagged by commit and by slot. The runner receives the digest, so
-every new build rolls. The Dockerfile replaces the Iron Bank base with `node:22-slim` and
-compiles native modules (libxmljs has no Node 22 prebuilt) in a throwaway build stage.
+every new build rolls. The Dockerfile replaces the Iron Bank base with `node:24-slim` and
+installs dependencies in a throwaway build stage.
 
 ## Runner contract
 

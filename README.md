@@ -19,7 +19,7 @@ Tir is a Armenian god of wisdom and the namesake of the TIR (Test Ingest Resposi
 
 ### Prerequisites:
 
-- node v18+
+- node v24
 
 ### Clone repo
 
