@@ -129,6 +129,7 @@ export type EvaluationMigrationSummary = {
   vulnOnlyMigratedCount: number;
   newUnmatchedCount: number;
   obsoleteCount: number;
+  skippedCount: number;
 };
 
 async function copyCheckResultsEvaluation(
@@ -144,7 +145,7 @@ async function copyCheckResultsEvaluation(
       stigInclude,
       {
         model: Milestone,
-        required: false, 
+        required: false,
       },
     ],
   });
@@ -155,7 +156,7 @@ async function copyCheckResultsEvaluation(
       stigInclude,
       {
         model: Milestone,
-        required: false, 
+        required: false,
       },
     ],
   });
@@ -166,6 +167,7 @@ async function copyCheckResultsEvaluation(
   let copiedCount = 0;
   let vulnOnlyCount = 0;
   let unmatchedCount = 0;
+  let skippedCount = 0;
 
   for (const check of newChecks) {
     const { match: matchingCheck, matchType } = findMatchEval(check, oldChecks);
@@ -176,7 +178,12 @@ async function copyCheckResultsEvaluation(
 
     matchedOldCheckIds.add(matchingCheck.id);
 
+    const hasContent = !isUntouchedEval(matchingCheck);
+
     if (!isUntouchedEval(check)) {
+      if (hasContent) {
+        skippedCount++;
+      }
       continue;
     }
 
@@ -200,13 +207,12 @@ async function copyCheckResultsEvaluation(
       }
     }
 
-    const hasContent = !isUntouchedEval(matchingCheck);
-
     check.Office_Org = matchingCheck.dataValues.Office_Org;
     check.Resources_Required = matchingCheck.dataValues.Resources_Required;
     check.Scheduled_Completion_Date = matchingCheck.dataValues.Scheduled_Completion_Date;
     check.Milestone_Changes = matchingCheck.dataValues.Milestone_Changes;
     check.Poam_Comments = matchingCheck.dataValues.Poam_Comments;
+
     if (matchType === "vuln" && hasContent) {
       const existingComment = matchingCheck.dataValues.Poam_Comments?.trim() ?? "";
       if (existingComment) {
@@ -227,7 +233,6 @@ async function copyCheckResultsEvaluation(
     check.Impact_Description = matchingCheck.dataValues.Impact_Description;
     check.Residual_Risk_Level = matchingCheck.dataValues.Residual_Risk_Level;
     check.Recommendations = matchingCheck.dataValues.Recommendations;
-    check.creationDate = matchingCheck.dataValues.creationDate;
     check.lastUpdate = DateTime.now().toISO();
     check.EvaluationId = newEvaluationId;
     await check.save();
@@ -243,6 +248,7 @@ async function copyCheckResultsEvaluation(
   summary.vulnOnlyMigratedCount += vulnOnlyCount;
   summary.newUnmatchedCount += unmatchedCount;
   summary.obsoleteCount += obsoleteCount;
+  summary.skippedCount += skippedCount;
 }
 
 async function migrateAssessment(migration: StigMapping): Promise<void> {
@@ -304,7 +310,7 @@ async function dropOrReplaceAssessment({
 export const migrateBoundary = async (
   boundaryId: number,
   newStigLibraryId: number,
-): Promise<{ results: string, migrated: number, vulnOnly: number, unmatched: number, obsolete: number }> => {
+): Promise<{ results: string, migrated: number, vulnOnly: number, unmatched: number, obsolete: number, skipped: number }> => {
   try {
     const mappings = await resolveBoundaryStigMappings(boundaryId, newStigLibraryId);
     const evaluationSummary: EvaluationMigrationSummary = {
@@ -312,6 +318,7 @@ export const migrateBoundary = async (
       vulnOnlyMigratedCount: 0,
       newUnmatchedCount: 0,
       obsoleteCount: 0,
+      skippedCount: 0,
     };
 
     const mappingsByOldStig = new Map<number, StigMapping[]>();
@@ -323,7 +330,9 @@ export const migrateBoundary = async (
     }
 
     for (const stigMappings of mappingsByOldStig.values()) {
-      const { oldStig, newStig } = stigMappings[0];
+      const first = stigMappings[0];
+      if (!first) continue;
+      const { oldStig, newStig } = first;
 
       await migrateEvaluation(
         boundaryId,
@@ -344,6 +353,7 @@ export const migrateBoundary = async (
       vulnOnly: evaluationSummary.vulnOnlyMigratedCount,
       unmatched: evaluationSummary.newUnmatchedCount,
       obsolete: evaluationSummary.obsoleteCount,
+      skipped: evaluationSummary.skippedCount,
     };
   } catch (error) {
     logger.error(error);

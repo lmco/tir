@@ -1811,11 +1811,6 @@ async function userConfirm() {
         type: "success",
         message: changeResponse.message
       });
-    } else {
-      notificationStore.addNotification({
-        type: "error",
-        message: "Change Stig Library failure"
-      });
     }
   } catch (err) {
     showRequestError(err);
@@ -1834,11 +1829,6 @@ async function warningConfirm() {
       notificationStore.addNotification({
         type: "success",
         message: changeResponse.message
-      });
-    } else {
-      notificationStore.addNotification({
-        type: "error",
-        message: "Change Stig Library failure"
       });
     }
   } catch (err) {
