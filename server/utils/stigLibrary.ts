@@ -41,13 +41,6 @@ export type ProcessLibraryResults = {
   revision: RevisionSummary | null;
 };
 
-type AssessmentMigration = {
-  system: System;
-  assessment: Assessment;
-  oldStig: Stig | null;
-  newStig: Stig | null;
-};
-
 type StigMapping = {
   system: System;
   oldStig: Stig;
@@ -72,39 +65,6 @@ async function resolveBoundaryStigMappings(
   }
 
   return mappings;
-}
-
-async function* currentAssessments(
-  boundaryId: number,
-  newStigLibraryId: number,
-): AsyncGenerator<AssessmentMigration> {
-  const boundarySystems = await System.findAll({ where: { BoundaryId: boundaryId } });
-  for (const system of boundarySystems) {
-    const assessments = await Assessment.findAll({
-      where: { SystemId: system.id, succeededByAssessmentId: { [Op.is]: null } },
-      include: [
-        {
-          model: System,
-          attributes: [],
-          required: true,
-          include: [
-            {
-              model: Stig,
-              attributes: [],
-              through: { attributes: [] },
-              where: { id: { [Op.col]: "Assessment.StigId" } },
-              required: true,
-            },
-          ],
-        },
-      ],
-    });
-    for (const assessment of assessments) {
-      const oldStig = await Stig.findOne({ where: { id: assessment.StigId } });
-      const newStig = oldStig ? await findStigByStigId(oldStig.stigid, newStigLibraryId) : null;
-      yield { system, assessment, oldStig, newStig };
-    }
-  }
 }
 
 const isUntouched = (check: AssessmentItem) =>
@@ -285,28 +245,22 @@ async function copyCheckResultsEvaluation(
   summary.obsoleteCount += obsoleteCount;
 }
 
-async function migrateAssessment(
-  boundaryId: number,
-  migration: StigMapping,
-): Promise<boolean> {
+async function migrateAssessment(migration: StigMapping): Promise<void> {
   const { system, oldStig, newStig } = migration;
   if (newStig && oldStig.id === newStig.id) {
-    return false;
+    return;
   }
-  if (!oldStig && !newStig) return false;
 
   // Before, so a failure partway still leaves a newer lastUpdate. After, so a poll that
   // ran between the two sees the finished change as newer.
   await touchSystem(system.id);
-  const changed = await dropOrReplaceAssessment(boundaryId, migration);
+  await dropOrReplaceAssessment(migration);
   await touchSystem(system.id);
-  return changed;
 }
 
-async function dropOrReplaceAssessment(
-  boundaryId: number,
-  { system, oldStig, newStig }: StigMapping,
-): Promise<boolean> {
+async function dropOrReplaceAssessment({
+  system, oldStig, newStig }: StigMapping,
+): Promise<void> {
   const oldAssessment = await Assessment.findOne({
     where: {
       SystemId: system.id,
@@ -316,13 +270,13 @@ async function dropOrReplaceAssessment(
   });
     
   if (!newStig) {
-    if (!oldAssessment) {
-      return false;
+    if (oldAssessment) {
+      await Assessment.destroy({
+        where: { SystemId: system.id, StigId: oldStig.id },
+      });
     }
-    await Assessment.destroy({
-      where: { SystemId: system.id, StigId: oldStig.id },
-    });
-    return true;
+    await system.removeStig(oldStig);
+    return;
   }
 
   const existingNewAssessment = await Assessment.findOne({
@@ -342,7 +296,9 @@ async function dropOrReplaceAssessment(
     oldAssessment.lastUpdate = DateTime.now().toISO();
     await oldAssessment.save();
   }
-  return true;
+
+  await system.addStig(newStig);
+  await system.removeStig(oldStig);
 }
 
 export const migrateBoundary = async (
@@ -381,14 +337,9 @@ export const migrateBoundary = async (
     for (const migration of mappings) {
       if (migration.newStig && migration.oldStig.id === migration.newStig.id) continue;
 
-      const migrated = await migrateAssessment(boundaryId, migration);
-      if (!migrated) continue;
-
-      if (migration.newStig) {
-        await migration.system.addStig(migration.newStig);
-      }
-      await migration.system.removeStig(migration.oldStig);
+      await migrateAssessment(migration);
     }
+
     return {
       results: "Success",
       migrated: evaluationSummary.migratedCount,
@@ -460,9 +411,10 @@ export const checkBoundary = async (
   newStigLibraryId: number,
 ): Promise<{ results: { stigid: string; version: string }[] }> => {
   try {
+    const mappings = await resolveBoundaryStigMappings(boundaryId, newStigLibraryId);
     const reviewStigs = new Map<number, { stigid: string; version: string }>();
-    for await (const { oldStig, newStig } of currentAssessments(boundaryId, newStigLibraryId)) {
-      if (!oldStig || newStig) continue;
+    for (const { oldStig, newStig } of mappings) {
+      if (newStig) continue;
       reviewStigs.set(oldStig.id, {
         stigid: oldStig.stigid,
         version: `v${oldStig.version}r${oldStig.stigRelease}`,
