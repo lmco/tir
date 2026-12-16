@@ -227,7 +227,7 @@ async function copyCheckResultsEvaluation(
     check.Impact_Description = matchingCheck.dataValues.Impact_Description;
     check.Residual_Risk_Level = matchingCheck.dataValues.Residual_Risk_Level;
     check.Recommendations = matchingCheck.dataValues.Recommendations;
-    check.creationDate = matchingCheck.dataValues.creationDate; // persist migrated creation date
+    check.creationDate = matchingCheck.dataValues.creationDate;
     check.lastUpdate = DateTime.now().toISO();
     check.EvaluationId = newEvaluationId;
     await check.save();
@@ -314,17 +314,16 @@ export const migrateBoundary = async (
       obsoleteCount: 0,
     };
 
-    const uniqueBoundaryStigs = new Map<
-      number,
-      { oldStig: Stig; newStig: Stig | null }
-    >();
-
-    for (const { oldStig, newStig } of mappings) {
-      uniqueBoundaryStigs.set(oldStig.id, { oldStig, newStig });
+    const mappingsByOldStig = new Map<number, StigMapping[]>();
+    for (const mapping of mappings) {
+      if (mapping.newStig && mapping.oldStig.id === mapping.newStig.id) continue;
+      const group = mappingsByOldStig.get(mapping.oldStig.id) ?? [];
+      group.push(mapping);
+      mappingsByOldStig.set(mapping.oldStig.id, group);
     }
 
-    for (const { oldStig, newStig } of uniqueBoundaryStigs.values()) {
-      if (newStig && oldStig.id === newStig.id) continue;
+    for (const stigMappings of mappingsByOldStig.values()) {
+      const { oldStig, newStig } = stigMappings[0];
 
       await migrateEvaluation(
         boundaryId,
@@ -332,12 +331,11 @@ export const migrateBoundary = async (
         newStig,
         evaluationSummary,
       );
-    }
 
-    for (const migration of mappings) {
-      if (migration.newStig && migration.oldStig.id === migration.newStig.id) continue;
 
-      await migrateAssessment(migration);
+      for (const migration of stigMappings) {
+        await migrateAssessment(migration);
+      }
     }
 
     return {
