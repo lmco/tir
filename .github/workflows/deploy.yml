@@ -39,6 +39,7 @@ concurrency:
 
 jobs:
   resolve:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.state == 'open'
     runs-on: ubuntu-latest
     outputs:
       proceed: ${{ steps.r.outputs.proceed }}

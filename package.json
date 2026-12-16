@@ -1,6 +1,6 @@
 {
   "name": "tir",
-  "version": "0.10.4",
+  "version": "0.11.1",
   "build": "2024-08-191T15:00:00.000+00:00",
   "private": true,
   "type": "module",
@@ -28,7 +28,6 @@
     "@types/formidable": "^3.4.5",
     "@types/glob": "^8.1.0",
     "@types/ldapjs": "^3.0.6",
-    "@types/libxmljs": "^0.18.12",
     "@types/luxon": "^3.3.4",
     "@types/mustache": "^4.2.5",
     "@types/node": "^22.20.4",
@@ -42,6 +41,7 @@
     "eslint-config-prettier": "^9.1.0",
     "eslint-import-resolver-typescript": "^4.2.5",
     "eslint-plugin-prettier": "^5.0.1",
+    "eslint-plugin-tailwindcss": "3.18.2",
     "eslint-plugin-vue": "^9.19.2",
     "nuxt": "^3.15.0",
     "nuxt-headlessui": "^1.1.4",
@@ -56,12 +56,11 @@
     "@pinia/nuxt": "^0.11.0",
     "@tus/file-store": "^2.1.0",
     "@tus/server": "^2.4.1",
-    "adm-zip": "^0.6.1",
     "exceljs": "^4.3.0",
     "formidable": "^3.5.1",
     "jszip": "^3.10.1",
     "ldapts": "^7.3.1",
-    "libxmljs": "^1.0.11",
+    "libxml2-wasm": "0.7.2",
     "luxon": "^3.4.3",
     "micromatch": "^4.0.8",
     "mustache": "^4.2.0",
@@ -81,10 +80,16 @@
     "winston": "^3.11.0",
     "winston-daily-rotate-file": "^5.0.0",
     "winston-syslog": "^2.7.0",
-    "xml2js": "^0.6.2"
+    "xml2js": "^0.6.2",
+    "yauzl": "^3.4.0",
+    "yazl": "^3.3.1",
+    "zod": "^4.3.6"
   },
   "overrides": {
-    "@parcel/watcher": "2.1.0"
+    "@parcel/watcher": "2.1.0",
+    "@nuxt/ui": {
+      "zod": "$zod"
+    }
   },
   "engines": {
     "node": "^22"

@@ -10,7 +10,7 @@
         leave-from="opacity-100"
         leave-to="opacity-0"
       >
-        <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+        <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
       </TransitionChild>
 
       <div class="fixed inset-0 z-10 w-screen overflow-y-auto">
@@ -25,7 +25,7 @@
             leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
           >
             <DialogPanel
-              class="relative transform overflow-y-auto rounded-lg bg-gray-100 p-6 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-5xl"
+              class="relative overflow-y-auto rounded-lg bg-gray-100 p-6 text-left shadow-xl transition-all dark:bg-gray-800 sm:my-8 sm:w-full sm:max-w-5xl"
             >
               <div class="hidden sm:block">
                 <div class="border-b border-gray-200">
@@ -54,7 +54,7 @@
                   @click="emitClose"
                 >
                   <span class="sr-only">Close</span>
-                  <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                  <XMarkIcon class="size-6" aria-hidden="true" />
                 </button>
               </div>
               <div class="mt-3 text-center sm:mt-5">
@@ -62,15 +62,15 @@
                   >Systems Affected
                 </DialogTitle>
                 <div class="mb-6 mt-2">
-                  <p class="text-sm text-gray-500">Edit our systems below.</p>
+                  <p class="text-sm text-gray-500">Edit your systems below.</p>
                 </div>
               </div>
 
-              <div class="grid grid-cols-12 items-center border-b border-gray-300 p-4 px-4 pb-3">
+              <div class="grid grid-cols-12 items-center border-b border-gray-300 p-4 pb-3">
                 <div class="col-start-1 flex w-full max-w-sm">
                   <OverrideFilterDropdown v-model:select-all-filter="selectAllFilter" v-model:filters="filters" />
                 </div>
-                <div class="justify-left col-start-3 ml-16 flex w-full max-w-sm items-center">
+                <div class="col-start-3 ml-16 flex w-full max-w-sm items-center">
                   <div class="flex flex-col pl-6">
                     <div class="relative w-36">
                       <OverrideListBox v-model="selectedItem" :options="options" :label="selectedTab" />
@@ -83,7 +83,7 @@
                     Set
                   </button>
                   <button class="ml-2 mt-4" @click="triggerAllLocks">
-                    <LockClosedIcon class="mt-1 h-8 w-8 self-end text-gray-400" aria-hidden="true" />
+                    <LockClosedIcon class="mt-1 size-8 self-end text-gray-400" aria-hidden="true" />
                   </button>
                 </div>
                 <div
@@ -95,7 +95,7 @@
                     v-model="overrideJustification"
                     rows="2"
                     name="overrideJustification"
-                    class="break-word block w-[340px] rounded-md border-0 bg-white py-1 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:bg-white/5 dark:text-white sm:text-sm sm:leading-6"
+                    class="block w-[340px] break-words rounded-md border-0 bg-white py-1 text-gray-800 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-500 dark:bg-white/5 dark:text-white sm:text-sm sm:leading-6"
                   />
                 </div>
                 <div class="flex">
@@ -105,7 +105,7 @@
                   >
                     Set</button
                   ><button class="ml-2 mt-4">
-                    <LockClosedIcon class="mt-1 h-8 w-8 self-end text-gray-400" aria-hidden="true" />
+                    <LockClosedIcon class="mt-1 size-8 self-end text-gray-400" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -147,6 +147,7 @@
 <script setup>
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from "@headlessui/vue";
 import { XMarkIcon, LockClosedIcon } from "@heroicons/vue/24/outline";
+import { useAlertsStore } from "~/stores/AlertsStore";
 
 // const { open, overrideClass, overrides } = defineProps({
 //   open: Boolean,
@@ -172,11 +173,15 @@ const props = defineProps({
   },
 });
 const { open, overrideClass, overrides } = toRefs(props);
+const alertsStore = useAlertsStore();
 
 const localOverrides = ref(overrides.value);
+let preserveModalEditsDuringParentRefresh = false;
 
 watch(overrides, (newVal) => {
-  localOverrides.value = newVal;
+  if (!preserveModalEditsDuringParentRefresh) {
+    localOverrides.value = newVal;
+  }
 });
 
 const selectAllFilter = ref(false);
@@ -276,10 +281,22 @@ function mapSeverity(severityLevel) {
     Critical: 4,
   };
 
-  return severityMap[severityLevel] || null;
+  return severityMap[severityLevel] ?? null;
 }
 
 async function saveOverrides() {
+  let failed = false;
+  const saveRequest = async (title, request) => {
+    try {
+      await request();
+      return true;
+    } catch (error) {
+      failed = true;
+      alertsStore.reportError(title, error);
+      return false;
+    }
+  };
+
   for (const system of localOverrides.value) {
     const body = {
       id: system.id,
@@ -290,17 +307,21 @@ async function saveOverrides() {
 
     if (overrideClass.value === "stig") {
       body.severityOverride = system.overrides.severityOverride;
-      await $fetch("/api/override/override", {
-        method: "POST",
-        body,
-      });
+      await saveRequest("Failed to save STIG override", () =>
+        $fetch("/api/override/override", {
+          method: "POST",
+          body,
+        }),
+      );
     }
     if (overrideClass.value === "nessus") {
       body.severityOverride = mapSeverity(system.overrides.severityOverride);
-      await $fetch("/api/vuln/override", {
-        method: "POST",
-        body,
-      });
+      await saveRequest("Failed to save Nessus override", () =>
+        $fetch("/api/vuln/override", {
+          method: "POST",
+          body,
+        }),
+      );
     }
 
     for (const lock of system.overrideLocks) {
@@ -312,46 +333,74 @@ async function saveOverrides() {
         };
         if (overrideClass.value === "stig") {
           body.stigDatumId = system.overrides.id;
-          await $fetch("/api/override/lock", {
-            method: "PUT",
-            body,
-          });
+          await saveRequest("Failed to save STIG override lock", () =>
+            $fetch("/api/override/lock", {
+              method: "PUT",
+              body,
+            }),
+          );
         }
         if (overrideClass.value === "nessus") {
           body.nessusReportItemId = system.id;
-          await $fetch("/api/vuln/lock", {
-            method: "PUT",
-            body,
-          });
+          await saveRequest("Failed to save Nessus override lock", () =>
+            $fetch("/api/vuln/lock", {
+              method: "PUT",
+              body,
+            }),
+          );
         }
       } else if (lock.id) {
         if (overrideClass.value === "nessus") {
-          await $fetch("/api/vuln/removeLock", {
-            method: "DELETE",
-            body: {
-              id: system.overrideLocks[0].id,
-              systemId: system.systemId,
-            },
-          });
+          const removed = await saveRequest("Failed to remove Nessus override lock", () =>
+            $fetch("/api/vuln/removeLock", {
+              method: "DELETE",
+              body: {
+                id: lock.id,
+                systemId: system.systemId,
+              },
+            }),
+          );
+          if (removed) lock.id = null;
         }
         if (overrideClass.value === "stig") {
-          await $fetch("/api/override/removeLock", {
-            method: "DELETE",
-            body: {
-              id: system.overrideLocks[0].id,
-              systemId: system.systemId,
-            },
+          const removed = await saveRequest("Failed to remove STIG override lock", async () => {
+            await $fetch("/api/override/removeLock", {
+              method: "DELETE",
+              body: {
+                systemId: system.systemId,
+                overrideType: lock.type,
+                stigDatumId: system.overrides.id,
+              },
+            });
           });
+          if (removed) {
+            lock.id = null;
+          }
         }
       }
     }
   }
-  if (overrideClass.value === "nessus") {
-    refreshNuxtData("VulnDataAPI");
+  if (failed) {
+    preserveModalEditsDuringParentRefresh = true;
+    try {
+      await refreshOverrideData();
+      await nextTick();
+    } finally {
+      preserveModalEditsDuringParentRefresh = false;
+    }
+    return false;
   }
-  if (overrideClass.value === "stig") {
-    refreshNuxtData("evaluationAPI");
-  }
+
+  await refreshOverrideData();
   emit("update:open", false);
+  return true;
+}
+
+async function refreshOverrideData() {
+  try {
+    await refreshNuxtData(overrideClass.value === "nessus" ? "VulnDataAPI" : "evaluationAPI");
+  } catch (error) {
+    alertsStore.reportError("Failed to refresh overrides", error);
+  }
 }
 </script>

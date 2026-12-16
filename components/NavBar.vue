@@ -294,19 +294,14 @@ const { data: currentUser, error: userError } = useAsyncData(
   "currentUser",
   async () => {
     try {
-      return await $fetch("/api/auth/currentUser", {
-        method: "GET",
-        credentials: "include",
-      });
-    } catch (err) {
-      console.error("Failed to fetch currentUser:", err);
+      return await $fetch("/api/auth/currentUser", { method: "GET", credentials: "include" });
+    } catch {
       return null;
     }
   },
-  { server: false },
+  { server: false, default: () => null },
 );
 
-// Fetch alerts only after currentUser is available
 const { data: currentAlert, refresh: refreshAlerts } = useAsyncData(
   "currentAlert",
   async () => {
@@ -317,17 +312,20 @@ const { data: currentAlert, refresh: refreshAlerts } = useAsyncData(
       credentials: "include",
     });
   },
-  { watch: [currentUser] }, // Re-fetch whenever `currentUser` changes
+  { server: false, default: () => null, watch: [currentUser] },
 );
-// Fetch about data
-const { data: currentAbout } = useAsyncData("currentAbout", async () => {
-  try {
-    return await $fetch("/api/config/about", { method: "GET" });
-  } catch (error) {
-    console.error("Failed to fetch about data:", error);
-    return {}; // Avoid returning null (triggers Nuxt useAsyncData warning)
-  }
-});
+
+const { data: currentAbout } = useAsyncData(
+  "currentAbout",
+  async () => {
+    try {
+      return await $fetch("/api/config/about", { method: "GET" });
+    } catch {
+      return null;
+    }
+  },
+  { default: () => null },
+);
 
 // Check if data is ready
 const isDataReady = computed(() => !!currentUser.value && !userError.value && navigation.value.length > 0);
@@ -386,7 +384,7 @@ const navigation = computed(() => {
 
     return items.filter((item) => !item.adminReq || isAdmin.value);
   } catch (error) {
-    console.error("Navigation error:", error);
+    clientLogger.error({ service: "nav", message: `Navigation error: ${error}` });
     return [];
   }
 });
@@ -470,24 +468,29 @@ const markAsRead = async (alertId) => {
     });
     const responseData = await response.json();
     if (!responseData.success) {
-      console.error("Failed to mark alert as read");
+      clientLogger.error({ service: "alerts", message: "Failed to mark alert as read" });
+      alertsStore.reportError("Could not mark the alert as read", responseData);
+      return false;
     }
+    return true;
   } catch (error) {
-    console.error("Error:", error);
+    clientLogger.error({ service: "alerts", message: `Failed to mark alert as read: ${error}` });
+    alertsStore.reportError("Could not mark the alert as read", error);
+    return false;
   }
 };
 
 const resetInput = async (alert) => {
   event.stopPropagation();
   const alertId = alert.id;
-  await markAsRead(alertId);
+  if (!(await markAsRead(alertId))) return;
   const alertIndex = currentAlert.value.findIndex((a) => a.id === alertId);
-  if (alertIndex !== -1) {
-    currentAlert.value[alertIndex].TirNotifications_Users[0].read = true;
-    currentAlert.value = [...currentAlert.value];
-  } else {
-    console.error("Alert not found in currentAlert.value");
+  if (alertIndex === -1) {
+    clientLogger.error({ service: "alerts", message: "Alert not found in currentAlert.value" });
+    return;
   }
+  currentAlert.value[alertIndex].TirNotifications_Users[0].read = true;
+  currentAlert.value = [...currentAlert.value];
 };
 
 const deleteTheAlert = async (alertId) => {
@@ -501,11 +504,13 @@ const deleteTheAlert = async (alertId) => {
     });
     const responseData = await response.json();
     if (!responseData.success) {
-      console.error("Alert was NOT deleted..");
+      clientLogger.error({ service: "alerts", message: "Alert was not deleted" });
+      alertsStore.reportError("Could not delete the alert", responseData);
       currentAlert.value = prevAlert;
     }
   } catch (error) {
-    console.error("Error: ", error);
+    clientLogger.error({ service: "alerts", message: `Alert was not deleted: ${error}` });
+    alertsStore.reportError("Could not delete the alert", error);
     currentAlert.value = prevAlert;
   }
 };
@@ -536,7 +541,8 @@ async function logoutUser() {
     router.push("/");
 
   } catch (error) {
-    console.error("Logout error:", error);
+    clientLogger.error({ service: "auth", message: `Logout error: ${error}` });
+    alertsStore.reportError("Sign out failed", error);
   }
 }
 </script>

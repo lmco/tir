@@ -1,8 +1,12 @@
-import * as fs from "fs";
 import { parseStringPromise } from "xml2js";
-import { parseXml, XMLDocument } from "libxmljs";
 import { Transaction, Op } from "sequelize";
 import { CciList, CciItem, CciReference, PolicyDocument } from "../../db/models";
+import {
+  MalformedXmlError,
+  validateXml,
+  XmlTooLargeError,
+  type XmlValidationResult,
+} from "./validateXml";
 
 import type { ProgressStreamer } from "~/server/utils/progressBar";
 
@@ -169,38 +173,31 @@ export const importCciList = async (
 };
 
 export const verifyCciList = (
-  xmlData: string,
+  xmlData: Buffer,
 ): { result: boolean; error: boolean; errormsg: string } => {
-  const xsdData = fs.readFileSync("./lib/schema/cci.xsd", "utf8");
-  let xmlDoc;
+  let validation: XmlValidationResult;
   try {
-    xmlDoc = parseXml(xmlData);
+    validation = validateXml(xmlData, "cci.xsd");
   } catch (error) {
-    return { result: false, error: true, errormsg: `Error parsing XML` };
-  }
-
-  const xsdDoc: XMLDocument = parseXml(xsdData, { baseUrl: "./lib/schema/" });
-
-  try {
-    const validationResult = xmlDoc.validate(xsdDoc);
-
-    if (typeof validationResult === "boolean") {
-      if (validationResult) {
-        return { result: true, error: false, errormsg: "" };
-      } else {
-        const errormsg = "CCI XML validation failed.";
-        xmlDoc.validationErrors.forEach((error: any) =>
-          logger.error({ service: "SchemaValidation", message: error }),
-        );
-        return { result: false, error: true, errormsg };
-      }
+    if (error instanceof MalformedXmlError) {
+      return { result: false, error: true, errormsg: `Error parsing XML` };
     }
-  } catch (error) {
+    if (error instanceof XmlTooLargeError) {
+      logger.error({ service: "SchemaValidation", message: error.message });
+      return { result: false, error: true, errormsg: error.message };
+    }
     logger.error(error);
     return { result: false, error: true, errormsg: "Error attempting cci xml validation" };
   }
 
-  return { result: false, error: true, errormsg: "Unknown result from validation." };
+  if (validation.valid) {
+    return { result: true, error: false, errormsg: "" };
+  }
+
+  validation.errors.forEach((error) =>
+    logger.error({ service: "SchemaValidation", message: error }),
+  );
+  return { result: false, error: true, errormsg: "CCI XML validation failed." };
 };
 
 export async function getReference(cci: string, policyDocumentId?: number) {

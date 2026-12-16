@@ -1,173 +1,279 @@
 import { webcrypto } from "crypto";
-import { H3Error } from "h3";
-import { AuthProvider } from "./authProvider";
-import { SessionService } from "./sessionService";
-import { GroupScopeProcessor, GroupRoleMapping } from "./groupScopeProcessor";
-import { User } from "~/db/models/user";
-import { UserRole } from "~/db/models";
-import { AuthEvent } from "~/types/auth";
+import https from "node:https";
+import http from "node:http";
+import { AuthProvider, emailVerifiedClaim, testLoginWarning } from "./authProvider";
+import type { TestLoginResult } from "./authProvider";
+import { GroupClaimExtractor } from "./groupClaimExtractor";
+import { LoginRefusedError, ProviderUnreachableError } from "./loginRefusal";
+import { redirectState, type RedirectPurpose } from "./redirectState";
+import type { AuthEvent, OIDCProviderConfig } from "~/types/auth";
 
-const sessionService = new SessionService();
+const UNREACHABLE_CODES = new Set([
+  "OAUTH_TIMEOUT",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+]);
+
+function isNetworkFailure(error: any): boolean {
+  if (error instanceof TypeError && error.message === "fetch failed") return true;
+  return [error, error?.cause].some(
+    (failure) => UNREACHABLE_CODES.has(failure?.code) || typeof failure?.syscall === "string",
+  );
+}
+
+function insecureFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  const url = input instanceof Request ? input.url : input.toString();
+  const method = (input instanceof Request ? input.method : init?.method ?? "GET").toUpperCase();
+  const reqHeaders = Object.fromEntries(new Headers(input instanceof Request ? input.headers : init?.headers));
+  let body: string | undefined;
+  if (typeof init?.body === "string") body = init.body;
+  else if (init?.body instanceof URLSearchParams) body = init.body.toString();
+
+  const parsed = new URL(url);
+  const isHttps = parsed.protocol === "https:";
+  const lib: typeof https = isHttps ? https : (http as any);
+  const agent = isHttps ? new https.Agent({ rejectUnauthorized: false }) : undefined;
+
+  return new Promise((resolve, reject) => {
+    const req = lib.request(
+      {
+        hostname: parsed.hostname,
+        port: parsed.port || (isHttps ? "443" : "80"),
+        path: (parsed.pathname || "/") + parsed.search,
+        method,
+        headers: reqHeaders,
+        agent,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => chunks.push(c));
+        res.on("end", () => {
+          const resHeaders = new Headers();
+          for (const [k, v] of Object.entries(res.headers)) {
+            if (Array.isArray(v)) for (const s of v) resHeaders.append(k, s);
+            else if (v) resHeaders.set(k, v);
+          }
+          resolve(new Response(Buffer.concat(chunks), { status: res.statusCode ?? 200, headers: resHeaders }));
+        });
+      },
+    );
+    req.on("error", reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
 
 if (!globalThis.crypto) {
   globalThis.crypto = webcrypto as unknown as Crypto;
 }
 
 export class OIDCAuthProvider extends AuthProvider {
-  private config: any;
-  private groupScopeProcessor!: GroupScopeProcessor;
+  private readonly config: OIDCProviderConfig & { secret?: string };
+  private extractor!: GroupClaimExtractor;
+  private cachedMetadata: any;
 
-  constructor(config: any) {
+  constructor(config: OIDCProviderConfig & { secret?: string }) {
     super();
     this.config = config;
   }
 
-  async init(): Promise<void> {
-    const config = this.config;
-    const groupRoleMappings: GroupRoleMapping[] = (config.groupMappings || "")
-      .split(",")
-      .filter(Boolean)
-      .map((mapping: string) => {
-        const [groupName, roleId] = mapping.split(":");
-        return { groupName, userRoleId: parseInt(roleId, 10) };
-      });
+  init(): Promise<void> {
+    const groupRoleMappings = GroupClaimExtractor.parseGroupMappings(this.config.groupMappings);
 
-    logger.debug({ service: "auth", message: `OIDC group-to-role mappings: ${groupRoleMappings}` });
-
-    this.groupScopeProcessor = new GroupScopeProcessor({
-      useStandardGroupsClaim: true,
+    this.extractor = new GroupClaimExtractor({
+      mode: this.config.groupClaimType,
+      claimPath: this.config.groupClaimPath,
       groupRoleMappings,
     });
+
+    logger.debug({
+      service: "auth",
+      message: `OIDC provider '${this.config.id}' initialized -- mode=${this.config.groupClaimType}, mappings=${groupRoleMappings.length}`,
+    });
+    return Promise.resolve();
   }
 
-  async authenticate(event: AuthEvent, _credentials: any) {
+  private async discover() {
+    if (this.cachedMetadata) return this.cachedMetadata;
+    const client = await import("openid-client");
+    const config = this.config;
+    const issuerUrl = new URL(config.url.replace(/\/$/, ""));
+    const httpAllowed = issuerUrl.protocol === "http:";
+
+    const options: any = {};
+    if (httpAllowed) options.execute = [client.allowInsecureRequests];
+    if (config.sslInsecure) {
+      options[client.customFetch] = insecureFetch;
+      logger.warning({ service: "auth", message: `OIDC '${config.label}' (${config.id}): SSL verification disabled -- not safe for production` });
+    }
+
+    try {
+      this.cachedMetadata = await client.discovery(
+        issuerUrl,
+        config.clientId,
+        { client_secret: config.secret, token_endpoint_auth_method: "client_secret_post" },
+        undefined,
+        Reflect.ownKeys(options).length ? options : undefined,
+      );
+    } catch (error: any) {
+      logger.error({
+        service: "auth",
+        message: `OIDC '${config.label}' (${config.id}) discovery failed: ${error.message}`,
+        cause: error.cause?.message,
+        issuerUrl: issuerUrl.href,
+      });
+      if (!isNetworkFailure(error)) throw error;
+      throw new ProviderUnreachableError(error.message, { cause: error });
+    }
+    return this.cachedMetadata;
+  }
+
+  async authenticate(event: AuthEvent, credentials?: { purpose?: RedirectPurpose }) {
     const client = await import("openid-client");
     const config = this.config;
 
-    const metadata = await client.discovery(new URL(config.url), config.clientId, {
-      client_secret: config.secret,
-      token_endpoint_auth_method: "client_secret_post",
-    });
+    const metadata = await this.discover();
 
-    const state = client.randomState();
+    const randomState = client.randomState();
+    const nonce = client.randomNonce();
+    const codeVerifier = client.randomPKCECodeVerifier();
+    const codeChallenge = await client.calculatePKCECodeChallenge(codeVerifier);
+    // Full provider key encoded in state so the callback can dispatch without family-specific logic
+    const state = redirectState(`oidc:${config.id}`, randomState, credentials?.purpose);
 
-    const configuredGroupScopes: string[] = (config.groupMappings || "")
-      .split(",")
-      .filter(Boolean)
-      .map((entry: string) => {
-        const [groupName] = entry.split(":");
-        return `group:${groupName.toLowerCase()}`;
-      });
-
-    const scope = ["openid", "profile", "email", ...configuredGroupScopes].join(" ");
-    logger.debug({ service: "auth", message: `OIDC scope used ${scope}` });
+    const scopeAdditions = this.extractor.buildScopeAdditions();
+    const scope = ["openid", "profile", "email", ...scopeAdditions].join(" ");
+    logger.debug({ service: "auth", message: `OIDC '${config.label}' (${config.id}) requesting scope: ${scope}` });
 
     const authorizationUrl = client.buildAuthorizationUrl(metadata, {
       client_id: config.clientId,
       redirect_uri: config.callback,
       scope,
       state,
+      nonce,
+      code_challenge: codeChallenge,
+      code_challenge_method: "S256",
     });
 
-    event.context.auth = { state };
+    event.context.auth = { state, nonce, codeVerifier };
     return { redirect: authorizationUrl };
   }
 
-  async handleCallback(event: AuthEvent) {
+  private async resolveFromTokens(event: AuthEvent) {
     const client = await import("openid-client");
     const config = this.config;
+    const metadata = await this.discover();
 
-    const metadata = await client.discovery(new URL(config.url), config.clientId, {
-      client_secret: config.secret,
-      token_endpoint_auth_method: "client_secret_post",
-    });
-
-    const { state } = event.context.auth || {};
+    const { state, nonce, codeVerifier } = event.context.auth || {};
     if (!state) throw new Error("Missing state");
+    if (!nonce) throw new Error("Missing nonce");
+    if (!codeVerifier) throw new Error("Missing PKCE code verifier");
 
-    const fullUrl = `${event.node.req.headers["x-forwarded-proto"] || "http"}://${
-      event.node.req.headers.host
-    }${event.node.req.url}`;
-    const callbackUrl = new URL(fullUrl);
+    // openid-client derives redirect_uri from this URL, so build it from the configured
+    // callback rather than the Host and X-Forwarded-Proto headers.
+    if (!config.callback) throw new Error("OIDC provider has no callback URL configured.");
+    const callbackUrl = new URL(config.callback);
+    callbackUrl.search = new URL(event.node.req.url ?? "", "http://localhost").search;
 
     let tokens;
     try {
-      tokens = await client.authorizationCodeGrant(metadata, callbackUrl, {
-        expectedState: state,
-      });
+      tokens = await client.authorizationCodeGrant(
+        metadata,
+        callbackUrl,
+        { expectedState: state, expectedNonce: nonce, pkceCodeVerifier: codeVerifier },
+      );
     } catch (error: any) {
-      logger.error({ service: "auth", message: `Token exchange failed: ${error.message}` });
-      if (error.response?.headers)
+      logger.error({
+        service: "auth",
+        message: `OIDC '${config.label}' (${config.id}) token exchange failed: ${error.message}`,
+        cause: error.cause?.message ?? error.cause,
+        code: error.code,
+      });
+      if (error.response?.headers) {
         logger.error({
           service: "auth",
-          message: `Token exchange Headers: ${error.response.headers}`,
+          message: `Token exchange headers: ${JSON.stringify(error.response.headers)}`,
         });
+      }
+      if (isNetworkFailure(error)) throw new ProviderUnreachableError("Token exchange failed.", { cause: error });
       throw new Error("Token exchange failed.");
     }
 
-    const tokenSet = tokens as unknown as { claims: () => any; scope?: string };
-    const idTokenClaims = tokenSet.claims();
-    const rawScope = idTokenClaims.scope;
-    const expectedSubject = idTokenClaims?.sub;
+    const idTokenClaims = tokens.claims();
+    const sub = idTokenClaims?.sub;
 
-    if (!expectedSubject || typeof expectedSubject !== "string") {
+    if (!sub || typeof sub !== "string") {
       throw new Error("ID token is missing a valid subject (sub) claim.");
     }
 
-    const groupScopes = this.groupScopeProcessor.extractGroups(rawScope);
-    const userRoleIds = this.groupScopeProcessor.getAllMatchingRoles(groupScopes);
+    const groups = this.extractor.extractGroups(idTokenClaims);
+    const userRoleIds = this.extractor.getAllMatchingRoles(groups);
 
-    let userRoleId = null;
-    if (userRoleIds) {
-      if (userRoleIds.includes(2)) {
-        userRoleId = 2;
-      } else if (userRoleIds.includes(1)) {
-        userRoleId = 1;
-      }
-    }
-
-    if ((this.config.groupMappings || "").length > 0 && !userRoleId) {
-      throw new H3Error("Unauthorized: You do not belong to any permitted groups.");
-    }
-
-    let user = await User.findOne({ where: { email: tokenSet.claims().email } });
-    if (!user) {
-      user = await User.create({
-        firstName: tokenSet.claims().given_name || "Unknown",
-        lastName: tokenSet.claims().family_name || "Unknown",
-        email: tokenSet.claims().email,
-        UserRoleId: userRoleId!,
-        TimezoneId: 1,
-        creationMethod: "oidc",
-      });
-      logger.info({
-        service: "Auth",
-        message: `Created new local user for OIDC user: ${tokenSet.claims().email}`,
-      });
-    }
-
-    if (user.UserRoleId !== userRoleId) {
-      user.UserRoleId = userRoleId;
-      await user.save();
-      logger.info({
-        service: "auth",
-        message: `User role modified for user: ${
-          tokenSet.claims().email
-        }.  New UserRoleId: ${userRoleId}`,
-      });
-    }
-
-    logger.info({
+    logger.debug({
       service: "auth",
-      message: `Successful login for user: ${tokenSet.claims().email}`,
+      message: `OIDC '${config.label}' (${config.id}) group resolution -- groups=${JSON.stringify(groups)}, roles=${JSON.stringify(userRoleIds)}`,
     });
 
-    const sessionId = await sessionService.createSession(user.id, event, {
-      authMethod: "oidc",
-      ipAddress: event.node.req.headers["x-forwarded-for"] || event.req.socket.remoteAddress,
-      userAgent: event.node.req.headers["user-agent"],
-    });
+    let userRoleId: number | null = null;
+    if (userRoleIds.includes(2)) userRoleId = 2;
+    else if (userRoleIds.includes(1)) userRoleId = 1;
 
-    return { sessionId, user };
+    const email = String(idTokenClaims.email ?? "");
+    const firstName = String(idTokenClaims.given_name || "Unknown");
+    const lastName = String(idTokenClaims.family_name || "Unknown");
+    const name = typeof idTokenClaims.name === "string" ? idTokenClaims.name : null;
+    const emailVerified = emailVerifiedClaim(idTokenClaims);
+
+    return { sub, email, emailVerified, firstName, lastName, name, groups, userRoleId };
+  }
+
+  async handleCallback(event: AuthEvent) {
+    const config = this.config;
+    const resolved = await this.resolveFromTokens(event).catch(async (error) => {
+      await this.auditRefusedLogin(event, "oidc", "callback rejected", "", {
+        cause: error.message,
+      });
+      throw error;
+    });
+    const { sub, userRoleId, ...profile } = resolved;
+
+    if ((config.groupMappings || "").length > 0 && !userRoleId) {
+      await this.auditRefusedLogin(event, "oidc", "not in a permitted group", profile.email);
+      throw new LoginRefusedError("notInPermittedGroup");
+    }
+
+    const login = {
+      kind: "oidc" as const,
+      providerUid: config.uid ?? "",
+      externalKey: sub,
+      grantedRoleId: userRoleId,
+      ...profile,
+    };
+    const { requireVerifiedEmail, createAccounts } = config;
+    return this.finalizeLogin(event, login, { requireVerifiedEmail, createAccounts });
+  }
+
+  async handleTestCallback(event: AuthEvent): Promise<TestLoginResult> {
+    const config = this.config;
+    const { email, emailVerified, firstName, lastName, groups, userRoleId } =
+      await this.resolveFromTokens(event);
+    const denied = (config.groupMappings || "").length > 0 && userRoleId === null;
+
+    return {
+      providerId: config.id,
+      email,
+      firstName,
+      lastName,
+      groups,
+      userRoleId,
+      denied,
+      warning: testLoginWarning({ email, emailVerified }, config.requireVerifiedEmail),
+    };
   }
 }

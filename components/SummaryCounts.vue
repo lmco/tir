@@ -28,7 +28,7 @@
 
       <!-- Unique Stats -->
       <div class="flex items-baseline">
-        <p class="ml-4 mr-4 text-sm text-gray-600 dark:text-gray-400">Unique:</p>
+        <p class="mx-4 text-sm text-gray-600 dark:text-gray-400">Unique:</p>
         <div class="mt-2 flex text-xl font-normal tracking-tight text-gray-600 dark:text-white">
           <span
             v-for="(item, index) in items"

@@ -12,6 +12,12 @@ export default defineEventHandler(async (event) => {
         statusMessage: "Reviewers are unable to create Boundaries",
       });
     } else {
+      if (!(await isRmfVersion(body.PolicyDocumentId))) {
+        throw createError({
+          statusCode: 422,
+          statusMessage: "The specified policy document does not have controls.",
+        });
+      }
       body.lastUpdate = DateTime.now().toISO();
       try {
         const boundary = (await Boundary.create(body)) as BoundaryInterface;

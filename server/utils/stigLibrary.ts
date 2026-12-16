@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
-import AdmZip from "adm-zip";
+import { pipeline } from "node:stream/promises";
+import { open, type ZipFile, type Entry } from "yauzl";
 import { DateTime } from "luxon";
 import { Op, UniqueConstraintError } from "sequelize";
 import {
@@ -19,6 +20,7 @@ import {
 import { hashFile } from "./hash";
 import { createBlankAssessment } from "./assessments";
 import { createEvaluation } from "./evaluations";
+import { touchSystem } from "./touchSystem";
 import { recomputeAndSummarize, type RevisionSummary } from "./libraryRevisions";
 import { importJobWorkDir } from "./importJobFiles";
 
@@ -286,14 +288,27 @@ async function copyCheckResultsEvaluation(
 }
 
 async function migrateAssessment(
-  system: System,
-  oldStig: Stig,
-  newStig: Stig | null,
-): Promise<boolean> {
+  boundaryId: number,
+  migration: AssessmentMigration,
+): Promise<void> {
+  const { system, oldStig, newStig } = migration;
+  if (oldStig && newStig && oldStig.id === newStig.id) return;
   if (newStig && oldStig.id === newStig.id) {
     return false;
   }
+  if (!oldStig && !newStig) return;
 
+  // Before, so a failure partway still leaves a newer lastUpdate. After, so a poll that
+  // ran between the two sees the finished change as newer.
+  await touchSystem(system.id);
+  await dropOrReplaceAssessment(boundaryId, migration);
+  await touchSystem(system.id);
+}
+
+async function dropOrReplaceAssessment(
+  boundaryId: number,
+  { system, assessment, oldStig, newStig }: AssessmentMigration,
+): Promise<void> {
   const oldAssessment = await Assessment.findOne({
     where: {
       SystemId: system.id,
@@ -301,7 +316,7 @@ async function migrateAssessment(
       succeededByAssessmentId: { [Op.is]: null },
     },
   });
-
+    
   if (!newStig) {
     if (!oldAssessment) {
       return false;
@@ -365,18 +380,24 @@ export const migrateBoundary = async (
       );
     }
 
-    for (const { system, oldStig, newStig } of mappings) {
-      if (newStig && oldStig.id === newStig.id) continue;
-
-      const migrated = await migrateAssessment(system, oldStig, newStig);
-      if (!migrated) continue;
-
-      if (newStig) {
-        await system.addStig(newStig);
-      }
-      await system.removeStig(oldStig);
+    try {
+      for await (const migration of mappings) {
+        if (migration.newStig && migration.oldStig.id === migration.newStig.id) continue;
+        const migrated = await migrateAssessment(boundaryId, migration);
+        if (!migrated) continue;
+          if (newStig) {
+          await system.addStig(newStig);
+        }
+        await system.removeStig(oldStig);
+        }
+        return { results: "Success" };
+    } catch (error) {
+      logger.error(error);
+      throw createError({
+        statusCode: 400,
+        statusMessage: "Error with Migration",
+      });
     }
-
     return {
       results: "Success",
       migrated: evaluationSummary.migratedCount,
@@ -665,7 +686,10 @@ export const processLibrary = async (
   }
 
   const hash = await hashFile(sourceZip);
-  const { xmlFiles, importedPackages, skippedPackages } = extractLibrary(sourceZip, outputDirPath);
+  const { xmlFiles, importedPackages, skippedPackages } = await extractLibrary(
+    sourceZip,
+    outputDirPath,
+  );
 
   if (importedPackages.length === 0) {
     throw new Error("No marked STIG packages ({U,CUI,FOUO}_) found; nothing imported.");
@@ -730,36 +754,128 @@ type ExtractedLibrary = {
   skippedPackages: string[];
 };
 
-const extractLibrary = (sourceZip: string, outputDirectory: string): ExtractedLibrary => {
-  const temporaryExtraction = path.join(outputDirectory, "tempExtraction");
-  const mainZip = new AdmZip(sourceZip);
-  const xmlFiles: string[] = [];
-  const importedPackages: { name: string; classification: Classification }[] = [];
-  const skippedPackages: string[] = [];
-  fs.mkdirSync(temporaryExtraction);
-  mainZip.extractAllTo(temporaryExtraction, true);
 
-  fs.readdirSync(temporaryExtraction).forEach((nestedFile) => {
-    if (path.extname(nestedFile) !== ".zip") return;
-
-    const classification = classificationFromPackageName(nestedFile);
-    if (!classification) {
-      skippedPackages.push(nestedFile);
-      return;
-    }
-
-    const nestedZip = new AdmZip(path.join(temporaryExtraction, nestedFile));
-    nestedZip.getEntries().forEach((entry) => {
-      if (path.extname(entry.name) !== ".xml") return;
-      nestedZip.extractEntryTo(entry, outputDirectory, false, true);
-      xmlFiles.push(path.join(outputDirectory, path.basename(entry.entryName)));
+const openZip = (zipPath: string): Promise<ZipFile> =>
+  new Promise((resolve, reject) => {
+    open(zipPath, { lazyEntries: true }, (err, zipfile) => {
+      if (err || !zipfile) {
+        reject(err ?? new Error("Unable to open ZIP"));
+        return;
+      }
+      resolve(zipfile);
     });
-    importedPackages.push({ name: nestedFile, classification });
   });
 
-  fs.rmSync(temporaryExtraction, { recursive: true });
+const safeJoin = (baseDir: string, entryName: string): string => {
+  const base = path.resolve(baseDir);
+  const target = path.resolve(base, entryName);
+  if (target !== base && !target.startsWith(base + path.sep)) {
+    throw new Error(`Unsafe ZIP entry path: ${entryName}`);
+  }
+  return target;
+};
 
-  return { xmlFiles, importedPackages, skippedPackages };
+const extractEntryToFile = async (
+  zipfile: ZipFile,
+  entry: Entry,
+  destination: string,
+): Promise<void> => {
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
+  return new Promise((resolve, reject) => {
+    zipfile.openReadStream(entry, (err, stream) => {
+      if (err || !stream) {
+        reject(err ?? new Error("Unable to read ZIP entry"));
+        return;
+      }
+      pipeline(stream, fs.createWriteStream(destination))
+        .then(resolve)
+        .catch(reject);
+    });
+  });
+
+};
+
+const forEachZipEntry = (
+  zipfile: ZipFile,
+  handler: (entry: Entry) => Promise<void>,
+): Promise<void> =>
+  new Promise((resolve, reject) => {
+    zipfile.on("entry", (entry) => {
+      (async () => {
+        try {
+          await handler(entry);
+          zipfile.readEntry();
+        } catch (error) {
+          reject(error);
+        }
+      })();
+    });
+    zipfile.once("end", resolve);
+    zipfile.once("error", reject);
+    zipfile.readEntry();
+  });
+
+const extractLibrary = async (
+  sourceZip: string,
+  outputDirectory: string,
+): Promise<ExtractedLibrary> => {
+  const temporaryExtraction = path.join(outputDirectory, "tempExtraction");
+  const xmlFiles: string[] = [];
+  const importedPackages: ExtractedLibrary["importedPackages"] = [];
+  const skippedPackages: string[] = [];
+
+  fs.mkdirSync(temporaryExtraction, { recursive: true });
+
+  try {
+    const mainZip = await openZip(sourceZip);
+    try {
+      let packageIndex = 0;
+
+      await forEachZipEntry(mainZip, async (entry) => {
+        if (entry.fileName.endsWith("/")) return;
+        if (path.extname(entry.fileName).toLowerCase() !== ".zip") return;
+
+        const name = path.basename(entry.fileName);
+        const classification = classificationFromPackageName(name);
+
+        if (!classification) {
+          skippedPackages.push(name);
+          return;
+        }
+
+        const packageFolder = `package-${packageIndex++}`;
+        const packageDir = safeJoin(temporaryExtraction, packageFolder);
+        const xmlDirectory = safeJoin(outputDirectory, packageFolder);
+        const nestedZipPath = safeJoin(packageDir, name);
+        await extractEntryToFile(mainZip, entry, nestedZipPath);
+
+        const nestedZip = await openZip(nestedZipPath);
+        try {
+          await forEachZipEntry(nestedZip, async (nestedEntry) => {
+            if (nestedEntry.fileName.endsWith("/")) return;
+            if (path.extname(nestedEntry.fileName).toLowerCase() !== ".xml") return;
+
+            const destination = safeJoin(
+              xmlDirectory,
+              nestedEntry.fileName,
+            );
+            await extractEntryToFile(nestedZip, nestedEntry, destination);
+            xmlFiles.push(destination);
+          });
+        } finally {
+          nestedZip.close();
+        }
+
+        importedPackages.push({ name, classification });
+      });
+    } finally {
+      mainZip.close();
+    }
+
+    return { xmlFiles, importedPackages, skippedPackages };
+  } finally {
+    fs.rmSync(temporaryExtraction, { recursive: true, force: true });
+  }
 };
 
 export const findStigByStigId = async (
@@ -771,13 +887,10 @@ export const findStigByStigId = async (
       alias: stigid,
     },
   });
-
   const aliasTocheck: string[] = [stigid];
-
   for (const stigAlias of stigAliases) {
     aliasTocheck.push(stigAlias.identifier);
   }
-
   for (const alias of aliasTocheck) {
     const stigMatch = await Stig.findOne({
       where: {
@@ -797,6 +910,5 @@ export const findStigByStigId = async (
       return stigMatch;
     }
   }
-
   return null;
 };

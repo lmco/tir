@@ -1,7 +1,6 @@
 import * as fs from "fs";
 import { parseStringPromise } from "xml2js";
 import Mustache from "mustache";
-import { parseXml, XMLDocument } from "libxmljs";
 import { v4 as uuidv4 } from "uuid";
 import { Model, Op } from "sequelize";
 import {
@@ -120,6 +119,8 @@ export async function PullBoundaryData(boundaryID: string): Promise<BoundaryExpo
                 include: [
                   {
                     model: StigOverride,
+                    where: { SystemId: sys.id },
+                    required: false,
                   },
                 ],
               },

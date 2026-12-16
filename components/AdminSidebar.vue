@@ -15,7 +15,7 @@
             :is="item.icon"
             :class="[
               isCurrent(item.href) ? 'text-indigo-600' : 'text-gray-500 group-hover:text-indigo-600 dark:text-gray-100',
-              'h-6 w-6 shrink-0',
+              'size-6 shrink-0',
             ]"
             aria-hidden="true"
           />

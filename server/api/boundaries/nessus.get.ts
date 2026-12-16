@@ -8,8 +8,25 @@ import { Boundary, System } from "~/db/models";
 import { NessusCsvHeaders, type HeaderLabel } from "~/types/nessus";
 import { Cve } from "~/db/models/cve";
 import { NessusOverride } from "~/db/models/nessusOverride";
+import { BoundaryIdSchema } from "~/server/utils/validation/fields";
+
+// RFC 9745 date form, 2026-12-03T00:00:00Z.
+const DEPRECATED_SINCE = "@1796256000";
+
+const headerValues = Object.values(NessusCsvHeaders);
+
+function parseKnownHeaders(raw: unknown): HeaderLabel[] {
+  if (!raw) return [];
+  return raw
+    .toString()
+    .split(",")
+    .map((header) => header.trim())
+    .filter((header): header is HeaderLabel => headerValues.includes(header as HeaderLabel));
+}
 
 export default defineEventHandler(async (event) => {
+  setResponseHeader(event, "Deprecation", DEPRECATED_SINCE);
+
   const query = getQuery(event);
 
   if (!query.BoundaryId) {
@@ -28,6 +45,18 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  const knownHeaders = parseKnownHeaders(query.selectedHeaders);
+  const factorOverrides = query.factorOverrides?.toString().toLowerCase() !== "false";
+
+  const successorBoundaryId = BoundaryIdSchema.safeParse(query.BoundaryId);
+
+  if (successorBoundaryId.success && knownHeaders.length > 0) {
+    const successorQuery = new URLSearchParams({ selectedHeaders: knownHeaders.join(",") });
+    if (query.factorOverrides) successorQuery.set("factorOverrides", String(factorOverrides));
+    const successorUrl = `/api/boundaries/${successorBoundaryId.data}/exports/nessus?${successorQuery}`;
+    setResponseHeader(event, "Link", `<${successorUrl}>; rel="successor-version"`);
+  }
+
   const checkResult = await userCheck(event, undefined, query.BoundaryId?.toString(), undefined);
 
   if (!checkResult.BoundaryRoleId) {
@@ -36,6 +65,12 @@ export default defineEventHandler(async (event) => {
       statusMessage: "Insufficient Permissions.",
     });
   }
+
+  logger.warning({
+    service: "API",
+    requestId: event.context.requestId,
+    message: `Deprecated endpoint /api/boundaries/nessus used by ${checkResult.user.email} for boundary ${BoundaryId}`,
+  });
   if (!query.selectedHeaders) {
     throw createError({
       statusCode: 400,
@@ -43,14 +78,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const values = Object.values(NessusCsvHeaders);
-  const selectedHeaders = query.selectedHeaders
-    .toString()
-    .split(",")
-    .map((header) => header.trim())
-    .filter((header): header is HeaderLabel => values.includes(header as HeaderLabel));
-
-  const factorOverrides = query.factorOverrides?.toString().toLowerCase() !== "false";
+  const selectedHeaders = knownHeaders;
 
   const boundary = await Boundary.findByPk(BoundaryId);
   if (!boundary) {
