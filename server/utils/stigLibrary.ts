@@ -189,17 +189,13 @@ async function copyCheckResultsEvaluation(
     const ruleMatch = targetRuleId ? byRuleId.get(targetRuleId) : undefined;
     const vulnMatch = !ruleMatch && targetVulnNum ? byVulnNum.get(targetVulnNum) : undefined;
     const matchingCheck = ruleMatch ?? vulnMatch;
-    const matchType: EvalMatchResult["matchType"] = ruleMatch
-      ? "rule"
-      : vulnMatch
-        ? "vuln"
-        : "none";
 
-    if (!matchingCheck || matchType === "none") {
+    if (!matchingCheck) {
       unmatchedCount++;
       continue;
     }
 
+    const isVulnOnlyMatch = !ruleMatch;
     matchedOldCheckIds.add(matchingCheck.id);
 
     const hasContent = !isUntouchedEval(matchingCheck);
@@ -241,7 +237,7 @@ async function copyCheckResultsEvaluation(
     check.Milestone_Changes = matchingCheck.dataValues.Milestone_Changes;
     check.Poam_Comments = matchingCheck.dataValues.Poam_Comments;
 
-    if (matchType === "vuln") {
+    if (isVulnOnlyMatch) {
       const existingComment = matchingCheck.dataValues.Poam_Comments?.trim() ?? "";
       if (existingComment) {
         check.Poam_Comments = existingComment.startsWith(MIGRATION_PREFIX)
@@ -476,40 +472,6 @@ export const findMatch = (check: AssessmentItem, array: AssessmentItem[]) => {
   return array.find((item) => item.StigDatum?.rule_id === check.StigDatum?.rule_id);
 };
 
-export type EvalMatchResult = {
-  match: EvaluationItem | undefined;
-  matchType: "rule" | "vuln" | "none";
-};
-
-export const findMatchEval = (
-  check: EvaluationItem,
-  array: EvaluationItem[],
-): EvalMatchResult => {
-  const targetRuleId = check.StigDatum?.rule_id;
-  const targetVulnNum = check.StigDatum?.vuln_num;
-
-  if (!targetRuleId && !targetVulnNum) {
-    return { match: undefined, matchType: "none" };
-  }
-
-  const ruleMatch = targetRuleId
-    ? array.find((item) => item.StigDatum?.rule_id === targetRuleId)
-    : undefined;
-
-  if (ruleMatch) {
-    return { match: ruleMatch, matchType: "rule" };
-  }
-
-  const vulnMatch = targetVulnNum
-    ? array.find((item) => item.StigDatum?.vuln_num === targetVulnNum)
-    : undefined;
-
-  if (vulnMatch) {
-    return { match: vulnMatch, matchType: "vuln" };
-  }
-
-  return { match: undefined, matchType: "none" };
-};
 
 const CLASSIFICATION_RANK: Record<Classification, number> = { U: 0, FOUO: 1, CUI: 2 };
 
