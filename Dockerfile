@@ -1,4 +1,4 @@
-ARG BASE_CONTAINER=registry1.dso.mil/ironbank/opensource/nodejs/nodejs24:24-npm12-yarn4-slim
+ARG BASE_CONTAINER=registry1.dso.mil/ironbank/opensource/nodejs/nodejs24:24.24.0-npm12-yarn4-slim
 ARG BUILD_CONTAINER=$BASE_CONTAINER
 
 FROM $BUILD_CONTAINER AS build
