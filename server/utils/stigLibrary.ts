@@ -403,18 +403,6 @@ export const migrateBoundary = async (
     }
 
     for (const stigMappings of mappingsByTarget.values()) {
-      for (const { system, oldStig } of stigMappings) {
-        const stillAttached = await system.hasStig(oldStig);
-        if (!stillAttached) {
-          throw createError({
-            statusCode: 409,
-            statusMessage: `System ${system.id} STIG associations changed during migration.`,
-          });
-        }
-      }
-    }
-
-    for (const stigMappings of mappingsByTarget.values()) {
       const first = stigMappings[0];
       if (!first) continue;
       const { newStig } = first;
