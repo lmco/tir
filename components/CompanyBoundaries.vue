@@ -1805,11 +1805,11 @@ async function userConfirm() {
       showWarnings.value = true;
       return;
     }
-    const { success, result: changeResponse } = await changeStigLibrary();
-    if (success && changeResponse) {
+    const { success, message } = await changeStigLibrary();
+    if (success) {
       notificationStore.addNotification({
         type: "success",
-        message: changeResponse.message
+        message
       });
     }
   } catch (err) {
@@ -1824,11 +1824,11 @@ async function warningConfirm() {
   loading.value = true;
   loadingMsg.value = "Changing STIG Library";
   try {
-    const { success, result: changeResponse } = await changeStigLibrary();
-    if (success && changeResponse) {
+    const { success, message } = await changeStigLibrary();
+    if (success) {
       notificationStore.addNotification({
         type: "success",
-        message: changeResponse.message
+        message
       });
     }
   } catch (err) {
@@ -1844,11 +1844,12 @@ async function changeStigLibrary() {
     body: { BoundaryId: editId.value, StigLibraryId: editData.value.StigLibraryId },
   });
   const success = await editBoundary(editData.value);
-  if (success) {
-    result.message = "STIG migration completed successfully. Migrated: " + result.migrated + " items with migrated data. " +
-        "Note: Of those migrated items, " + result.vulnOnly + " items were matched only by vuln_num. " + result.unmatched + " items were unmatched, " + result.obsolete + " items are obsolete, and " + result.skipped + " items were skipped."
-  }
-  return { success, result };
+  const message =
+    `STIG migration completed successfully. Migrated: ${result.migrated} items with migrated data. ` +
+    `Note: Of those migrated items, ${result.vulnOnly} items were matched only by vuln_num. ` +
+    `${result.unmatched} items were unmatched, ${result.obsolete} items are obsolete, and ${result.skipped} items were skipped.`;
+
+  return { success, result, message };
 }
 
 function showRequestError(err) {
