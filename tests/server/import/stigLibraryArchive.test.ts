@@ -74,7 +74,7 @@ test("derives the date and imports both benchmarks when marked packages use the 
 test("directs the user to delete an incomplete library before retrying the same file", async () => {
   library.save.mockRejectedValueOnce(new UniqueConstraintError({}));
   await expect(runImport()).rejects.toThrow(
-    "The previous import of this exact file did not finish. Delete incomplete library 1 (original.zip) from the Libraries page before uploading it again.",
+    "The previous import of this file did not finish. Review incomplete library 1 (original.zip) on the Libraries page. If it is no longer in use, delete it before uploading the file again.",
   );
   expect(readBenchmark).not.toHaveBeenCalled();
 });

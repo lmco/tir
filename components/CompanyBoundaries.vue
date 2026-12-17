@@ -78,9 +78,9 @@
           </button>
           <button
             type="button"
-            class="ml-3 inline-flex items-center gap-x-1.5 rounded-md border border-green-500 px-3 py-1.5 text-sm font-semibold text-green-600 shadow-sm hover:bg-green-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:text-white"
+            class="ml-3 inline-flex items-center gap-x-1.5 rounded-md border border-green-500 px-3 py-1.5 text-sm font-semibold text-green-600 shadow-sm enabled:hover:bg-green-500 enabled:hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50 dark:text-white"
             @click="[(addBoundary = true), (edit = false)]"
-            :disabled="openingFavoriteTier"
+            :disabled="openingFavoriteTier || !sortedStigLibrary.length"
           >
             <PlusIcon class="-ml-0.5 size-5 rounded-md" aria-hidden="true" />
             {{ boundaryTerm }}
@@ -88,6 +88,10 @@
         </div>
       </div>
 
+      <p v-if="!sortedStigLibrary.length" class="mb-3 text-sm text-gray-700 dark:text-gray-300">
+        Complete a STIG library import before creating new {{ inflection.pluralize(boundaryTerm.toLowerCase()) }}
+        or changing existing baselines.
+      </p>
       <div class="rounded-lg border border-gray-400/20">
         <div class="flow-root">
           <div class="-mx-4 -my-2 sm:-mx-6 lg:-mx-8">
@@ -655,7 +659,7 @@
                                 </div>
                               </Listbox>
                               <!-- Edit View -->
-                              <Listbox v-else v-model="editBase" as="div">
+                              <Listbox v-else v-model="editBase" as="div" :disabled="!sortedStigLibrary.length">
                                 <ListboxLabel class="block text-sm font-medium leading-6 text-gray-800 dark:text-white"
                                   >STIG Baseline
                                 </ListboxLabel>
@@ -1718,7 +1722,7 @@ const newName = ref("");
 
 boundaryData.value = {
   name: info,
-  StigLibraryId: base.value.id,
+  StigLibraryId: base.value?.id,
   TierId: tierId,
   ClassificationId: classification.value.id,
   caveats: cav.value,
@@ -1728,7 +1732,7 @@ boundaryData.value = {
 function updateDetails() {
   boundaryData.value = {
     name: info,
-    StigLibraryId: base.value.id,
+    StigLibraryId: base.value?.id,
     TierId: tierId,
     ClassificationId: classification.value.id,
     caveats: cav.value,
@@ -1759,6 +1763,7 @@ function updateBoundaryEditDetails() {
   };
 }
 async function createBoundary(boundaryData) {
+  if (!boundaryData.StigLibraryId) return;
   try {
     await $fetch("/api/boundaries/create", {
       method: "POST",
