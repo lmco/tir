@@ -371,7 +371,14 @@ export const migrateBoundary = async (
         for (const m of stigMappings) {
           uniqueOldStigs.set(m.oldStig.id, m.oldStig);
         }
-        for (const uniqueOldStig of uniqueOldStigs.values()) {
+
+        const sortedOldStigs = [...uniqueOldStigs.values()].sort((a, b) => {
+          const verDiff = Number(b.version) - Number(a.version);
+          if (verDiff !== 0) return verDiff;
+          return Number(b.stigRelease) - Number(a.stigRelease);
+        });
+
+        for (const uniqueOldStig of sortedOldStigs) {
           await migrateEvaluation(boundaryId, uniqueOldStig, newStig, evaluationSummary);
         }
       }
