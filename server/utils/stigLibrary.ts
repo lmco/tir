@@ -133,14 +133,14 @@ export type EvaluationMigrationSummary = {
 };
 
 async function copyCheckResultsEvaluation(
-  oldEvaluationId: number,
+  oldEvaluationIds: number[],
   newEvaluation: Evaluation,
   summary: EvaluationMigrationSummary,
 ): Promise<void> {
   const stigInclude = { model: StigData, attributes: ["vuln_num", "rule_id"] };
 
   const oldChecks = await EvaluationItem.findAll({
-    where: { EvaluationId: oldEvaluationId },
+    where: { EvaluationId: { [Op.in]: oldEvaluationIds } },
     include: [
       stigInclude,
       {
@@ -149,6 +149,11 @@ async function copyCheckResultsEvaluation(
       },
     ],
   });
+
+  const evalPriority = new Map(oldEvaluationIds.map((id, idx) => [id, idx]));
+  oldChecks.sort(
+    (a, b) => (evalPriority.get(a.EvaluationId) ?? 0) - (evalPriority.get(b.EvaluationId) ?? 0),
+  );
 
   const newChecks = await EvaluationItem.findAll({
     where: { EvaluationId: newEvaluation.id },
@@ -165,12 +170,18 @@ async function copyCheckResultsEvaluation(
   const byVulnNum = new Map<string, EvaluationItem>();
   for (const oldCheck of oldChecks) {
     const ruleId = oldCheck.StigDatum?.rule_id;
-    if (ruleId && !byRuleId.has(ruleId)) {
-      byRuleId.set(ruleId, oldCheck);
+    if (ruleId) {
+      const existing = byRuleId.get(ruleId);
+      if (!existing || (isUntouchedEval(existing) && !isUntouchedEval(oldCheck))) {
+        byRuleId.set(ruleId, oldCheck);
+      }
     }
     const vulnNum = oldCheck.StigDatum?.vuln_num;
-    if (vulnNum && !byVulnNum.has(vulnNum)) {
-      byVulnNum.set(vulnNum, oldCheck);
+    if (vulnNum) {
+      const existing = byVulnNum.get(vulnNum);
+      if (!existing || (isUntouchedEval(existing) && !isUntouchedEval(oldCheck))) {
+        byVulnNum.set(vulnNum, oldCheck);
+      }
     }
   }
 
@@ -362,26 +373,20 @@ export const migrateBoundary = async (
     for (const stigMappings of mappingsByTarget.values()) {
       const first = stigMappings[0];
       if (!first) continue;
-      const { oldStig, newStig } = first;
+      const { newStig } = first;
 
-      if (!newStig) {
-        await migrateEvaluation(boundaryId, oldStig, null, evaluationSummary);
-      } else {
-        const uniqueOldStigs = new Map<number, Stig>();
-        for (const m of stigMappings) {
-          uniqueOldStigs.set(m.oldStig.id, m.oldStig);
-        }
-
-        const sortedOldStigs = [...uniqueOldStigs.values()].sort((a, b) => {
-          const verDiff = Number(b.version) - Number(a.version);
-          if (verDiff !== 0) return verDiff;
-          return Number(b.stigRelease) - Number(a.stigRelease);
-        });
-
-        for (const uniqueOldStig of sortedOldStigs) {
-          await migrateEvaluation(boundaryId, uniqueOldStig, newStig, evaluationSummary);
-        }
+      const uniqueOldStigs = new Map<number, Stig>();
+      for (const m of stigMappings) {
+        uniqueOldStigs.set(m.oldStig.id, m.oldStig);
       }
+
+      const sortedOldStigs = [...uniqueOldStigs.values()].sort((a, b) => {
+        const verDiff = Number(b.version) - Number(a.version);
+        if (verDiff !== 0) return verDiff;
+        return Number(b.stigRelease) - Number(a.stigRelease);
+      });
+
+      await migrateEvaluation(boundaryId, sortedOldStigs, newStig, evaluationSummary);
 
       for (const migration of stigMappings) {
         await migrateAssessment(migration);
@@ -407,33 +412,35 @@ export const migrateBoundary = async (
 
 async function migrateEvaluation(
   boundaryId: number,
-  oldStig: Stig,
+  oldStigs: Stig[],
   newStig: Stig | null,
   summary: EvaluationMigrationSummary,
 ): Promise<void> {
-  if (newStig && oldStig.id === newStig.id) {
-    return;
-  }
-
   if (!newStig) {
-    const oldEval = await Evaluation.findOne({
-      where: { BoundaryId: boundaryId, StigId: oldStig.id },
-    });
-    if (oldEval) {
-      const obsoleteItems = await EvaluationItem.count({
-        where: { EvaluationId: oldEval.id },
+    for (const oldStig of oldStigs) {
+      const oldEval = await Evaluation.findOne({
+        where: { BoundaryId: boundaryId, StigId: oldStig.id },
       });
-      summary.obsoleteCount += obsoleteItems;
+      if (oldEval) {
+        const obsoleteItems = await EvaluationItem.count({
+          where: { EvaluationId: oldEval.id },
+        });
+        summary.obsoleteCount += obsoleteItems;
+      }
     }
     return;
   }
 
-  const oldEvaluation = await Evaluation.findOne({
-    where: {
-      BoundaryId: boundaryId,
-      StigId: oldStig.id,
-    },
-  });
+  const oldEvaluationIds: number[] = [];
+  for (const oldStig of oldStigs) {
+    if (oldStig.id === newStig.id) continue;
+    const oldEval = await Evaluation.findOne({
+      where: { BoundaryId: boundaryId, StigId: oldStig.id },
+    });
+    if (oldEval) {
+      oldEvaluationIds.push(oldEval.id);
+    }
+  }
 
   let newEvaluation = await Evaluation.findOne({
     where: { BoundaryId: boundaryId, StigId: newStig.id },
@@ -450,8 +457,8 @@ async function migrateEvaluation(
     throw new Error(`Failed to create evaluation for STIG ${newStig.id}`);
   }
 
-  if (oldEvaluation) {
-    await copyCheckResultsEvaluation(oldEvaluation.id, newEvaluation, summary);
+  if (oldEvaluationIds.length > 0) {
+    await copyCheckResultsEvaluation(oldEvaluationIds, newEvaluation, summary);
   }
 }
 
