@@ -17,9 +17,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
     const fetchWithCookies = useRequestFetch();
     user = await fetchWithCookies<CurrentUser | null>("/api/auth/currentUser");
   } catch (error) {
-    const fetchError = error as { status?: number; data?: { message?: string } } | null | undefined;
+    const fetchError = error as {
+      status?: number;
+      data?: { data?: { code?: string } };
+    } | null | undefined;
 
-    if (fetchError?.status === 401 && fetchError.data?.message === "SESSION_EXPIRED") {
+    if (fetchError?.status === 401 && fetchError.data?.data?.code === "SESSION_EXPIRED") {
       return navigateTo("/?sessionExpired=true");
     }
 
