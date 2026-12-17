@@ -204,15 +204,19 @@ async function copyCheckResultsEvaluation(
     const targetVulnNum = check.StigDatum?.vuln_num;
 
     const ruleMatch = targetRuleId ? byRuleId.get(targetRuleId) : undefined;
-    const vulnMatch = !ruleMatch && targetVulnNum ? byVulnNum.get(targetVulnNum) : undefined;
-    const matchingCheck = ruleMatch ?? vulnMatch;
+    const ruleHasContent = ruleMatch ? !isUntouchedEval(ruleMatch) : false;
+    const vulnMatch = !ruleHasContent && targetVulnNum ? byVulnNum.get(targetVulnNum) : undefined;
+    const vulnHasContent = vulnMatch ? !isUntouchedEval(vulnMatch) : false;
+
+    const useVulnFallback = !ruleHasContent && vulnHasContent;
+    const matchingCheck = useVulnFallback ? vulnMatch : (ruleMatch ?? vulnMatch);
 
     if (!matchingCheck) {
       unmatchedCount++;
       continue;
     }
 
-    const isVulnOnlyMatch = !ruleMatch;
+    const isVulnOnlyMatch = useVulnFallback || !ruleMatch;
     const hasContent = !isUntouchedEval(matchingCheck);
 
     if (!isUntouchedEval(check)) {
