@@ -371,25 +371,14 @@ export const migrateBoundary = async (
     }
 
     for (const stigMappings of mappingsByTarget.values()) {
-      const first = stigMappings[0];
-      if (!first) continue;
-      const { newStig } = first;
-
-      const uniqueOldStigs = new Map<number, Stig>();
-      for (const m of stigMappings) {
-        uniqueOldStigs.set(m.oldStig.id, m.oldStig);
-      }
-
-      const sortedOldStigs = [...uniqueOldStigs.values()].sort((a, b) => {
-        const verDiff = Number(b.version) - Number(a.version);
-        if (verDiff !== 0) return verDiff;
-        return Number(b.stigRelease) - Number(a.stigRelease);
-      });
-
-      await migrateEvaluation(boundaryId, sortedOldStigs, newStig, evaluationSummary);
-
-      for (const migration of stigMappings) {
-        await migrateAssessment(migration);
+      for (const { system, oldStig } of stigMappings) {
+        const stillAttached = await system.hasStig(oldStig);
+        if (!stillAttached) {
+          throw createError({
+            statusCode: 409,
+            statusMessage: `System ${system.id} STIG associations changed during migration.`,
+          });
+        }
       }
     }
 
