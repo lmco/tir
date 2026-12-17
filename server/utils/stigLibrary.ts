@@ -185,8 +185,14 @@ async function copyCheckResultsEvaluation(
     }
   }
 
+  const newRuleIds = new Set<string>();
+  const newVulnNums = new Set<string>();
+  for (const check of newChecks) {
+    if (check.StigDatum?.rule_id) newRuleIds.add(check.StigDatum.rule_id);
+    if (check.StigDatum?.vuln_num) newVulnNums.add(check.StigDatum.vuln_num);
+  }
+
   const MIGRATION_PREFIX = "[THIS EVALUATION HAS BEEN MIGRATED, PLEASE VERIFY ACCURACY]";
-  const matchedOldCheckIds = new Set<number>();
 
   let copiedCount = 0;
   let vulnOnlyCount = 0;
@@ -207,8 +213,6 @@ async function copyCheckResultsEvaluation(
     }
 
     const isVulnOnlyMatch = !ruleMatch;
-    matchedOldCheckIds.add(matchingCheck.id);
-
     const hasContent = !isUntouchedEval(matchingCheck);
 
     if (!isUntouchedEval(check)) {
@@ -280,12 +284,21 @@ async function copyCheckResultsEvaluation(
     await newEvaluation.save();
   }
 
-  const obsoleteCount = oldChecks.filter((oldCheck) => !matchedOldCheckIds.has(oldCheck.id)).length;
+  const obsoleteKeys = new Set<string>();
+  for (const oldCheck of oldChecks) {
+    const ruleId = oldCheck.StigDatum?.rule_id;
+    const vulnNum = oldCheck.StigDatum?.vuln_num;
+    const existsInNew =
+      (ruleId && newRuleIds.has(ruleId)) || (vulnNum && newVulnNums.has(vulnNum));
+    if (!existsInNew) {
+      obsoleteKeys.add(ruleId ?? vulnNum ?? `id:${oldCheck.id}`);
+    }
+  }
 
   summary.migratedCount += copiedCount;
   summary.vulnOnlyMigratedCount += vulnOnlyCount;
   summary.newUnmatchedCount += unmatchedCount;
-  summary.obsoleteCount += obsoleteCount;
+  summary.obsoleteCount += obsoleteKeys.size;
   summary.skippedCount += skippedCount;
 }
 
@@ -336,19 +349,34 @@ async function dropOrReplaceAssessment({
 
   if (oldAssessment) {
     await copyCheckResults(oldAssessment.id, newAssessment.id);
-    oldAssessment.succeededByAssessmentId = newAssessment.id;
-    oldAssessment.lastUpdate = DateTime.now().toISO();
-    await oldAssessment.save();
   }
 
   await system.addStig(newStig);
   await system.removeStig(oldStig);
+
+  if (oldAssessment) {
+    oldAssessment.succeededByAssessmentId = newAssessment.id;
+    oldAssessment.lastUpdate = DateTime.now().toISO();
+    await oldAssessment.save();
+  }
 }
+
+
+
+const activeBoundaryMigrations = new Set<number>();
 
 export const migrateBoundary = async (
   boundaryId: number,
   newStigLibraryId: number,
 ): Promise<{ results: string, migrated: number, vulnOnly: number, unmatched: number, obsolete: number, skipped: number }> => {
+  if (activeBoundaryMigrations.has(boundaryId)) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: "A STIG library migration is already in progress for this boundary.",
+    });
+  }
+
+  activeBoundaryMigrations.add(boundaryId);
   try {
     const mappings = await resolveBoundaryStigMappings(boundaryId, newStigLibraryId);
     const evaluationSummary: EvaluationMigrationSummary = {
@@ -415,10 +443,15 @@ export const migrateBoundary = async (
     };
   } catch (error) {
     logger.error(error);
+    if (error && typeof error === "object" && "statusCode" in error) {
+      throw error;
+    }
     throw createError({
       statusCode: 400,
       statusMessage: "Error with Migration",
     });
+  } finally {
+    activeBoundaryMigrations.delete(boundaryId);
   }
 };
 
@@ -429,17 +462,31 @@ async function migrateEvaluation(
   summary: EvaluationMigrationSummary,
 ): Promise<void> {
   if (!newStig) {
-    for (const oldStig of oldStigs) {
-      const oldEval = await Evaluation.findOne({
-        where: { BoundaryId: boundaryId, StigId: oldStig.id },
-      });
-      if (oldEval) {
-        const obsoleteItems = await EvaluationItem.count({
-          where: { EvaluationId: oldEval.id },
-        });
-        summary.obsoleteCount += obsoleteItems;
-      }
+    const oldStigIds = oldStigs.map((s) => s.id);
+    if (oldStigIds.length === 0) return;
+
+    const oldEvals = await Evaluation.findAll({
+      where: {
+        BoundaryId: boundaryId,
+        StigId: { [Op.in]: oldStigIds },
+      },
+      attributes: ["id"],
+    });
+
+    const oldEvalIds = oldEvals.map((e) => e.id);
+    if (oldEvalIds.length === 0) return;
+
+    const oldItems = await EvaluationItem.findAll({
+      where: { EvaluationId: { [Op.in]: oldEvalIds } },
+      attributes: ["id"],
+      include: [{ model: StigData, attributes: ["vuln_num", "rule_id"] }],
+    });
+
+    const obsoleteKeys = new Set<string>();
+    for (const item of oldItems) {
+      obsoleteKeys.add(item.StigDatum?.rule_id ?? item.StigDatum?.vuln_num ?? `id:${item.id}`);
     }
+    summary.obsoleteCount += obsoleteKeys.size;
     return;
   }
 
