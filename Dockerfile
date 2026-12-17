@@ -22,6 +22,6 @@ USER 1000
 WORKDIR /src
 COPY --from=build --chown=1000:1000 /src /src
 RUN mkdir -p tmp && node -e "require('sqlite3')"
-ENV NODE_ENV=production NITRO_HOST=0.0.0.0 NITRO_PORT=3000
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 EXPOSE 3000
 CMD ["node", ".output/server/index.mjs"]
