@@ -134,7 +134,7 @@ export type EvaluationMigrationSummary = {
 
 async function copyCheckResultsEvaluation(
   oldEvaluationId: number,
-  newEvaluationId: number,
+  newEvaluation: Evaluation,
   summary: EvaluationMigrationSummary,
 ): Promise<void> {
   const stigInclude = { model: StigData, attributes: ["vuln_num", "rule_id"] };
@@ -151,7 +151,7 @@ async function copyCheckResultsEvaluation(
   });
 
   const newChecks = await EvaluationItem.findAll({
-    where: { EvaluationId: newEvaluationId },
+    where: { EvaluationId: newEvaluation.id },
     include: [
       stigInclude,
       {
@@ -258,10 +258,15 @@ async function copyCheckResultsEvaluation(
     check.Residual_Risk_Level = matchingCheck.dataValues.Residual_Risk_Level;
     check.Recommendations = matchingCheck.dataValues.Recommendations;
     check.lastUpdate = DateTime.now().toISO();
-    check.EvaluationId = newEvaluationId;
+    check.EvaluationId = newEvaluation.id;
     await check.save();
 
     copiedCount++;
+  }
+
+  if (copiedCount > 0) {
+    newEvaluation.lastUpdate = DateTime.now().toISO();
+    await newEvaluation.save();
   }
 
   const obsoleteCount = oldChecks.filter((oldCheck) => !matchedOldCheckIds.has(oldCheck.id)).length;
@@ -439,7 +444,7 @@ async function migrateEvaluation(
   }
 
   if (oldEvaluation) {
-    await copyCheckResultsEvaluation(oldEvaluation.id, newEvaluation.id, summary);
+    await copyCheckResultsEvaluation(oldEvaluation.id, newEvaluation, summary);
   }
 }
 
