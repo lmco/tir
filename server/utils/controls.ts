@@ -242,6 +242,22 @@ export async function createControlRecords(BoundaryId: number, controlRev: strin
   }
 }
 
+export async function createControlRecordsForPolicyDocument(
+  BoundaryId: number,
+  policyDocumentId: unknown,
+) {
+  const id = Number(policyDocumentId);
+  if (!Number.isInteger(id)) return;
+  const policyDocument = await PolicyDocument.findByPk(id, { attributes: ["version"] });
+  if (!policyDocument) return;
+  const importedRevision = await ControlRevision.findOne({
+    where: { name: `rev${policyDocument.version}`, importComplete: true },
+    attributes: ["id"],
+  });
+  if (!importedRevision) return;
+  await createControlRecords(BoundaryId, policyDocument.version);
+}
+
 function getBaseFields(item: any): BaseFields {
   return {
     ControlRecordItemId: item.id,
