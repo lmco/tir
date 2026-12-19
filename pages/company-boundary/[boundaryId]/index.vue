@@ -207,6 +207,28 @@
                                 />
                               </label>
                             </div>
+                            <PopoverButton
+                              v-if="tenableScAvailable"
+                              id="importTenableSc"
+                              as="button"
+                              type="button"
+                              class="group flex w-full cursor-pointer items-center gap-x-2 rounded-2xl hover:bg-gray-200 dark:hover:bg-gray-800"
+                              @click="openTenableSc"
+                            >
+                              <div
+                                class="flex size-11 flex-none items-center justify-center rounded-2xl bg-white group-hover:bg-gray-200 dark:bg-gray-700 dark:group-hover:bg-gray-800"
+                              >
+                                <CloudArrowDownIcon
+                                  class="size-6 text-gray-800 group-hover:text-indigo-600 dark:text-gray-200"
+                                  aria-hidden="true"
+                                />
+                              </div>
+                              <div
+                                class="mr-4 items-center justify-center font-semibold text-gray-800 group-hover:text-indigo-600 dark:text-white"
+                              >
+                                Tenable.sc
+                              </div>
+                            </PopoverButton>
                             <div class="cursor-pointer rounded-2xl"></div>
                           </div>
                         </div>
@@ -1133,6 +1155,100 @@
         </div>
       </Dialog>
     </TransitionRoot>
+    <TransitionRoot as="template" :show="showTenableSc">
+      <Dialog as="div" class="relative z-10" @close="showTenableSc = false">
+        <TransitionChild
+          as="template"
+          enter="ease-out duration-300"
+          enter-from="opacity-0"
+          enter-to="opacity-100"
+          leave="ease-in duration-200"
+          leave-from="opacity-100"
+          leave-to="opacity-0"
+        >
+          <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
+        </TransitionChild>
+        <div class="fixed inset-0 z-10 content-center">
+          <div class="flex items-center justify-center p-4 text-center">
+            <TransitionChild
+              as="template"
+              enter="ease-out duration-300"
+              enter-from="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+              enter-to="opacity-100 translate-y-0 sm:scale-100"
+              leave="ease-in duration-200"
+              leave-from="opacity-100 translate-y-0 sm:scale-100"
+              leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+            >
+              <DialogPanel
+                id="tenableScDialog"
+                class="relative my-8 w-full max-w-4xl rounded-lg bg-gray-200 p-6 text-left shadow-xl transition-all dark:bg-gray-900"
+              >
+                <div class="flex items-center justify-between">
+                  <DialogTitle as="h3" class="text-base font-semibold leading-6 text-black dark:text-white">
+                    Import from Tenable.sc
+                  </DialogTitle>
+                  <button
+                    type="button"
+                    class="rounded-md bg-gray-200 text-indigo-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-white dark:bg-gray-900 dark:text-indigo-200"
+                    @click="showTenableSc = false"
+                  >
+                    <XMarkIcon class="size-6" aria-hidden="true" />
+                  </button>
+                </div>
+                <p class="mt-2 text-sm text-black dark:text-white">Scan results from the last 30 days.</p>
+                <div class="mt-4 max-h-96 overflow-y-auto rounded-lg">
+                  <p v-if="tenableScLoading" class="p-4 text-sm text-black dark:text-white">
+                    Loading scan results from Tenable.sc...
+                  </p>
+                  <p
+                    v-else-if="tenableScError"
+                    id="tenableScError"
+                    class="rounded-lg bg-red-100 p-4 text-sm text-red-800 dark:bg-red-900 dark:text-red-100"
+                  >
+                    {{ tenableScError }}
+                  </p>
+                  <p v-else-if="tenableScResults.length === 0" class="p-4 text-sm text-black dark:text-white">
+                    No scan results in the last 30 days.
+                  </p>
+                  <table v-else class="min-w-full divide-y divide-gray-300 text-sm dark:divide-gray-700">
+                    <thead class="bg-gray-50 text-left font-semibold text-gray-900">
+                      <tr>
+                        <th class="px-3 py-2">Name</th>
+                        <th class="px-3 py-2">Status</th>
+                        <th class="px-3 py-2">Finished</th>
+                        <th class="px-3 py-2">Repository</th>
+                        <th class="px-3 py-2"></th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100 bg-gray-300 text-gray-900 dark:bg-gray-800 dark:text-white">
+                      <tr v-for="result in tenableScResults" :key="result.id" :data-scan-result="result.id">
+                        <td class="px-3 py-2">{{ result.name }}</td>
+                        <td class="px-3 py-2">
+                          {{ result.status }}<span v-if="result.importStatus"> ({{ result.importStatus }})</span>
+                        </td>
+                        <td class="px-3 py-2">{{ formatFinishTime(result.finishTime) }}</td>
+                        <td class="px-3 py-2">{{ result.repository ?? "" }}</td>
+                        <td class="px-3 py-2 text-right">
+                          <button
+                            v-if="result.downloadable"
+                            type="button"
+                            class="rounded-md bg-indigo-600 px-3 py-1 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500"
+                            @click="importTenableScResult(result.id)"
+                          >
+                            Import
+                          </button>
+                          <span v-else class="text-gray-500 dark:text-gray-400">Not downloadable</span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </DialogPanel>
+            </TransitionChild>
+          </div>
+        </div>
+      </Dialog>
+    </TransitionRoot>
     <TransitionRoot as="template" :show="nessusWarning">
       <Dialog as="div" class="relative z-10">
         <TransitionChild
@@ -1465,6 +1581,7 @@ import {
   ChevronUpDownIcon,
   CheckIcon,
   CursorArrowRippleIcon,
+  CloudArrowDownIcon,
   Cog6ToothIcon,
   ArrowDownTrayIcon,
   ArrowUpTrayIcon,
@@ -1884,6 +2001,26 @@ async function analyzeImportFromFiles(selectedFiles: File[]) {
     return;
   }
 
+  const formdata = new FormData();
+  formdata.append("BoundaryId", String(boundaryId));
+
+  for (const file of files) {
+    formdata.append("files", file);
+    formdata.append("relativePaths", file.webkitRelativePath || file.name);
+  }
+  await runImportAnalysis(
+    "Uploading files",
+    () => $fetch<AnalyzeImportResponse>("/api/import/analyze", { method: "POST", body: formdata }),
+    "Failed to analyze import files.",
+  );
+}
+
+async function runImportAnalysis(
+  firstStep: string,
+  analyze: () => Promise<AnalyzeImportResponse>,
+  failureMessage: string,
+) {
+  if (commitBusy.value) return;
   const generation = ++analysisGeneration;
   showAutoMatches.value = false;
   userInputModule.value = false;
@@ -1897,22 +2034,12 @@ async function analyzeImportFromFiles(selectedFiles: File[]) {
   pendingAssignments.value = [];
   loading.value = true;
   loadingProgress.value = 0;
-  const formdata = new FormData();
-  maxValues.value = ["Uploading files", "Waiting for review", "Importing Data...", "Done!"];
+  maxValues.value = [firstStep, "Waiting for review", "Importing Data...", "Done!"];
 
-  formdata.append("BoundaryId", String(boundaryId));
-
-  for (const file of files) {
-    formdata.append("files", file);
-    formdata.append("relativePaths", file.webkitRelativePath || file.name);
-  }
   try {
     await refreshSummary();
     if (generation !== analysisGeneration) return;
-    const result = await $fetch<AnalyzeImportResponse>("/api/import/analyze", {
-      method: "POST",
-      body: formdata,
-    });
+    const result = await analyze();
     if (generation !== analysisGeneration) return;
     loadingProgress.value = 1;
     autoMatched.value = result.autoMatched ?? [];
@@ -1940,12 +2067,74 @@ async function analyzeImportFromFiles(selectedFiles: File[]) {
 
     notificationStore.addNotification({
       type: "error",
-      message: err.data?.statusMessage || "Failed to analyze import files.",
+      message: err.data?.statusMessage || failureMessage,
     });
   } finally {
     if (generation === analysisGeneration) loading.value = false;
   }
 }
+
+type TenableScResultRow = {
+  id: string;
+  name: string;
+  status: string;
+  importStatus: string | null;
+  downloadable: boolean;
+  finishTime: string | null;
+  repository: string | null;
+  owner: string | null;
+};
+const tenableScAvailable = ref(false);
+const showTenableSc = ref(false);
+const tenableScLoading = ref(false);
+const tenableScError = ref("");
+const tenableScResults = ref<TenableScResultRow[]>([]);
+
+onMounted(async () => {
+  try {
+    const status = await $fetch<{ configured: boolean }>("/api/tenable/status", {
+      query: { boundaryId },
+      retry: 0,
+    });
+    tenableScAvailable.value = status.configured;
+  } catch {
+    tenableScAvailable.value = false;
+  }
+});
+
+async function openTenableSc() {
+  showTenableSc.value = true;
+  tenableScError.value = "";
+  tenableScResults.value = [];
+  tenableScLoading.value = true;
+  try {
+    tenableScResults.value = await $fetch<TenableScResultRow[]>("/api/tenable/scanResults", {
+      query: { boundaryId },
+      retry: 0,
+    });
+  } catch (error) {
+    const err = error as { data?: { statusMessage?: string } };
+    tenableScError.value = err.data?.statusMessage || "Could not load scan results from Tenable.sc.";
+  } finally {
+    tenableScLoading.value = false;
+  }
+}
+
+async function importTenableScResult(scanResultId: string) {
+  showTenableSc.value = false;
+  await runImportAnalysis(
+    "Downloading from Tenable.sc",
+    () =>
+      $fetch<AnalyzeImportResponse>("/api/tenable/analyze", {
+        method: "POST",
+        body: { boundaryId: String(boundaryId), scanResultId },
+      }),
+    "Failed to import the scan result from Tenable.sc.",
+  );
+}
+
+const formatFinishTime = (value: string | null) =>
+  value ? new Date(value).toLocaleString() : "Not finished";
 
 type CommitOutcome = {
   status: "complete" | "failed" | "processing" | "unconfirmed";
