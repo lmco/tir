@@ -3,9 +3,11 @@ import * as path from "path";
 import { IncomingMessage } from "http";
 import { pipeline } from "stream/promises";
 import { Transform } from "stream";
-import formidable, { errors as formidableErrors } from "formidable";
+import formidable from "formidable";
 import * as yauzl from "yauzl";
 import { System } from "../../../db/models";
+import { currentResultFilter, isEvaluateStigLog, systemFolder } from "../../utils/importLayout";
+import { MAX_UPLOAD_BYTES, uploadError } from "../../utils/uploadError";
 import { processNessus } from "~/utils/nessus";
 import { processChecklist } from "~/utils/checklist";
 import { processChecklistV3 } from "~/utils/checklistV3";
@@ -75,6 +77,7 @@ export default defineEventHandler(async (event) => {
       relativePath: string;
       path: string;
       ext: string;
+      archivePath?: string;
     }[] = [];
 
     const relativePaths = Array.isArray(body.relativePaths)
@@ -123,15 +126,13 @@ export default defineEventHandler(async (event) => {
       });
       if (ext === ".zip") {
         const zipDir = path.join(extractedDir, `zip-${i}`);
-        const extractedFiles = await extractFilesFromZip(savedPath, zipDir, zipBudget);
+        const extractedFiles = (await extractFilesFromZip(savedPath, zipDir, zipBudget)).map(
+          (file) => ({ ...file, archivePath: relativePath.replace(/\\/g, "/") }),
+        );
 
         discoveredFiles.push(...extractedFiles);
 
-        analyzableFiles.push(
-          ...extractedFiles
-            .filter((file) => supportedExtensions.has(file.ext))
-            .map((file) => ({ ...file, archivePath: relativePath.replace(/\\/g, "/") })),
-        );
+        analyzableFiles.push(...extractedFiles.filter((file) => supportedExtensions.has(file.ext)));
         continue;
       }
 
@@ -167,18 +168,16 @@ export default defineEventHandler(async (event) => {
     };
     const notCredentialed: any[] = [];
 
-    const isEStigImport = discoveredFiles.some((file) => isEvaluateStigLog(file.relativePath));
-    const normalizedFiles = (
-      isEStigImport
-        ? analyzableFiles.filter(
-            (file) =>
-              isChecklistPath(file.relativePath) && !isInsidePreviousFolder(file.relativePath),
-          )
-        : analyzableFiles
-    ).map((file) => ({
-      ...file,
-      fileId: crypto.randomUUID(),
-    }));
+    const pathsByArchive = Map.groupBy(discoveredFiles, (file) => file.archivePath);
+    const normalizedFiles = [...Map.groupBy(analyzableFiles, (file) => file.archivePath)]
+      .flatMap(([archivePath, files]) => {
+        const pathsInSameUpload = pathsByArchive.get(archivePath) ?? [];
+        const isCurrentResult = currentResultFilter(
+          pathsInSameUpload.map((file) => file.relativePath),
+        );
+        return files.filter((file) => isCurrentResult(file.relativePath));
+      })
+      .map((file) => ({ ...file, fileId: crypto.randomUUID() }));
 
     for (const file of normalizedFiles) {
       const fd = fs.openSync(file.path, "r");
@@ -198,7 +197,9 @@ export default defineEventHandler(async (event) => {
         fs.closeSync(fd);
       }
 
-      const { folder: sourceName, logicalPath } = getSourceFolder(file.relativePath, file.originalName);
+      const folder = systemFolder(file.relativePath);
+      const logicalPath = folder.logicalPath || file.originalName;
+      const sourceName = folder.name ?? logicalPath;
       const folderKey = JSON.stringify(["folder", file.archivePath, logicalPath]);
       if (file.ext === ".nessus") {
         const nessusResult = await processNessus(content, systemList);
@@ -312,30 +313,6 @@ export default defineEventHandler(async (event) => {
   }
 });
 
-const getSourceFolder = (relativePath: string, originalName: string) => {
-  const parts = relativePath.split(/[\\/]/).filter((part) => part && part !== ".");
-  const checklistIndex = parts.findIndex((part) => part.toLowerCase() === "checklist");
-
-  // Keep the existing logical system folder for Evaluate-STIG and folder uploads.
-  const folderIndex = checklistIndex > 0 ? checklistIndex - 1 : parts.length >= 3 ? 1 : 0;
-  return {
-    folder: parts.length <= 1 ? originalName : parts[folderIndex],
-    logicalPath: parts.slice(0, folderIndex + 1).join("/") || originalName,
-  };
-};
-
-const isEvaluateStigLog = (relativePath: string): boolean => {
-  return path.basename(relativePath).toLowerCase() === "evaluate-stig.log";
-};
-
-const isChecklistPath = (relativePath: string): boolean => {
-  return relativePath.split(/[\\/]/).some((part) => part.toLowerCase() === "checklist");
-};
-
-const isInsidePreviousFolder = (relativePath: string): boolean => {
-  return relativePath.split(/[\\/]/).some((part) => part.toLowerCase() === "previous");
-};
-
 const cleanupOldImports = (importsRoot: string, maxAgeHours = 6) => {
   if (!fs.existsSync(importsRoot)) {
     return;
@@ -429,9 +406,7 @@ const extractFilesFromZip = async (
           }
 
           const ext = path.extname(entry.fileName).toLowerCase();
-          const isLog = path.basename(entry.fileName).toLowerCase() === "evaluate-stig.log";
-
-          if (!supportedExtensions.has(ext) && !isLog) {
+          if (!supportedExtensions.has(ext) && !isEvaluateStigLog(entry.fileName)) {
             zip.readEntry();
             return;
           }
@@ -495,31 +470,6 @@ const extractFilesFromZip = async (
     zip.close();
   }
   return extractedFiles;
-};
-
-const MAX_UPLOAD_BYTES = 350 * 1024 * 1024;
-
-const uploadError = (error: { code?: number }) => {
-  switch (error.code) {
-    case formidableErrors.noEmptyFiles:
-      return createError({
-        statusCode: 400,
-        statusMessage: "The upload contains an empty file. Remove it and try again.",
-      });
-    case formidableErrors.maxFieldsExceeded:
-      return createError({
-        statusCode: 413,
-        statusMessage: "Too many files in one import. Import fewer files at a time.",
-      });
-    case formidableErrors.biggerThanMaxFileSize:
-    case formidableErrors.biggerThanTotalMaxFileSize:
-      return createError({
-        statusCode: 413,
-        statusMessage: `The upload is larger than the ${MAX_UPLOAD_BYTES / 1024 / 1024} MB limit.`,
-      });
-    default:
-      return error;
-  }
 };
 
 /**
