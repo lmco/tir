@@ -4,6 +4,7 @@ import { DateTime } from "luxon";
 import { Op, type Transaction } from "sequelize";
 import { Session, User, UserRole } from "../../db/models";
 import { auditSessionStart, auditSessionStartOn } from "../audit/audit";
+import { requestContext } from "../utils/token";
 
 export const SESSION_COOKIE_NAME = "tirsession";
 const SESSION_EXPIRY_HOURS = 2;
@@ -104,21 +105,38 @@ export class SessionService {
       include: [{ model: User, include: [UserRole] }],
     });
 
-    if (!session || DateTime.fromISO(session.expiresAt) < DateTime.now()) {
-      await this.destroySession(id);
+    if (!session) {
       return null;
     }
 
-    // Extend when less than half the lifetime remains limits DB writes for active users
-    const remaining = DateTime.fromISO(session.expiresAt).diff(DateTime.now(), "hours").hours;
-    if (remaining < SESSION_EXTEND_THRESHOLD_HOURS) {
-      const newExpiry = DateTime.now().plus({ hours: SESSION_EXPIRY_HOURS }).toISO();
-      await session.update({ expiresAt: newExpiry, lastUpdate: DateTime.now().toISO() });
+    const now = DateTime.now();
+    const expiresAt = DateTime.fromISO(session.expiresAt);
+
+    if (expiresAt < now) {
+      await this.destroySession(id);
+
+      logger.warning({
+        service: "auth",
+        message: "Rejected expired session",
+        ...requestContext(event),
+      });
+
+      throw createError({
+        statusCode: 401,
+        statusMessage: "Unauthorized Access - Invalid or Expired Session",
+        data: { code: "SESSION_EXPIRED" },
+      });
     }
 
+    // Extend only when less than half the lifetime remains to limit DB writes.
+    const remaining = expiresAt.diff(now, "hours").hours;
+    if (remaining < SESSION_EXTEND_THRESHOLD_HOURS) {
+      const newExpiry = now.plus({ hours: SESSION_EXPIRY_HOURS }).toISO();
+      await session.update({ expiresAt: newExpiry, lastUpdate: now.toISO() });
+    }
     return session;
   }
-
+  
   async destroySession(id: string) {
     await Session.destroy({ where: { id } });
   }
