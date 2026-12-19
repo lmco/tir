@@ -2,6 +2,7 @@
 
 import os from "os";
 import { normalizeBool } from "./server/utils/env";
+import { exportRouteRules } from "./server/utils/exportRouteRules";
 
 export default defineNuxtConfig({
   devtools: {
@@ -55,6 +56,10 @@ export default defineNuxtConfig({
   },
 
   telemetry: false,
+
+  routeRules: {
+    ...exportRouteRules,
+  },
 
   alias: {
     // pinia: "/node_modules/@pinia/nuxt/node_modules/pinia/dist/pinia.mjs"
