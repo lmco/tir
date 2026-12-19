@@ -1672,102 +1672,37 @@ function setOpen(index: number) {
     openWidget.value = false;
   }
 }
-// CKL System Creation
-async function createSystem(isZip: any) {
+async function createSystem(isZip: boolean) {
+  const input = document.getElementById(isZip ? "uploadZip" : "uploadFolder") as HTMLInputElement;
+  const files = [...(input?.files ?? [])].filter(
+    (file) => isImportFile(file.name) && !file.name.toLowerCase().endsWith(".nessus"),
+  );
+  if (files.length === 0) {
+    notificationStore.addNotification({
+      type: "error",
+      message: "No supported files found. Supported types: .ckl, .cklb, .xml, .zip.",
+    });
+    return;
+  }
+
   maxValues.value = ["Waiting to start", `Creating ${assetView.alias}...`, "Importing Data...", "Done!"];
   loading.value = true;
   loadingProgress.value = 0;
-  const folder = ref();
-  const nextFolder = ref();
-  const selectedFiles = ref();
-  const systemName = ref();
-  const nextSystemName = ref();
 
-  if (isZip) {
-    const fileInputS = document.getElementById("uploadZip") as HTMLInputElement; ;
-    selectedFiles.value = fileInputS?.files;
+  const formdata = new FormData();
+  formdata.append("BoundaryId", String(boundaryId));
+  for (const file of files) {
+    formdata.append("files", file, file.webkitRelativePath || file.name);
+  }
 
-    folder.value = selectedFiles.value[0].name.split(".zip");
-    systemName.value = folder.value[0];
-    const formdata = new FormData();
-    for (let i = 0; i < selectedFiles.value.length; i++) {
-      formdata.append("files", selectedFiles.value[i]);
-    }
-
-    try {
-      formdata.append("SystemName", systemName.value);
-      formdata.append("BoundaryId", String(boundaryId));
-      loadingProgress.value = 2;
-      await $fetch("/api/import/results", { method: "POST", body: formdata, });
-      loadingProgress.value = 3;
-    } catch (err) {
-      errorObject.value = err;
-      showErrorNotification.value = true;
-      setTimeout(() => (showErrorNotification.value = false), 6000);
-    }
-  } else {
-    const fileInputS = document.getElementById("uploadFolder") as HTMLInputElement;;
-    selectedFiles.value = fileInputS?.files;
-
-    const formdata = new FormData();
-    formdata.append("BoundaryId", String(boundaryId));
-
-    for (let i = 0; i < selectedFiles.value.length; i++) {
-      if (i === 0) {
-        folder.value = selectedFiles.value[i].webkitRelativePath.split("/");
-        if (folder.value.length === 3) {
-          systemName.value = folder.value[1];
-        } else {
-          systemName.value = folder.value[0];
-        }
-      } else {
-        nextFolder.value = selectedFiles.value[i].webkitRelativePath.split("/");
-        nextSystemName.value = nextFolder.value[1];
-      }
-      if (
-        nextFolder.value !== undefined &&
-        nextFolder.value.length === 3 &&
-        nextSystemName.value !== systemName.value
-      ) {
-        try {
-          loadingProgress.value = 1;
-          await $fetch("/api/systems/create", {
-            method: "POST",
-            body: { name: systemName.value, BoundaryId: boundaryId },
-          });
-          loadingProgress.value = 2;
-          await $fetch("/api/import/results", { method: "POST", body: formdata });
-          loadingProgress.value = 3;
-        } catch (err) {
-          errorObject.value = err;
-          showErrorNotification.value = true;
-          setTimeout(() => (showErrorNotification.value = false), 6000);
-        }
-
-        formdata.delete("files");
-        formdata.delete("SystemId");
-        formdata.append("files", selectedFiles.value[i]);
-        systemName.value = nextFolder.value[1];
-      } else {
-        formdata.append("files", selectedFiles.value[i]);
-      }
-      if (i === selectedFiles.value.length - 1) {
-        try {
-          loadingProgress.value = 1;
-          await $fetch("/api/systems/create", {
-            method: "POST",
-            body: { name: systemName.value, BoundaryId: boundaryId },
-          });
-          loadingProgress.value = 2;
-          await $fetch("/api/import/results", { method: "POST", body: formdata });
-          loadingProgress.value = 3;
-        } catch (err) {
-          errorObject.value = err;
-          showErrorNotification.value = true;
-          setTimeout(() => (showErrorNotification.value = false), 6000);
-        }
-      }
-    }
+  try {
+    loadingProgress.value = 2;
+    await $fetch("/api/import/results", { method: "POST", body: formdata });
+    loadingProgress.value = 3;
+  } catch (err) {
+    errorObject.value = err;
+    showErrorNotification.value = true;
+    setTimeout(() => (showErrorNotification.value = false), 6000);
   }
 
   refreshSummary();
