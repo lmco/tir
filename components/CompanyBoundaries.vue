@@ -1211,7 +1211,7 @@
   />
 </template>
 
-<script setup>
+<script setup lang="ts">
 import {
   PlusIcon,
   EllipsisVerticalIcon,
@@ -1249,7 +1249,9 @@ import inflection from "inflection";
 import { DateTime } from "luxon";
 import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
 import { useAliasStore } from "~/stores/AliasStorage";
+import { useNotificationStore } from "~/stores/NotificationStore";
 import { compareInstantsUnreadableLast } from "~/utils/instantSort";
+const notificationStore = useNotificationStore();
 const aliasStore = useAliasStore();
 const route = useRoute();
 const router = useRouter();
@@ -1803,7 +1805,13 @@ async function userConfirm() {
       showWarnings.value = true;
       return;
     }
-    await changeStigLibrary();
+    const { success, message } = await changeStigLibrary();
+    if (success) {
+      notificationStore.addNotification({
+        type: "success",
+        message
+      });
+    }
   } catch (err) {
     showRequestError(err);
   } finally {
@@ -1816,7 +1824,13 @@ async function warningConfirm() {
   loading.value = true;
   loadingMsg.value = "Changing STIG Library";
   try {
-    await changeStigLibrary();
+    const { success, message } = await changeStigLibrary();
+    if (success) {
+      notificationStore.addNotification({
+        type: "success",
+        message
+      });
+    }
   } catch (err) {
     showRequestError(err);
   } finally {
@@ -1825,11 +1839,17 @@ async function warningConfirm() {
 }
 
 async function changeStigLibrary() {
-  await $fetch("/api/boundaries/changeStigLibrary", {
+  const result = await $fetch("/api/boundaries/changeStigLibrary", {
     method: "POST",
     body: { BoundaryId: editId.value, StigLibraryId: editData.value.StigLibraryId },
   });
-  await editBoundary(editData.value);
+  const success = await editBoundary(editData.value);
+  const message =
+    `STIG migration completed successfully. Migrated: ${result.migrated} items with migrated data. ` +
+    `Note: Of those migrated items, ${result.vulnOnly} items were matched only by vuln_num. ` +
+    `${result.unmatched} items were unmatched, ${result.obsolete} items are obsolete, and ${result.skipped} items were skipped.`;
+
+  return { success, result, message };
 }
 
 function showRequestError(err) {
@@ -1839,7 +1859,8 @@ function showRequestError(err) {
   setTimeout(() => (showErrorNotification.value = false), 6000);
 }
 
-async function editBoundary(editData) {
+async function editBoundary(editData): Promise<boolean> {
+  let success=true
   try {
     await $fetch("/api/boundaries/edit", {
       method: "PUT",
@@ -1847,6 +1868,7 @@ async function editBoundary(editData) {
       watch: false,
     });
   } catch (err) {
+    success=false
     errorObject.value = err;
     showErrorNotification.value = true;
     setTimeout(() => (showErrorNotification.value = false), 6000);
@@ -1854,7 +1876,9 @@ async function editBoundary(editData) {
     updateList(tierId.value);
     addBoundary.value = false;
   }
+  return success;
 }
+
 async function removeBoundary(boundaryId) {
   try {
     loadingMsg.value = `Deleting ${boundaryTerm}`;
