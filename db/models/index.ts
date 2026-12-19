@@ -12,6 +12,7 @@ import { DataTypes } from "sequelize";
 import { User } from "./user";
 import { Timezone } from "./timezone";
 import { Boundary } from "./boundary";
+import { Boundary_Stig } from "./boundaryStig";
 import { System } from "./system";
 import { Tier } from "./tier";
 import { UserRole } from "./userRole";
@@ -215,6 +216,17 @@ StigLibrary.belongsToMany(Stig, { through: StigLibrary_Stig });
 export interface StigLibraryWithStigs extends StigLibrary {
   Stigs: Stig[];
 }
+
+Boundary_Stig.belongsTo(Boundary, { onDelete: "CASCADE", onUpdate: "CASCADE" });
+Boundary.hasMany(Boundary_Stig, { onDelete: "CASCADE", onUpdate: "CASCADE" });
+Boundary_Stig.belongsTo(Stig, { onDelete: "RESTRICT", onUpdate: "CASCADE" });
+Stig.hasMany(Boundary_Stig, { onDelete: "RESTRICT", onUpdate: "CASCADE" });
+Boundary_Stig.belongsTo(User, {
+  as: "addedByUser",
+  foreignKey: "addedBy",
+  onDelete: "SET NULL",
+  onUpdate: "CASCADE",
+});
 
 export const StigData_StigReference = sequelize.define(
   "StigData_StigReference",
@@ -757,3 +769,4 @@ export { ImportJob } from "./importJob";
 export { AuditLog } from "./auditLog";
 export { PendingConnect } from "./pendingConnect";
 export { ConnectIntent } from "./connectIntent";
+export { Boundary_Stig };
