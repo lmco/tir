@@ -541,9 +541,7 @@ for (let i = 0; i < systemList.value.AssessmentItems.length; i++) {
       overrideStatus.find((o) => o.title === systemList.value.AssessmentItems[i].Assessment.System.Overrides[0].status),
     );
   }
-  // console.log(systemList.value)
   systemListChecks.value.push(systemList.value.AssessmentItems[i]);
-  // console.log(systemListChecks.value)
   systemListChecks.value[i].check = false;
 
   systemListChecks.value[i].newOverride = {};
@@ -559,10 +557,8 @@ function newOverride(index, title) {
 
 async function saveChanges() {
   let error = false;
-  // console.log('save changes',systemListChecks.value)
   for (let i = 0; i < systemListChecks.value.length; i++) {
     if (systemListChecks.value[i].check) {
-      // console.log('This is Checked', systemListChecks.value[i].AssessmentItem.id, systemListChecks.value[i].AssessmentItem.status )
       try {
         await $fetch("/api/assessment/updateItem", {
           method: "PUT",
@@ -584,7 +580,6 @@ async function saveChanges() {
             });
           }
         } else if (systemListChecks.value[i].Assessment.System.Overrides.length !== 0) {
-          // console.log('Edit Override')
           if (systemListChecks.value[i].Assessment.System.Overrides[0].status === "None") {
             await $fetch("/api/override/delete", {
               method: "POST",

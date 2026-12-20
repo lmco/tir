@@ -3,21 +3,40 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-const { findAll, update, importChecklist, importChecklistV3, importXccdf, parseXml, parseUpload } =
-  vi.hoisted(() => ({
-    findAll: vi.fn(),
-    update: vi.fn(),
-    importChecklist: vi.fn(),
-    importChecklistV3: vi.fn(),
-    importXccdf: vi.fn(),
-    parseXml: vi.fn(),
-    parseUpload: vi.fn(),
-  }));
+const {
+  findAll,
+  update,
+  importChecklist,
+  importChecklistV3,
+  importXccdf,
+  validateXml,
+  parseUpload,
+  warning,
+  error,
+  MalformedXmlError,
+  XmlTooLargeError,
+} = vi.hoisted(() => ({
+  findAll: vi.fn(),
+  update: vi.fn(),
+  importChecklist: vi.fn(),
+  importChecklistV3: vi.fn(),
+  importXccdf: vi.fn(),
+  validateXml: vi.fn(),
+  parseUpload: vi.fn(),
+  warning: vi.fn(),
+  error: vi.fn(),
+  MalformedXmlError: class extends Error {},
+  XmlTooLargeError: class extends Error {},
+}));
 vi.mock("~/db/models", () => ({ System: { findAll, update } }));
 vi.mock("~/server/utils/checklist", () => ({ importChecklist, importChecklistV3 }));
 vi.mock("~/server/utils/xccdf", () => ({ importXccdf }));
 vi.mock("~/server/utils/nessus", () => ({ importNessus: vi.fn() }));
-vi.mock("libxmljs", () => ({ parseXml }));
+vi.mock("~/server/utils/validateXml", () => ({
+  validateXml,
+  MalformedXmlError,
+  XmlTooLargeError,
+}));
 vi.mock("formidable", () => ({
   default: (options: unknown) => ({ parse: parseUpload.bind(null, options) }),
 }));
@@ -30,6 +49,7 @@ beforeEach(() => {
   root = fs.mkdtempSync(join(tmpdir(), "result-import-test-"));
   userId = 42;
   vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
+  vi.stubGlobal("logger", { warning, error });
   vi.stubGlobal("useRuntimeConfig", () => ({ temp_folder: root }));
   vi.stubGlobal("userCheck", async () => ({ BoundaryRoleId: 1, user: { id: userId } }));
   vi.stubGlobal("readBody", async (request: { body: unknown }) => request.body);
@@ -141,7 +161,7 @@ test("reports both failed checklist types and can recover the result without com
 
 test("skips an XCCDF result whose STIG is not in the library and still fails on other errors", async () => {
   const { analysisId } = makeSession("missing.xml", "good.xml", "broken.xml");
-  parseXml.mockReturnValue({ validate: () => true });
+  validateXml.mockReturnValue({ valid: true, errors: [] });
   const failure = new Error("database unavailable");
   importXccdf
     .mockRejectedValueOnce(Object.assign(new Error("no matching STIG"), { statusCode: 415 }))
@@ -161,6 +181,107 @@ test("skips an XCCDF result whose STIG is not in the library and still fails on 
     status: "failed",
     filesWritten: 1,
     skippedFiles: ["missing.xml"],
+  });
+});
+
+test("skips an XCCDF result that is malformed or too large to validate", async () => {
+  const { analysisId } = makeSession("malformed.xml", "huge.xml", "good.xml");
+  validateXml
+    .mockImplementationOnce(() => {
+      throw new MalformedXmlError();
+    })
+    .mockImplementationOnce(() => {
+      throw new XmlTooLargeError("The XML file is too large to validate.");
+    })
+    .mockReturnValueOnce({ valid: true, errors: [] });
+  const { default: commit } = await import("~/server/api/import/results/commit.post");
+  const assignments = ["malformed.xml", "huge.xml", "good.xml"].map((fileId) => ({
+    fileId,
+    systemId: 7,
+  }));
+
+  await expect(commit({ body: { analysisId, assignments } } as never)).resolves.toMatchObject({
+    status: "complete",
+    filesWritten: 1,
+    skippedFiles: ["malformed.xml", "huge.xml"],
+  });
+  expect(importXccdf).toHaveBeenCalledTimes(1);
+});
+
+test("imports every checklist the same way whatever the CKL v2 schema check finds", async () => {
+  const files = ["invalid.ckl", "malformed.ckl", "huge.ckl", "valid.ckl"];
+  const { analysisId } = makeSession(...files);
+  validateXml
+    .mockReturnValueOnce({ valid: false, errors: ["line 3: bad STATUS"] })
+    .mockImplementationOnce(() => {
+      throw new MalformedXmlError();
+    })
+    .mockImplementationOnce(() => {
+      throw new XmlTooLargeError("The XML file is too large to validate.");
+    })
+    .mockReturnValueOnce({ valid: true, errors: [] });
+  importChecklist.mockResolvedValue({ error: false });
+  const { default: commit } = await import("~/server/api/import/results/commit.post");
+  const assignments = files.map((fileId) => ({ fileId, systemId: 7 }));
+
+  await expect(commit({ body: { analysisId, assignments } } as never)).resolves.toMatchObject({
+    status: "complete",
+    filesWritten: 4,
+    skippedFiles: [],
+  });
+  expect(importChecklist).toHaveBeenCalledTimes(4);
+  expect(validateXml).toHaveBeenCalledWith(expect.any(Buffer), "U_Checklist_Schema_V2.xsd");
+  expect(warning.mock.calls.map(([entry]) => [entry.fileName, entry.reason])).toEqual([
+    ["invalid.ckl", "invalid"],
+    ["malformed.ckl", "malformed"],
+    ["huge.ckl", "too-large"],
+  ]);
+});
+
+const unexpectedValidationError = () => {
+  throw new Error("Schema validation failed with status -2 and no error.");
+};
+
+test("commit skips an XCCDF result whose validation fails unexpectedly and imports the rest", async () => {
+  const files = ["broken.xml", "good.xml"];
+  const { analysisId } = makeSession(...files);
+  validateXml
+    .mockImplementationOnce(unexpectedValidationError)
+    .mockReturnValueOnce({ valid: true, errors: [] });
+  const { default: commit } = await import("~/server/api/import/results/commit.post");
+  const assignments = files.map((fileId) => ({ fileId, systemId: 7 }));
+
+  await expect(commit({ body: { analysisId, assignments } } as never)).resolves.toMatchObject({
+    status: "complete",
+    filesWritten: 1,
+    skippedFiles: ["broken.xml"],
+  });
+  expect(importXccdf).toHaveBeenCalledTimes(1);
+  expect(error).toHaveBeenCalledWith({
+    service: "SchemaValidation",
+    message: expect.stringMatching(/^Unable to validate broken\.xml: .*status -2/),
+  });
+});
+
+test("results upload skips an XCCDF result whose validation fails unexpectedly and imports the rest", async () => {
+  parseUpload.mockImplementation((_options, _request, callback) => {
+    const files = ["broken.xml", "good.xml"].map((name) => {
+      const filepath = join(root, `upload-${name}`);
+      fs.writeFileSync(filepath, "<Benchmark/>");
+      return { filepath, originalFilename: name };
+    });
+    callback(null, { BoundaryId: ["1"], SystemId: ["7"] }, { files });
+  });
+  validateXml
+    .mockImplementationOnce(unexpectedValidationError)
+    .mockReturnValueOnce({ valid: true, errors: [] });
+  const { default: upload } = await import("~/server/api/import/results.post");
+
+  await expect(upload(event as never)).resolves.toEqual({ success: true });
+  expect(importXccdf).toHaveBeenCalledTimes(1);
+  expect(error).toHaveBeenCalledWith({
+    service: "SchemaValidation",
+    message: expect.stringMatching(/^Unable to validate broken\.xml: /),
   });
 });
 

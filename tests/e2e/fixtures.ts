@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Page, type Response } from "@playwright/test";
 
 export const accounts = {
   admin: { email: "admin@tir.local", role: "Admin" },
@@ -37,15 +37,31 @@ export async function submitLogin(page: Page, { email, password }: Credentials) 
   await page.goto("/");
   await waitForHydration(page);
   await acceptLoginBanner(page);
-  await page.locator('input[name="text"]').fill(email);
-  const passwordField = page.locator('input[name="password"]');
+  await page.getByLabel("Username", { exact: true }).fill(email);
+  const passwordField = page.getByLabel("Password", { exact: true });
   await passwordField.fill(password);
+  const loginResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes("/api/auth/login/") && response.request().method() === "POST",
+  );
   await page.getByRole("button", { name: "Sign in" }).click();
   await passwordField.fill("");
+  return loginResponse;
+}
+
+export async function expectLoginAccepted(response: Response, email: string) {
+  const status = response.status();
+  const answer = await response.json().catch(() => null);
+  if (status === 200 && answer?.success === true) return;
+
+  // The success body holds the session id, so only the message field may reach the report.
+  throw new Error(`login API answered ${status} for ${email}: ${answer?.message ?? "no message"}`);
 }
 
 export async function login(page: Page, account: Account) {
-  await submitLogin(page, credentials(account));
+  const creds = credentials(account);
+  const response = await submitLogin(page, creds);
+  await expectLoginAccepted(response, creds.email);
   await page.waitForURL("**/home");
 }
 

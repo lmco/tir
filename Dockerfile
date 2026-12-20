@@ -1,11 +1,27 @@
-ARG BASE_CONTAINER=registry1.dso.mil/ironbank/opensource/nodejs/nodejs20:20-slim
-FROM $BASE_CONTAINER 
+ARG BASE_CONTAINER=registry1.dso.mil/ironbank/opensource/nodejs/nodejs24:24.24.0-npm12-yarn4-slim
+ARG BUILD_CONTAINER=$BASE_CONTAINER
+
+FROM $BUILD_CONTAINER AS build
 USER root
-RUN mkdir /cert_loc && chown 1000:1000 /cert_loc
-RUN mkdir /mounted && chown 1000:1000 /mounted
+RUN mkdir /src && chown 1000:1000 /src
 USER 1000
 WORKDIR /src
 COPY --chown=1000:1000 . .
-RUN mkdir tmp
-RUN npm run build
-RUN npm prune -production
+RUN --mount=type=secret,id=npmrc,uid=1000 \
+    if [ -f /run/secrets/npmrc ]; then export NPM_CONFIG_USERCONFIG=/run/secrets/npmrc; fi \
+    && npm ci \
+    && node -e "require('sqlite3')" \
+    && npm run build \
+    && npm prune --omit=dev \
+    && npm cache clean --force
+
+FROM $BASE_CONTAINER
+USER root
+RUN mkdir -p /cert_loc /mounted && chown 1000:1000 /cert_loc /mounted
+USER 1000
+WORKDIR /src
+COPY --from=build --chown=1000:1000 /src /src
+RUN mkdir -p tmp && node -e "require('sqlite3')"
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
+EXPOSE 3000
+CMD ["node", ".output/server/index.mjs"]

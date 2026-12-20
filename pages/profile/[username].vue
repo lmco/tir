@@ -172,7 +172,7 @@
             <div class="mt-7 pr-10 text-right">
               <button
                 type="button"
-                @click="[setTimeZone(confirmTimeZone), console.log(confirmTimeZone)]"
+                @click="setTimeZone()"
                 class="place-items-end text-sm font-semibold text-indigo-600 hover:text-indigo-500"
               >
                 Update
@@ -410,7 +410,6 @@ import SignIns from "~/components/profile/SignIns.vue";
 const colorMode = useColorMode();
 const passwordEdit = ref(false);
 const tokenEdit = ref(false);
-console.log("Theme", colorMode);
 const { data: currentUser } = await useFetch("/api/auth/currentUser");
 const timeZones = Intl.supportedValuesOf("timeZone");
 /// //Change Password
@@ -433,7 +432,7 @@ async function setTheme(ThemeId) {
       },
     });
     if (error.value != null) {
-      console.log("Error Setting Theme");
+      alertsStore.reportError("Could not save the theme", error.value);
     }
   } finally {
     // location.reload()
@@ -441,7 +440,6 @@ async function setTheme(ThemeId) {
 }
 async function setTimeZone() {
   try {
-    console.log(confirmTimeZone);
     const { error } = await useFetch("/api/users/edit", {
       method: "PUT",
       body: {
@@ -450,7 +448,8 @@ async function setTimeZone() {
       },
     });
     if (error.value != null) {
-      console.log("TimeZone dose not exists");
+      alertsStore.reportError("Could not save the time zone", error.value);
+      return;
     }
     // else{
     //     changeSuccessful.value = true
@@ -480,7 +479,7 @@ async function setPassword(email, newPassword) {
       },
     });
     if (error.value != null) {
-      console.log("Set Password Error");
+      alertsStore.reportError("Password change failed", error.value);
     } else {
       changeSuccessful.value = true;
       setTimeout(() => location.reload(), 2000);
@@ -575,16 +574,20 @@ const deleteTheToken = async (tokenId) => {
 };
 
 function checkPasswords() {
-  if ((newPassword.value.length || confirmNewPassword.value.length) === 0) {
-    console.log("Password cannot be empty");
-  } else {
-    if (newPassword.value === confirmNewPassword.value) {
-      setPassword(currentUser.value.email, confirmNewPassword.value);
-    } else {
-      matchError.value = true;
-      setTimeout(hideNotification, 3000);
-    }
+  if (!newPassword.value && !confirmNewPassword.value) {
+    useNotificationStore().addNotification({
+      type: "error",
+      title: "Password not changed",
+      message: "Enter a new password.",
+    });
+    return;
   }
+  if (newPassword.value !== confirmNewPassword.value) {
+    matchError.value = true;
+    setTimeout(hideNotification, 3000);
+    return;
+  }
+  setPassword(currentUser.value.email, confirmNewPassword.value);
 }
 
 function hideNotification() {

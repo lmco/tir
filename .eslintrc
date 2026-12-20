@@ -31,6 +31,30 @@
         "ecmaVersion": 2022,
         "sourceType": "module"
       }
+    },
+    {
+      "files": [
+        "components/**",
+        "composables/**",
+        "layouts/**",
+        "middleware/**",
+        "pages/**",
+        "plugins/**",
+        "stores/**",
+        "utils/**",
+        "app.vue",
+        "error.vue"
+      ],
+      "excludedFiles": ["utils/clientLogger.ts"],
+      "rules": {
+        "no-console": "error"
+      }
+    },
+    {
+      "files": ["*.vue"],
+      "rules": {
+        "vue/no-console": "error"
+      }
     }
   ],
   "ignorePatterns": ["node_modules/", ".output/"]

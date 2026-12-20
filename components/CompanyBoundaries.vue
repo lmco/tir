@@ -1617,8 +1617,6 @@ function uniqueCompany(id, name, parentId) {
     } else {
       addBreadcrumb({ name, tierId: id, parentId });
     }
-  } else {
-    console.log("Not unique ID");
   }
 }
 

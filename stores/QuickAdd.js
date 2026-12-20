@@ -12,7 +12,6 @@ export const useQuickAddStore = defineStore("QuickAdd", {
         },
       addSystemCopy(name,tempStigCopy) {
         this.SystemStigData.push({ id: this.id++, Name: name + '(Copy)', TempStigList: [] });
-        // console.log('Temp List',tempStigCopy);
         // this.SystemStigData[id].TempStigList.push( tempStigCopy );
         },
       deleteSystem(id) {
