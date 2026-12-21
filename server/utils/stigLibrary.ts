@@ -245,7 +245,6 @@ async function copyCheckResultsEvaluation(
       } else {
         check.Poam_Comments = MIGRATION_PREFIX;
       }
-      vulnOnlyCount++;
     }
 
     check.Mitigations = matchingCheck.dataValues.Mitigations;
@@ -265,12 +264,32 @@ async function copyCheckResultsEvaluation(
       creationDate: now,
       lastUpdate: now,
     }));
-    await sequelize.transaction(async (transaction) => {
+    const copied = await sequelize.transaction(async (transaction) => {
+      const current = await EvaluationItem.findByPk(check.id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      const currentMilestones = await Milestone.count({
+        where: { EvaluationItemId: check.id },
+        transaction,
+      });
+      if (!current || !isUntouchedEval(current) || currentMilestones > 0) {
+        return false;
+      }
       await check.save({ transaction });
       await Milestone.bulkCreate(milestones, { transaction });
+      return true;
     });
 
+    if (!copied) {
+      skippedCount++;
+      continue;
+    }
+
     copiedCount++;
+    if (isVulnOnlyMatch) {
+      vulnOnlyCount++;
+    }
   }
 
   if (copiedCount > 0) {
