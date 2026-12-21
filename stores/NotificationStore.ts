@@ -7,6 +7,7 @@ export interface Notification {
   type: NotificationType;
   message: string;
   title?: string;
+  minTimeout?: number;
 }
 
 const DEFAULT_TIMEOUT = 3000;
@@ -32,7 +33,7 @@ export const useNotificationStore = defineStore("NotificationStore", {
       });
       this.timeout = newTimeout;
     },
-    addNotification(notification: { type: NotificationType; message: string; title?: string }) {
+    addNotification(notification: Omit<Notification, "id">) {
       const note: Notification = {
         id: Date.now(),
         ...notification,
@@ -62,9 +63,10 @@ export const useNotificationStore = defineStore("NotificationStore", {
     },
     _scheduleNextRemoval() {
       this._clearScheduledTimeout();
+      const delay = Math.max(this.timeout, this.queue[0]?.minTimeout ?? 0);
       this.timeoutHandle = setTimeout(() => {
         this.removeNotification();
-      }, this.timeout);
+      }, delay);
     },
     _clearScheduledTimeout() {
       if (this.timeoutHandle) {
