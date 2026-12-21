@@ -621,6 +621,12 @@ async function librarySaveError(
     logger.error(`[ERROR] ${originalName} ${element.message}`);
   }
   const existing = await StigLibrary.findOne({ where: { hash } });
+  if (existing && !existing.importedDate) {
+    return new Error(
+      `The previous import of this file did not finish. Review incomplete library ${existing.id} (${existing.filename}) on the Libraries page. If it is no longer in use, delete it before uploading the file again.`,
+      { cause: error },
+    );
+  }
   return new Error(
     `This exact file was already imported as library ${existing?.id} (${existing?.filename}).`,
     { cause: error },
