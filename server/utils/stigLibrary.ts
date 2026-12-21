@@ -507,6 +507,7 @@ async function migrateEvaluation(
   let newEvaluation = await Evaluation.findOne({
     where: { BoundaryId: boundaryId, StigId: newStig.id },
   });
+  const createdEvaluation = !newEvaluation;
 
   if (!newEvaluation) {
     await createEvaluation(boundaryId, newStig.id);
@@ -521,6 +522,13 @@ async function migrateEvaluation(
 
   if (oldEvaluationIds.length > 0) {
     await copyCheckResultsEvaluation(oldEvaluationIds, newEvaluation, summary);
+    return;
+  }
+
+  if (createdEvaluation) {
+    summary.newUnmatchedCount += await EvaluationItem.count({
+      where: { EvaluationId: newEvaluation.id },
+    });
   }
 }
 
