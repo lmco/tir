@@ -91,7 +91,7 @@ const isUntouchedEval = (check: EvaluationItem) =>
   isEmpty(check.Impact_Description) &&
   isEmpty(check.Residual_Risk_Level) &&
   isEmpty(check.Recommendations) &&
-  !(check.Milestones?.length);
+  !check.Milestones?.length;
 
 async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number): Promise<void> {
   const include = [{ model: StigData, attributes: ["vuln_num", "rule_id"] }];
@@ -209,7 +209,7 @@ async function copyCheckResultsEvaluation(
     const vulnHasContent = vulnMatch ? !isUntouchedEval(vulnMatch) : false;
 
     const useVulnFallback = !ruleHasContent && vulnHasContent;
-    const matchingCheck = useVulnFallback ? vulnMatch : (ruleMatch ?? vulnMatch);
+    const matchingCheck = useVulnFallback ? vulnMatch : ruleMatch ?? vulnMatch;
 
     if (!matchingCheck) {
       unmatchedCount++;
@@ -228,26 +228,6 @@ async function copyCheckResultsEvaluation(
 
     if (!hasContent) {
       continue;
-    }
-
-    const oldMilestones = (matchingCheck as any).Milestones as Milestone[] | undefined;
-    if (oldMilestones?.length) {
-      for (const milestone of oldMilestones) {
-        const { id, ...milestoneFields } = milestone.get({ plain: true });
-        await Milestone.findOrCreate({
-          where: {
-            EvaluationItemId: check.id,
-            item: milestoneFields.item,
-            completion_date: milestoneFields.completion_date,
-          },
-          defaults: {
-            ...milestoneFields,
-            EvaluationItemId: check.id,
-            creationDate: DateTime.now().toISO(),
-            lastUpdate: DateTime.now().toISO(),
-          },
-        });
-      }
     }
 
     check.Office_Org = matchingCheck.dataValues.Office_Org;
@@ -276,9 +256,19 @@ async function copyCheckResultsEvaluation(
     check.Impact_Description = matchingCheck.dataValues.Impact_Description;
     check.Residual_Risk_Level = matchingCheck.dataValues.Residual_Risk_Level;
     check.Recommendations = matchingCheck.dataValues.Recommendations;
-    check.lastUpdate = DateTime.now().toISO();
-    check.EvaluationId = newEvaluation.id;
-    await check.save();
+    const now = DateTime.now().toISO();
+    check.lastUpdate = now;
+    const milestones = (matchingCheck.Milestones ?? []).map((milestone) => ({
+      EvaluationItemId: check.id,
+      item: milestone.item,
+      completion_date: milestone.completion_date,
+      creationDate: now,
+      lastUpdate: now,
+    }));
+    await sequelize.transaction(async (transaction) => {
+      await check.save({ transaction });
+      await Milestone.bulkCreate(milestones, { transaction });
+    });
 
     copiedCount++;
   }
@@ -292,8 +282,7 @@ async function copyCheckResultsEvaluation(
   for (const oldCheck of oldChecks) {
     const ruleId = oldCheck.StigDatum?.rule_id;
     const vulnNum = oldCheck.StigDatum?.vuln_num;
-    const existsInNew =
-      (ruleId && newRuleIds.has(ruleId)) || (vulnNum && newVulnNums.has(vulnNum));
+    const existsInNew = (ruleId && newRuleIds.has(ruleId)) || (vulnNum && newVulnNums.has(vulnNum));
     if (!existsInNew) {
       obsoleteKeys.add(ruleId ?? vulnNum ?? `id:${oldCheck.id}`);
     }
@@ -319,9 +308,7 @@ async function migrateAssessment(migration: StigMapping): Promise<void> {
   await touchSystem(system.id);
 }
 
-async function dropOrReplaceAssessment({
-  system, oldStig, newStig }: StigMapping,
-): Promise<void> {
+async function dropOrReplaceAssessment({ system, oldStig, newStig }: StigMapping): Promise<void> {
   const oldAssessment = await Assessment.findOne({
     where: {
       SystemId: system.id,
@@ -329,7 +316,7 @@ async function dropOrReplaceAssessment({
       succeededByAssessmentId: { [Op.is]: null },
     },
   });
-    
+
   if (!newStig) {
     if (oldAssessment) {
       await Assessment.destroy({
@@ -365,14 +352,19 @@ async function dropOrReplaceAssessment({
   }
 }
 
-
-
 const activeBoundaryMigrations = new Set<number>();
 
 export const migrateBoundary = async (
   boundaryId: number,
   newStigLibraryId: number,
-): Promise<{ results: string, migrated: number, vulnOnly: number, unmatched: number, obsolete: number, skipped: number }> => {
+): Promise<{
+  results: string;
+  migrated: number;
+  vulnOnly: number;
+  unmatched: number;
+  obsolete: number;
+  skipped: number;
+}> => {
   if (activeBoundaryMigrations.has(boundaryId)) {
     throw createError({
       statusCode: 409,
@@ -541,7 +533,6 @@ export const checkBoundary = async (
 export const findMatch = (check: AssessmentItem, array: AssessmentItem[]) => {
   return array.find((item) => item.StigDatum?.rule_id === check.StigDatum?.rule_id);
 };
-
 
 const CLASSIFICATION_RANK: Record<Classification, number> = { U: 0, FOUO: 1, CUI: 2 };
 

@@ -1809,7 +1809,7 @@ async function userConfirm() {
     if (success) {
       notificationStore.addNotification({
         type: "success",
-        message
+        message,
       });
     }
   } catch (err) {
@@ -1828,7 +1828,7 @@ async function warningConfirm() {
     if (success) {
       notificationStore.addNotification({
         type: "success",
-        message
+        message,
       });
     }
   } catch (err) {
@@ -1847,7 +1847,8 @@ async function changeStigLibrary() {
   const message =
     `STIG migration completed successfully. Migrated: ${result.migrated} items with migrated data. ` +
     `Note: Of those migrated items, ${result.vulnOnly} items were matched only by vuln_num. ` +
-    `${result.unmatched} items were unmatched, ${result.obsolete} items are obsolete, and ${result.skipped} items were skipped.`;
+    `${result.unmatched} items were unmatched and ${result.obsolete} items are obsolete. ` +
+    `${result.skipped} items were skipped because the target already had data, which was kept.`;
 
   return { success, result, message };
 }
@@ -1860,7 +1861,7 @@ function showRequestError(err) {
 }
 
 async function editBoundary(editData): Promise<boolean> {
-  let success=true
+  let success = true;
   try {
     await $fetch("/api/boundaries/edit", {
       method: "PUT",
@@ -1868,7 +1869,7 @@ async function editBoundary(editData): Promise<boolean> {
       watch: false,
     });
   } catch (err) {
-    success=false
+    success = false;
     errorObject.value = err;
     showErrorNotification.value = true;
     setTimeout(() => (showErrorNotification.value = false), 6000);
