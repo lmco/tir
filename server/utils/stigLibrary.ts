@@ -384,6 +384,10 @@ export const migrateBoundary = async (
   obsolete: number;
   skipped: number;
 }> => {
+  const boundaryId = Number(requestedBoundaryId);
+  if (!Number.isInteger(boundaryId)) {
+    throw createError({ statusCode: 400, statusMessage: "BoundaryId must be a whole number." });
+  }
   if (activeBoundaryMigrations.has(boundaryId)) {
     throw createError({
       statusCode: 409,
