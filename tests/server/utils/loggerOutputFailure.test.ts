@@ -1,3 +1,4 @@
+import { denyLogWrites } from "../denyLogWrites";
 import { once } from "node:events";
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -77,7 +78,7 @@ afterEach(() => {
 
 describe("a file log output that cannot open its file", () => {
   test.skipIf(runsAsRoot)("is reported once and names the file output", async () => {
-    chmodSync(folder, 0o555);
+    denyLogWrites(folder);
     const { Logger, logger, failureReports } = await startedLogger();
 
     Logger.applyConfig(settings({ fileLogEnabled: true }));
@@ -95,7 +96,7 @@ describe("a file log output that cannot open its file", () => {
   });
 
   test.skipIf(runsAsRoot)("is reported when the saved settings are applied at start", async () => {
-    chmodSync(folder, 0o555);
+    denyLogWrites(folder);
     saved.config = settings({ fileLogEnabled: true });
     const { Logger, failureReports } = await startedLogger();
 
@@ -107,7 +108,7 @@ describe("a file log output that cannot open its file", () => {
   test.skipIf(runsAsRoot)(
     "is attached afresh when the same settings are applied again after the failure",
     async () => {
-      chmodSync(folder, 0o555);
+      const restoreWrites = denyLogWrites(folder);
       const { Logger, logger, failureReports } = await startedLogger();
       const sameSettings = settings({ fileLogEnabled: true });
       Logger.applyConfig(sameSettings);
@@ -116,7 +117,7 @@ describe("a file log output that cannot open its file", () => {
       const failed = output(logger, DailyRotateFile);
       expect(failed).toBeDefined();
 
-      chmodSync(folder, 0o755);
+      restoreWrites();
       Logger.applyConfig({ ...sameSettings });
       logger.info({ service: "test", message: "written after the folder was repaired" });
 

@@ -44,18 +44,13 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "Email required." });
   }
 
-  let timezone;
-
-  if (TimezoneName) {
-    timezone = await Timezone.findOne({ where: { name: TimezoneName } });
-  } else {
-    timezone = await Timezone.findOne({ where: { name: "Etc/UTC" } });
+  // The time zone seeder uses Intl.supportedValuesOf, which omits Etc/UTC.
+  let timezone = await Timezone.findOne({ where: { name: TimezoneName ?? "Etc/UTC" } });
+  if (!timezone && TimezoneName == null) {
+    timezone = await Timezone.findOne({ where: { name: "Africa/Abidjan" } });
   }
-
   if (!timezone) {
-    console.error(`Timezone with name ${TimezoneName} not found.`);
-    logger.error(`Timezone with name ${TimezoneName} not found.`);
-    return;
+    throw createError({ statusCode: 400, statusMessage: "Unknown time zone." });
   }
 
   const violations = placeholder ? [] : await getPasswordViolations(body.password);

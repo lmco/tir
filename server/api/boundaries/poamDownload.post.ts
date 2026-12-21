@@ -19,6 +19,7 @@ export default defineEventHandler(async (event) => {
     stream.push(buffer);
     stream.push(null);
 
+    setResponseHeader(event, "Cache-Control", "no-store");
     setResponseHeader(event, "Content-Disposition", 'attachment; filename="POAM.txt"');
     setResponseHeader(event, "Content-Type", "application/octet-stream");
     logger.info({

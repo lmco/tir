@@ -293,49 +293,28 @@
               </div>
             </div>
 
-            <div v-if="showPopup" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-              <div class="bg-gray-100 px-4 py-10 dark:bg-gray-900 sm:px-6 lg:px-8">
-                <h1 class="text-base font-semibold leading-6 text-gray-800 dark:text-white">Token Center</h1>
-                <p class="mt-2 text-sm text-gray-600 dark:text-gray-300">
-                  Your new access token is available below, press the clipboard icon to copy!
-                </p>
-                <p class="mt-2 text-sm text-gray-600 dark:text-gray-300">
-                  This window will only appear once! The token cannot be shown again.
-                </p>
-                <table class="mt-8 min-w-full divide-y divide-gray-700">
-                  <thead>
-                    <tr>
-                      <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-800 dark:text-white">
-                        Token Code
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td class="whitespace-nowrap px-3 py-4 font-mono text-sm text-gray-800 dark:text-gray-300">
-                        {{ myTokenName?.token }}
-                      </td>
-                      <td class="whitespace-nowrap px-6 py-4 text-right text-sm font-medium">
-                        <button
-                          type="button"
-                          class="text-green-600 hover:text-green-900"
-                          @click="copyToClipboard(myTokenName?.token)"
-                        >
-                          <ClipboardDocumentCheckIcon class="h-5 w-5" aria-hidden="true" />
-                        </button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-                <button
-                  type="button"
-                  class="mt-4 rounded bg-red-500 px-4 py-2 font-bold text-white hover:bg-red-700"
-                  @click="closeTokenDialog"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
+            <ModalDialog
+              :show="showPopup"
+              title="Token Center"
+              message="Copy your access token now. You cannot view it again after closing this dialog."
+              confirm-text="Copy token"
+              cancel-text="Close"
+              @confirm="copyToClipboard(myTokenName?.token)"
+              @cancel="closeTokenDialog"
+            >
+              <table class="mt-4 w-full table-fixed">
+                <thead>
+                  <tr><th scope="col" class="text-left text-sm dark:text-white">Token Code</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td ref="tokenCell" class="break-all py-2 font-mono text-sm dark:text-gray-300">
+                      {{ myTokenName?.token }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </ModalDialog>
           </div>
           <div class="col-span-full sm:grid sm:grid-cols-3">
             <label class="p-6 text-sm font-medium text-black dark:text-white">Theme</label>
@@ -403,7 +382,6 @@ import {
   MoonIcon,
   ComputerDesktopIcon,
   TrashIcon,
-  ClipboardDocumentCheckIcon,
 } from "@heroicons/vue/24/outline";
 import { DateTime } from "luxon";
 import SignIns from "~/components/profile/SignIns.vue";
@@ -552,14 +530,29 @@ function closeTokenDialog() {
   myTokenName.value = null;
 }
 
-//copy to clipboard
+const tokenCell = ref(null);
 const copyToClipboard = async (text) => {
+  if (!text || !tokenCell.value) return;
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Fall back to selection within the active dialog.
+    }
+  }
+  if (!tokenCell.value || text !== myTokenName.value?.token) return;
   const textarea = document.createElement("textarea");
   textarea.value = text;
-  document.body.appendChild(textarea);
-  textarea.select();
-  document.execCommand("copy");
-  document.body.removeChild(textarea);
+  const focused = document.activeElement;
+  tokenCell.value.appendChild(textarea);
+  try {
+    textarea.select();
+    document.execCommand("copy");
+  } finally {
+    textarea.remove();
+    focused?.focus();
+  }
 };
 
 // Logic for the delete method in the Tokens

@@ -1,3 +1,4 @@
+import { linuxPackage } from "../../../lib/linuxPackage";
 import { Protocol, System } from "../../../db/models";
 import { limitExcelCell } from "./excel";
 import { NessusOverride } from "~/db/models/nessusOverride";
@@ -301,15 +302,9 @@ function formatOutput(
     const splitDelimiter = /\n/;
     const splitted = longString.split(splitDelimiter);
     for (const myVal of splitted) {
-      // Linux Plugin Used
-      const softwareDetails = myVal.split("|");
-      if (softwareDetails.length > 1) {
-        let mySoftware = myVal.trim().split(/\s+/)[0];
-        const myVersion = mySoftware
-          .replace(/-(\d+.*)$/, "###$1")
-          .split("###")[1]
-          .trim();
-        mySoftware = mySoftware.replace(myVersion, "").trim().replace(/-$/, "");
+      const pkg = linuxPackage(myVal);
+      if (pkg) {
+        const [, mySoftware, myVersion] = pkg;
         const printName = '"' + mySoftware + '"';
         const printVersion = '"' + myVersion + '"';
         const theseSystems = addSoftwareSystem(
