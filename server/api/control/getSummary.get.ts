@@ -34,7 +34,8 @@ export default defineEventHandler(async (event) => {
 
   const controlRecordId = Number(query.controlRecordId);
 
-  if (!Number.isInteger(controlRecordId)) {
+  // 2147483647 is the largest id the integer column holds.
+  if (!Number.isInteger(controlRecordId) || controlRecordId < 1 || controlRecordId > 2147483647) {
     throw createError({
       statusCode: 404,
       statusMessage: "Control record not found in this boundary.",

@@ -50,8 +50,8 @@ describe("GET /api/control/getSummary", () => {
     });
   });
 
-  test("answers 404 for a control record id that is not a whole number and does not read the summary", async () => {
-    for (const controlRecordId of ["abc", "12abc", "1.5"]) {
+  test("answers 404 for a control record id that cannot be a record id and does not read the summary", async () => {
+    for (const controlRecordId of ["abc", "12abc", "1.5", "0", "-4", "2147483648", "1e12"]) {
       await expect(
         getSummary({ query: { BoundaryId: "3", controlRecordId } }),
       ).rejects.toMatchObject({
