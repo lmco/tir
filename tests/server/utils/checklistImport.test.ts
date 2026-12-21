@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+const {
+  findByPk,
+  hasStig,
+  assessmentFindOne,
+  stigDataFindAll,
+  assessmentItemFindOrBuild,
+  findStigByStigId,
+  setDataValue,
+  saveAssessmentItem,
+} = vi.hoisted(() => ({
+  findByPk: vi.fn(),
+  hasStig: vi.fn(),
+  assessmentFindOne: vi.fn(),
+  stigDataFindAll: vi.fn(),
+  assessmentItemFindOrBuild: vi.fn(),
+  findStigByStigId: vi.fn(),
+  setDataValue: vi.fn(),
+  saveAssessmentItem: vi.fn(),
+}));
+
+vi.mock("~/db/models", () => ({
+  Assessment: { findOne: assessmentFindOne },
+  AssessmentItem: { findOrBuild: assessmentItemFindOrBuild },
+  Boundary: {},
+  Classification: {},
+  Stig: {},
+  StigData: { findAll: stigDataFindAll },
+  StigIdent: {},
+  StigReference: {},
+  StigResponsibility: {},
+  System: { findByPk },
+}));
+vi.mock("~/server/utils/assessments", () => ({ findOrCreateAssessment: vi.fn() }));
+vi.mock("~/server/utils/stigLibrary", () => ({ findStigByStigId }));
+
+const { asCklArray, importChecklist } = await import("~/server/utils/checklist");
+
+const system = {
+  dataValues: { Boundary: { id: 3, StigLibraryId: 5 } },
+  getDataValue: vi.fn(),
+  setDataValue: vi.fn(),
+  save: vi.fn(),
+  hasStig,
+};
+
+const stigData = (attribute: string, data: string) =>
+  `<STIG_DATA><VULN_ATTRIBUTE>${attribute}</VULN_ATTRIBUTE><ATTRIBUTE_DATA>${data}</ATTRIBUTE_DATA></STIG_DATA>`;
+
+const vuln = (stigDataXml: string, status: string, comments: string) =>
+  `<VULN>${stigDataXml}<STATUS>${status}</STATUS><FINDING_DETAILS></FINDING_DETAILS>` +
+  `<COMMENTS>${comments}</COMMENTS><SEVERITY_OVERRIDE></SEVERITY_OVERRIDE>` +
+  `<SEVERITY_JUSTIFICATION></SEVERITY_JUSTIFICATION></VULN>`;
+
+const checklist = (vulns: string) =>
+  `<CHECKLIST><ASSET><HOST_NAME>single-vuln</HOST_NAME></ASSET><STIGS><iSTIG>` +
+  `<STIG_INFO><SI_DATA><SID_NAME>stigid</SID_NAME><SID_DATA>Test_STIG</SID_DATA></SI_DATA></STIG_INFO>` +
+  `${vulns}</iSTIG></STIGS></CHECKLIST>`;
+
+const savedValues = () => Object.fromEntries(setDataValue.mock.calls);
+
+beforeEach(() => {
+  vi.stubGlobal("createError", (error: { statusMessage: string }) =>
+    Object.assign(new Error(error.statusMessage), error),
+  );
+  vi.stubGlobal("logger", { error: vi.fn() });
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  findByPk.mockResolvedValue(system);
+  hasStig.mockResolvedValue(true);
+  assessmentFindOne.mockResolvedValue({ dataValues: { id: 13 } });
+  stigDataFindAll.mockResolvedValue([
+    { id: 17, vuln_num: "V-1" },
+    { id: 18, vuln_num: "V-2" },
+  ]);
+  assessmentItemFindOrBuild.mockResolvedValue([{ setDataValue, save: saveAssessmentItem }]);
+  findStigByStigId.mockResolvedValue({ dataValues: { id: 11 } });
+  saveAssessmentItem.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.resetAllMocks();
+});
+
+test("asCklArray wraps a single element, keeps a list and turns a missing one into an empty list", () => {
+  expect(asCklArray({ a: 1 })).toEqual([{ a: 1 }]);
+  expect(asCklArray([{ a: 1 }, { a: 2 }])).toEqual([{ a: 1 }, { a: 2 }]);
+  expect(asCklArray(undefined)).toEqual([]);
+});
+
+test("imports the result of a STIG that has exactly one rule", async () => {
+  const xml = checklist(
+    vuln(
+      stigData("Vuln_Num", "V-1") + stigData("Severity", "medium"),
+      "NotAFinding",
+      "checked by hand",
+    ),
+  );
+
+  expect(await importChecklist(xml, 7)).toEqual({ error: false, new: true });
+
+  expect(assessmentItemFindOrBuild).toHaveBeenCalledTimes(1);
+  expect(assessmentItemFindOrBuild).toHaveBeenCalledWith({
+    where: { AssessmentId: 13, StigDatumId: 17 },
+  });
+  expect(savedValues()).toMatchObject({ status: "NotAFinding", comments: "checked by hand" });
+  expect(saveAssessmentItem).toHaveBeenCalledTimes(1);
+});
+
+test("imports a rule that has a single STIG_DATA entry", async () => {
+  const xml = checklist(
+    vuln(stigData("Vuln_Num", "V-1"), "Open", "one") +
+      vuln(stigData("Vuln_Num", "V-2"), "NotAFinding", "two"),
+  );
+
+  expect(await importChecklist(xml, 7)).toEqual({ error: false, new: true });
+
+  expect(assessmentItemFindOrBuild.mock.calls.map(([arg]) => arg.where.StigDatumId)).toEqual([
+    17, 18,
+  ]);
+  expect(saveAssessmentItem).toHaveBeenCalledTimes(2);
+});
+
+test("still imports a STIG with several rules", async () => {
+  const xml = checklist(
+    vuln(stigData("Vuln_Num", "V-1") + stigData("Severity", "medium"), "Open", "one") +
+      vuln(stigData("Vuln_Num", "V-2") + stigData("Severity", "low"), "NotAFinding", "two"),
+  );
+
+  expect(await importChecklist(xml, 7)).toEqual({ error: false, new: true });
+  expect(saveAssessmentItem).toHaveBeenCalledTimes(2);
+});
+
+test("imports a STIG without rules as an empty result", async () => {
+  expect(await importChecklist(checklist(""), 7)).toEqual({ error: false, new: true });
+  expect(assessmentItemFindOrBuild).not.toHaveBeenCalled();
+});

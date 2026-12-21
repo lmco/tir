@@ -261,7 +261,7 @@ export async function importChecklist(
         ],
       });
 
-      for (const cklVulnElement of stigFromCkl.VULN) {
+      for (const cklVulnElement of asCklArray(stigFromCkl.VULN)) {
         const vulnNum = vNumFromElement(cklVulnElement);
         const stigDatum = stigChecks.find((sd) => sd.vuln_num === vulnNum);
 
@@ -319,13 +319,19 @@ export function getSI_DataByName(array: SI_DATA[], name: string): string | null 
   return item ? item.SID_DATA : null;
 }
 
+// xml2js with explicitArray: false yields a bare object when the file has exactly one element.
+export function asCklArray<T>(value: T | T[] | undefined): T[] {
+  if (value === undefined) return [];
+  return Array.isArray(value) ? value : [value];
+}
+
 type Stig_Data = {
   VULN_ATTRIBUTE: string;
   ATTRIBUTE_DATA: string;
 }[];
 
 type VulnElement = {
-  STIG_DATA: Stig_Data;
+  STIG_DATA: Stig_Data | Stig_Data[number];
   COMMENTS: string;
   FINDING_DETAILS: string;
   SEVERITY_JUSTIFICATION: string;
@@ -335,7 +341,7 @@ type VulnElement = {
 
 function findVulnElementByvNum(array: VulnElement[], vNum: string): VulnElement | null {
   const result = array.find((vulnElement) => {
-    return vulnElement.STIG_DATA.some((data) => {
+    return asCklArray(vulnElement.STIG_DATA).some((data) => {
       return data.VULN_ATTRIBUTE === "Vuln_Num" && data.ATTRIBUTE_DATA === vNum;
     });
   });
@@ -344,7 +350,9 @@ function findVulnElementByvNum(array: VulnElement[], vNum: string): VulnElement 
 }
 
 function vNumFromElement(vulnElement: VulnElement): string | undefined {
-  const vulnNumData = vulnElement.STIG_DATA.find((data) => data.VULN_ATTRIBUTE === "Vuln_Num");
+  const vulnNumData = asCklArray(vulnElement.STIG_DATA).find(
+    (data) => data.VULN_ATTRIBUTE === "Vuln_Num",
+  );
   return vulnNumData ? vulnNumData.ATTRIBUTE_DATA : undefined;
 }
 
