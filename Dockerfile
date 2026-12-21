@@ -20,9 +20,9 @@ USER root
 RUN mkdir -p /cert_loc /mounted && chown 1000:1000 /cert_loc /mounted
 WORKDIR /src
 COPY --from=build --chown=0:0 /src /src
-RUN chmod -R go-w /src && mkdir -p data tmp logs && chown 1000:1000 data tmp logs
+RUN find /src -perm /022 ! -type l -exec chmod go-w {} + && mkdir -p data tmp logs && chown 1000:1000 data tmp logs
 USER 1000
 RUN node -e "require('sqlite3')"
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 EXPOSE 3000
-CMD ["node", ".output/server/index.mjs"]
+CMD ["node", "--import", "./db/runtimeEnv.mjs", ".output/server/index.mjs"]
