@@ -26,6 +26,7 @@ export default defineEventHandler(async (event) => {
         const boundaryName = boundary.Boundary?.dataValues.name || "Boundary";
         const filename = `${boundaryName}-Export.zip`;
 
+        setResponseHeader(event, "Cache-Control", "no-store");
         event.node.res.setHeader(
           "Content-Disposition",
           `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,

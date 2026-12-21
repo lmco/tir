@@ -32,6 +32,8 @@ export class XmlTooLargeError extends Error {
 }
 
 const SCHEMA_DIR = path.resolve("lib/schema");
+// libxml resolves relative imports as URLs, independent of the host filesystem.
+const schemaUrl = (name: string) => "/schema/" + name;
 const MAX_REPORTED_ERRORS = 100;
 // libxml2-wasm copies the upload into the heap without checking its allocation.
 const MAX_DOCUMENT_BYTES = 350 * 1024 * 1024;
@@ -72,7 +74,7 @@ const loadSchemaFiles = (): Record<string, Buffer> => {
   schemaFiles = Object.fromEntries(
     fs.readdirSync(SCHEMA_DIR).map((name) => {
       const file = path.join(SCHEMA_DIR, name);
-      return [file, fs.readFileSync(file)];
+      return [schemaUrl(name), fs.readFileSync(file)];
     }),
   );
   xmlRegisterInputProvider(new XmlBufferInputProvider(schemaFiles));
@@ -85,7 +87,7 @@ const loadValidator = (schemaFile: string): XsdValidator => {
     return cached.validator;
   }
 
-  const url = path.join(SCHEMA_DIR, schemaFile);
+  const url = schemaUrl(schemaFile);
   const schemaBuffer = loadSchemaFiles()[url];
   if (!schemaBuffer) {
     throw new Error(`Unknown XML schema ${schemaFile}.`);

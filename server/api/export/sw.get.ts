@@ -370,6 +370,7 @@ export default defineEventHandler(async (event) => {
   stream.push(myBuffer);
   stream.push(null);
 
+  setResponseHeader(event, "Cache-Control", "no-store");
   setResponseHeader(
     event,
     "Content-Disposition",

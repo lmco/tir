@@ -1,0 +1,30 @@
+import { expect, test } from "vitest";
+import { parseStringPromise } from "xml2js";
+import { asList, cleanXml, readSeverity } from "../../../lib/checklistFields";
+import { linuxPackage } from "../../../lib/linuxPackage";
+
+test("single-rule checklists and repeated elements use the same iteration path", async () => {
+  const { STIG } = await parseStringPromise("<STIG><VULN><STIG_DATA>one</STIG_DATA></VULN></STIG>", {
+    explicitArray: false,
+  });
+  expect(asList<any>(STIG.VULN).flatMap((rule) => asList(rule.STIG_DATA))).toEqual(["one"]);
+  expect(asList([1, 2])).toEqual([1, 2]);
+  expect(asList(undefined)).toEqual([]);
+});
+
+test("XML 1.0 preserves Unicode and whitespace but removes forbidden characters", async () => {
+  const xml = cleanXml("<r>\u0000\u0007\u000b\u001f\ud800\uffff🌊\n\t&amp;</r>");
+  expect((await parseStringPromise(xml)).r).toBe("🌊\n\t&");
+});
+
+test("CKLB severity and justification are read together", () => {
+  const severity = { severity: "high", reason: "reviewed" };
+  expect(readSeverity({ severity })).toEqual(severity);
+  expect(readSeverity({})).toEqual({ severity: null, reason: null });
+});
+
+test("Linux software rows keep package versions separate from metadata", () => {
+  expect(linuxPackage("ii  adduser  3.112ubuntu1  all")?.slice(1)).toEqual(["adduser", "3.112ubuntu1"]);
+  expect(linuxPackage("test-app-1.2-3|vendor")?.slice(1)).toEqual(["test-app", "1.2-3"]);
+  expect(linuxPackage("header|vendor")).toBeNull();
+});

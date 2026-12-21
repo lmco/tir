@@ -1,3 +1,4 @@
+import { asList } from "../../lib/checklistFields";
 import { parseStringPromise } from "xml2js";
 import {
   Assessment,
@@ -68,11 +69,9 @@ export async function importXccdf(xmlContent: string, systemId: number) {
     ],
   });
 
+  const results = asList<resultElement>(jsonObj[`${ns}Benchmark`][`${ns}TestResult`][`${ns}rule-result`]);
   for (const check of stigChecks) {
-    const elementMatched = findVulnElementBySV(
-      jsonObj[`${ns}Benchmark`][`${ns}TestResult`][`${ns}rule-result`],
-      check.dataValues.rule_id,
-    );
+    const elementMatched = findVulnElementBySV(results, check.dataValues.rule_id);
 
     const assessmentItemToUpdate = await AssessmentItem.findOne({
       where: {
