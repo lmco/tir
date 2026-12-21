@@ -361,20 +361,20 @@ async function dropOrReplaceAssessment({ system, oldStig, newStig }: StigMapping
     await copyCheckResults(oldAssessment.id, newAssessment.id);
   }
 
-  await system.addStig(newStig);
-  await system.removeStig(oldStig);
-
-  if (oldAssessment) {
+  await sequelize.transaction(async (transaction) => {
+    await system.addStig(newStig, { transaction });
+    await system.removeStig(oldStig, { transaction });
+    if (!oldAssessment) return;
     oldAssessment.succeededByAssessmentId = newAssessment.id;
     oldAssessment.lastUpdate = DateTime.now().toISO();
-    await oldAssessment.save();
-  }
+    await oldAssessment.save({ transaction });
+  });
 }
 
 const activeBoundaryMigrations = new Set<number>();
 
 export const migrateBoundary = async (
-  boundaryId: number,
+  requestedBoundaryId: number | string,
   newStigLibraryId: number,
 ): Promise<{
   results: string;
