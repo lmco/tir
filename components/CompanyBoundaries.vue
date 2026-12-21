@@ -1252,6 +1252,7 @@ import { useAliasStore } from "~/stores/AliasStorage";
 import { useNotificationStore } from "~/stores/NotificationStore";
 import { compareInstantsUnreadableLast } from "~/utils/instantSort";
 const notificationStore = useNotificationStore();
+const MIGRATION_SUMMARY_TIMEOUT_MS = 15000;
 const aliasStore = useAliasStore();
 const route = useRoute();
 const router = useRouter();
@@ -1810,6 +1811,7 @@ async function userConfirm() {
       notificationStore.addNotification({
         type: "success",
         message,
+        minTimeout: MIGRATION_SUMMARY_TIMEOUT_MS,
       });
     }
   } catch (err) {
@@ -1829,6 +1831,7 @@ async function warningConfirm() {
       notificationStore.addNotification({
         type: "success",
         message,
+        minTimeout: MIGRATION_SUMMARY_TIMEOUT_MS,
       });
     }
   } catch (err) {
