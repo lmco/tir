@@ -1806,14 +1806,7 @@ async function userConfirm() {
       showWarnings.value = true;
       return;
     }
-    const { success, message } = await changeStigLibrary();
-    if (success) {
-      notificationStore.addNotification({
-        type: "success",
-        message,
-        minTimeout: MIGRATION_SUMMARY_TIMEOUT_MS,
-      });
-    }
+    await changeStigLibrary();
   } catch (err) {
     showRequestError(err);
   } finally {
@@ -1826,14 +1819,7 @@ async function warningConfirm() {
   loading.value = true;
   loadingMsg.value = "Changing STIG Library";
   try {
-    const { success, message } = await changeStigLibrary();
-    if (success) {
-      notificationStore.addNotification({
-        type: "success",
-        message,
-        minTimeout: MIGRATION_SUMMARY_TIMEOUT_MS,
-      });
-    }
+    await changeStigLibrary();
   } catch (err) {
     showRequestError(err);
   } finally {
@@ -1846,14 +1832,20 @@ async function changeStigLibrary() {
     method: "POST",
     body: { BoundaryId: editId.value, StigLibraryId: editData.value.StigLibraryId },
   });
-  const success = await editBoundary(editData.value);
+  const saved = await editBoundary(editData.value);
+  const outcome = saved
+    ? "STIG migration completed successfully."
+    : "STIG migration completed, but saving the boundary failed. Save the boundary again to finish.";
   const message =
-    `STIG migration completed successfully. Migrated: ${result.migrated} items with migrated data. ` +
+    `${outcome} Migrated: ${result.migrated} items with migrated data. ` +
     `Note: Of those migrated items, ${result.vulnOnly} items were matched only by vuln_num. ` +
     `${result.unmatched} items were unmatched and ${result.obsolete} items are obsolete. ` +
     `${result.skipped} items were skipped because the target already had data, which was kept.`;
-
-  return { success, result, message };
+  notificationStore.addNotification({
+    type: saved ? "success" : "error",
+    message,
+    minTimeout: MIGRATION_SUMMARY_TIMEOUT_MS,
+  });
 }
 
 function showRequestError(err) {
