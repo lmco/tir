@@ -32,7 +32,18 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const results = await getControlSummary(Number(query.BoundaryId), Number(query.controlRecordId));
+  // An id that is not a whole number cannot name a record, so it gets the same answer
+  // as an unknown id instead of reaching the query.
+  const controlRecordId = Number(query.controlRecordId);
+
+  if (!Number.isInteger(controlRecordId)) {
+    throw createError({
+      statusCode: 404,
+      statusMessage: "Control record not found in this boundary.",
+    });
+  }
+
+  const results = await getControlSummary(boundaryId, controlRecordId);
 
   // The SCTM control page cannot render a record without items. That is a record
   // id that does not exist or that belongs to another boundary.

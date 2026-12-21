@@ -50,6 +50,18 @@ describe("GET /api/control/getSummary", () => {
     });
   });
 
+  test("answers 404 for a control record id that is not a whole number and does not read the summary", async () => {
+    for (const controlRecordId of ["abc", "12abc", "1.5"]) {
+      await expect(
+        getSummary({ query: { BoundaryId: "3", controlRecordId } }),
+      ).rejects.toMatchObject({
+        statusCode: 404,
+        statusMessage: "Control record not found in this boundary.",
+      });
+    }
+    expect(summary.calls).toEqual([]);
+  });
+
   test("answers 403 without a role on the boundary and does not read the summary", async () => {
     caller.BoundaryRoleId = undefined;
 
