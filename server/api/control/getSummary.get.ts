@@ -32,8 +32,6 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  // An id that is not a whole number cannot name a record, so it gets the same answer
-  // as an unknown id instead of reaching the query.
   const controlRecordId = Number(query.controlRecordId);
 
   if (!Number.isInteger(controlRecordId)) {
