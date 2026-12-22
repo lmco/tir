@@ -1,4 +1,5 @@
 import { User, Tier_User, Tier, TierInterface, TierRole } from "../../../../db/models";
+import { assertMayGiveRole } from "~/server/auth/ownerRole";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -8,13 +9,17 @@ export default defineEventHandler(async (event) => {
     checkResult.TierRoleId === 2 ||
     checkResult.UserRoleId === 1
   ) {
+    assertMayGiveRole(
+      { UserRoleId: checkResult.UserRoleId, memberRoleId: checkResult.TierRoleId },
+      body.TierRoleId,
+    );
     const tier = (await Tier.findByPk(body.TierId)) as TierInterface;
     const user = await User.findByPk(body.UserId);
     const role = await TierRole.findByPk(body.TierRoleId);
     const tier_user = await Tier_User.findOne({
       where: { TierId: body.TierId, UserId: body.UserId },
     });
-    if (body.TierRoleId === 1) {
+    if (Number(body.TierRoleId) === 1) {
       const currentOwner = await Tier_User.findOne({
         where: { TierId: body.TierId, TierRoleId: body.TierRoleId },
       });
@@ -34,7 +39,7 @@ export default defineEventHandler(async (event) => {
       });
     } else {
       tier_user?.setDataValue("TierRoleId", body.TierRoleId);
-      tier_user?.save();
+      await tier_user?.save();
     }
 
     logger.info({

@@ -1,4 +1,5 @@
 import { User, Boundary, BoundaryInterface } from "../../../../db/models";
+import { assertMayGiveRole } from "~/server/auth/ownerRole";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -8,6 +9,10 @@ export default defineEventHandler(async (event) => {
     checkResult.BoundaryRoleId === 2 ||
     checkResult.UserRoleId === 1
   ) {
+    assertMayGiveRole(
+      { UserRoleId: checkResult.UserRoleId, memberRoleId: checkResult.BoundaryRoleId },
+      body.BoundaryRoleId,
+    );
     const user = await User.findByPk(body.UserId);
     const boundary = (await Boundary.findByPk(body.BoundaryId)) as BoundaryInterface;
 

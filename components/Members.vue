@@ -122,14 +122,13 @@
                             class="absolute z-10 mt-2 w-36 origin-top-right divide-y divide-gray-200 overflow-hidden rounded-md bg-gray-100 shadow-lg ring-1 ring-black/5 focus:outline-none"
                           >
                             <ListboxOption
-                              v-for="(option, index) in Roles"
+                              v-for="option in rolesToAdd"
                               :key="option.id"
                               v-slot="{ active, selected }"
                               as="div"
                               :value="option"
                             >
                               <li
-                                v-if="index !== 0"
                                 :class="[
                                   active ? 'bg-indigo-600 text-white' : 'text-gray-900',
                                   'cursor-pointer select-none p-4 text-sm',
@@ -244,7 +243,7 @@
                                       class="absolute z-10 mt-1 max-h-60 w-full rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-none sm:text-sm"
                                     >
                                       <ListboxOption
-                                        v-for="person in Roles"
+                                        v-for="person in rolesToGive"
                                         :key="person.id"
                                         v-slot="{ active, selected }"
                                         as="template"
@@ -292,7 +291,7 @@
                                 >Save</a
                               >
                               <a
-                                v-else
+                                v-else-if="mayGiveOwner || entityUser[entityRole].id !== 1"
                                 href="#"
                                 class="text-indigo-400 hover:text-indigo-300"
                                 @click="[updateSelected(entityUser[entityRole].id), (editIndex = index), (edit = true)]"
@@ -396,7 +395,8 @@ const filteredUsers = users.value.filter((o) => o.UserRoleId === 2);
 
 const query = ref("");
 const selectedPerson = ref(null);
-const memberType = ref(Roles.value[1]);
+const rolesToAdd = Roles.value.filter((role) => role.id !== 1);
+const memberType = ref(rolesToAdd[0]);
 let userError = ref(false);
 const roleError = ref(false);
 
@@ -497,4 +497,12 @@ const roleIdKey = `${entityType}RoleId`;
 const currentMember = data.value[`${entityType}_Users`].find((o) => o.UserId === user.value.id);
 editMemberList.value =
   user.value.UserRole.name === "Admin" || [1, 2].includes(currentMember?.[roleIdKey]);
+const mayGiveOwner = computed(
+  () =>
+    user.value.UserRole.name === "Admin" ||
+    entityList.value.find((o) => o.UserId === user.value.id)?.[roleIdKey] === 1,
+);
+const rolesToGive = computed(() =>
+  mayGiveOwner.value ? Roles.value : Roles.value.filter((role) => role.id !== 1),
+);
 </script>

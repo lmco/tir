@@ -1,4 +1,5 @@
 import { User, Tier, TierInterface } from "../../../../db/models";
+import { assertMayGiveRole } from "~/server/auth/ownerRole";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -10,6 +11,10 @@ export default defineEventHandler(async (event) => {
     checkResult.TierRoleId === 2 ||
     checkResult.UserRoleId === 1
   ) {
+    assertMayGiveRole(
+      { UserRoleId: checkResult.UserRoleId, memberRoleId: checkResult.TierRoleId },
+      body.TierRoleId,
+    );
     if (!user || !tier) {
       if (!user) {
         logger.error(`Unable to find UserId`);

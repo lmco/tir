@@ -5,6 +5,7 @@ import {
   User,
   BoundaryInterface,
 } from "../../../../db/models";
+import { assertMayGiveRole } from "~/server/auth/ownerRole";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -14,6 +15,10 @@ export default defineEventHandler(async (event) => {
     checkResult.BoundaryRoleId === 2 ||
     checkResult.UserRoleId === 1
   ) {
+    assertMayGiveRole(
+      { UserRoleId: checkResult.UserRoleId, memberRoleId: checkResult.BoundaryRoleId },
+      body.BoundaryRoleId,
+    );
     const user = await User.findByPk(body.UserId);
     const role = await BoundaryRole.findByPk(body.BoundaryRoleId);
     const boundary = (await Boundary.findByPk(body.BoundaryId)) as BoundaryInterface;
@@ -22,7 +27,7 @@ export default defineEventHandler(async (event) => {
       where: { BoundaryId: body.BoundaryId, UserId: body.UserId },
     });
 
-    if (body.BoundaryRoleId === 1) {
+    if (Number(body.BoundaryRoleId) === 1) {
       const currentOwner = await Boundary_User.findOne({
         where: { BoundaryId: body.BoundaryId, BoundaryRoleId: body.BoundaryRoleId },
       });
@@ -42,7 +47,7 @@ export default defineEventHandler(async (event) => {
       });
     } else {
       boundary_user?.setDataValue("BoundaryRoleId", body.BoundaryRoleId);
-      boundary_user?.save();
+      await boundary_user?.save();
     }
 
     logger.info({
