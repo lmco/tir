@@ -1,15 +1,20 @@
+import { z } from "zod";
 import { Tier } from "../../../db/models";
+import { parseOrThrow } from "~/server/utils/apiValidation";
 
 const ADMIN_ROLE_ID = 1;
 const OWNER_ROLE_ID = 1;
+const MAX_POSTGRES_INTEGER = 2147483647;
+
+const BodySchema = z.object({ id: z.number().int().positive().max(MAX_POSTGRES_INTEGER) }).strict();
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody(event);
-  const checkResult = await userCheck(event, undefined, undefined, body.id);
+  const { id } = parseOrThrow(BodySchema, await readBody(event), { event, root: "body" });
+  const checkResult = await userCheck(event, undefined, undefined, String(id));
 
   if (checkResult.TierRoleId !== OWNER_ROLE_ID && checkResult.UserRoleId !== ADMIN_ROLE_ID) {
     logger.error(
-      `Insufficient Permissions to delete company ${body.id}. User: ${checkResult.user?.email}`,
+      `Insufficient Permissions to delete company ${id}. User: ${checkResult.user?.email}`,
     );
     throw createError({
       statusCode: 403,
@@ -17,11 +22,11 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const tier = await Tier.findByPk(body.id);
+  const tier = await Tier.findByPk(id);
   if (!tier) {
     throw createError({ statusCode: 404, statusMessage: "Company could not be found." });
   }
-  const subTiers = await Tier.findAll({ where: { parentId: body.id } });
+  const subTiers = await Tier.findAll({ where: { parentId: id } });
   if (subTiers.length > 0) {
     throw createError({
       statusCode: 401,

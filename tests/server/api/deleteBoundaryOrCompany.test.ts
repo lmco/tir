@@ -85,4 +85,23 @@ describe.each(endpoints)("$name", ({ load, asMember }) => {
 
     await expect(request({ UserRoleId: ADMIN })).rejects.toMatchObject({ statusCode: 404 });
   });
+
+  test.each([
+    ["no body", undefined],
+    ["a missing id", {}],
+    ["a non-integer id", { id: 5.5 }],
+    ["an id that is not positive", { id: 0 }],
+    ["an id past the Postgres integer range", { id: 2147483648 }],
+    ["an id sent as a string", { id: "5" }],
+    ["an extra field", { id: 5, cascade: true }],
+  ])("%s is refused with 400 before any lookup", async (_case, body) => {
+    const { default: handler } = await load();
+
+    await expect(handler({ body, context: {} } as never)).rejects.toMatchObject({
+      statusCode: 400,
+      data: { code: "VALIDATION_ERROR" },
+    });
+    expect(userCheck).not.toHaveBeenCalled();
+    expect(destroy).not.toHaveBeenCalled();
+  });
 });
