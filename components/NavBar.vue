@@ -315,8 +315,9 @@ const { data: currentAbout } = useAsyncData(
 
 // Theme handling
 watch(
-  currentUser,
-  (newUser) => {
+  [currentUser, () => colorMode.unknown],
+  ([newUser, unknown]) => {
+    if (unknown) return;
     colorMode.preference = newUser?.Theme?.name?.toLowerCase() || "system";
   },
   { immediate: true },
