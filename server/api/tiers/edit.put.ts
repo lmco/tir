@@ -1,4 +1,5 @@
 import { Tier, Tier_User } from "../../../db/models";
+import { requestsCompanyChange } from "../../utils/companyMove";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -21,10 +22,14 @@ export default defineEventHandler(async (event) => {
     checkResult.TierRoleId === 2 ||
     checkResult.UserRoleId === 1
   ) {
-    for (const key in body) {
-      tier.setDataValue(key, body[key]);
+    if (requestsCompanyChange(body.parentId, tier.parentId)) {
+      throw createError({
+        statusCode: 422,
+        statusMessage: "A company cannot be moved under another company.",
+      });
     }
-    tier.save();
+    if (body.name !== undefined) tier.name = body.name;
+    await tier.save();
     logger.info({
       service: "Tiers",
       message: `${checkResult.user?.email} Successfully Edited: ${tier?.name}`,

@@ -2,6 +2,7 @@ import { DateTime } from "luxon";
 import { InferAttributes } from "sequelize";
 import { Boundary, User, UserRole, Boundary_User } from "../../../db/models";
 import { createControlRecordsForPolicyDocument } from "../../utils/controls";
+import { requestsCompanyChange } from "../../utils/companyMove";
 
 type UpdateBoundaryRequest = {
   id: number;
@@ -45,7 +46,6 @@ export default defineEventHandler(async (event) => {
   const attributesToUpdate: Array<keyof InferAttributes<Boundary>> = [
     "name",
     "StigLibraryId",
-    "TierId",
     "PolicyDocumentId",
     "ClassificationId",
     "caveats",
@@ -57,6 +57,13 @@ export default defineEventHandler(async (event) => {
     checkResult.BoundaryRoleId === 2 ||
     checkResult.UserRoleId === 1
   ) {
+    if (requestsCompanyChange(body.TierId, boundary.TierId)) {
+      throw createError({
+        statusCode: 422,
+        statusMessage: "A boundary cannot be moved to another company.",
+      });
+    }
+
     // An unchanged value passes so a boundary saved before this check can still be edited.
     const policyDocumentChanged =
       body.PolicyDocumentId !== undefined &&
@@ -71,7 +78,7 @@ export default defineEventHandler(async (event) => {
     attributesToUpdate.forEach((attr) => {
       const value = body[attr as keyof UpdateBoundaryRequest];
       if (value !== undefined) {
-        if (value !== boundary.dataValues[`${attr}`] && attr !== "TierId") {
+        if (value !== boundary.dataValues[`${attr}`]) {
           editMsg += attr + " to " + value + ", ";
         }
         boundary.setDataValue(attr, value);
