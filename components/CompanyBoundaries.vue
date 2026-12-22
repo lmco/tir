@@ -278,7 +278,7 @@
                                 >Manage Members<span class="sr-only">, </span></a
                               >
                             </MenuItem>
-                            <MenuItem v-slot="{ active }">
+                            <MenuItem v-if="canDelete(item)" v-slot="{ active }">
                               <a
                                 href="#"
                                 :class="[
@@ -1350,6 +1350,19 @@ const warnings = ref([]);
 const showWarnings = ref(false);
 
 const { data: currentUser } = await useFetch("/api/auth/currentUser");
+
+const OWNER_ROLE_ID = 1;
+
+const canDelete = (item) => {
+  if (!currentUser.value) return false;
+  if (currentUser.value.UserRole?.name === "Admin") return true;
+  const owner =
+    item.type === "Company"
+      ? item.Tier_Users.find((o) => o.TierRoleId === OWNER_ROLE_ID)
+      : item.Boundary_Users.find((o) => o.BoundaryRoleId === OWNER_ROLE_ID);
+  return owner?.UserId === currentUser.value.id;
+};
+
 const { data: companyList } = await useFetch("/api/tiers/list", {
   method: "POST",
   body: {
