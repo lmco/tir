@@ -77,7 +77,7 @@ Project, mostly maintainer work:
 
 ## What happens next
 
-1. CodeRabbit, an automated reviewer, comments within a few minutes. Its comments are advice, and its approval does not mean the PR is ready to merge.
+1. CodeRabbit, an automated reviewer, usually comments within a few minutes. Its comments are advice, and its approval does not mean the PR is ready to merge.
 2. A maintainer reviews the PR. The PR gets its own test environment once a maintainer adds the `deploy` label, and a maintainer approves each deploy after that. For a first contribution a maintainer also has to approve the workflow runs.
 3. Push follow-up commits rather than force-pushing, so the reviewer can see what changed. Everything is squashed at merge.
 4. A maintainer merges once the PR is approved and the checks pass.
