@@ -26,12 +26,15 @@ export default defineEventHandler(async (event) => {
     const boundary_user = await Boundary_User.findOne({
       where: { BoundaryId: body.BoundaryId, UserId: body.UserId },
     });
+    if (!boundary_user) {
+      throw createError({ statusCode: 404, statusMessage: "Not a member of this boundary." });
+    }
 
     if (Number(body.BoundaryRoleId) === 1) {
       const currentOwner = await Boundary_User.findOne({
         where: { BoundaryId: body.BoundaryId, BoundaryRoleId: body.BoundaryRoleId },
       });
-      if (currentOwner?.dataValues.UserId === body.UserId) {
+      if (currentOwner?.dataValues.UserId === boundary_user.dataValues.UserId) {
         boundary_user?.setDataValue("BoundaryRoleId", body.BoundaryRoleId);
         await boundary_user?.save();
       } else {

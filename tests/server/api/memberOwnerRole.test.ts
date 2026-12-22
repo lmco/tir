@@ -122,7 +122,7 @@ describe.each(kinds)("$kind members", ({ kind, load, loadEdit, membership, creat
     route: "add" | "edit",
     as: number,
     entityId: number,
-    UserId: number,
+    UserId: unknown,
     role: unknown,
   ) {
     callerId = as;
@@ -190,5 +190,23 @@ describe.each(kinds)("$kind members", ({ kind, load, loadEdit, membership, creat
     await request("edit", people.admin, entityId, people.coOwner, OWNER);
 
     expect(await rolesOn(entityId)).toEqual({ [people.owner]: CO_OWNER, [people.coOwner]: OWNER });
+  });
+
+  test("refuses to hand the Owner role to someone who is not a member", async () => {
+    const entityId = await ownedEntity();
+
+    await expect(
+      request("edit", people.owner, entityId, people.newcomer, OWNER),
+    ).rejects.toMatchObject({ statusCode: 404 });
+
+    expect(await rolesOn(entityId)).toEqual({ [people.owner]: OWNER, [people.coOwner]: CO_OWNER });
+  });
+
+  test("keeps the Owner when the Owner's own id arrives as a string", async () => {
+    const entityId = await ownedEntity();
+
+    await request("edit", people.owner, entityId, String(people.owner), OWNER);
+
+    expect(await rolesOn(entityId)).toEqual({ [people.owner]: OWNER, [people.coOwner]: CO_OWNER });
   });
 });

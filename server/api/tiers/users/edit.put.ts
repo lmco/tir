@@ -19,11 +19,14 @@ export default defineEventHandler(async (event) => {
     const tier_user = await Tier_User.findOne({
       where: { TierId: body.TierId, UserId: body.UserId },
     });
+    if (!tier_user) {
+      throw createError({ statusCode: 404, statusMessage: "Not a member of this company." });
+    }
     if (Number(body.TierRoleId) === 1) {
       const currentOwner = await Tier_User.findOne({
         where: { TierId: body.TierId, TierRoleId: body.TierRoleId },
       });
-      if (currentOwner?.dataValues.UserId === body.UserId) {
+      if (currentOwner?.dataValues.UserId === tier_user.dataValues.UserId) {
         tier_user?.setDataValue("TierRoleId", body.TierRoleId);
         await tier_user?.save();
       } else {
