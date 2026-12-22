@@ -128,6 +128,7 @@ export default defineEventHandler(async (event) => {
         }
       } else {
         const cklString = await buildCklString(system.id, false, ignoreOverrides);
+        if (!cklString) continue;
         const fileName = safeName(system.name, `system-${system.id}`);
 
         await fs.writeFile(path.join(systemPath, `${fileName}.ckl`), cklString);

@@ -1,3 +1,4 @@
+import { cleanXml, readSeverity } from "../../lib/checklistFields";
 import * as fs from "fs";
 import { parseStringPromise } from "xml2js";
 import Mustache from "mustache";
@@ -106,17 +107,12 @@ export async function importChecklistV3(
             },
           });
 
-          let thisSevOver,
-            thisSevJust = null;
-          if (cklVulnElement?.overrides.length == 0) {
-            thisSevOver = cklVulnElement?.overrides["severity"]["severity"];
-            thisSevJust = cklVulnElement?.overrides["severity"]["reason"];
-          }
+          const { severity, reason } = readSeverity(cklVulnElement.overrides);
           assessmentItem.setDataValue("status", convertToV2Status(cklVulnElement?.status));
           assessmentItem.setDataValue("comments", cklVulnElement?.comments);
           assessmentItem.setDataValue("finding_details", cklVulnElement?.finding_details);
-          assessmentItem.setDataValue("severityOverride", thisSevOver);
-          assessmentItem.setDataValue("severityOverrideJustification", thisSevJust);
+          assessmentItem.setDataValue("severityOverride", severity);
+          assessmentItem.setDataValue("severityOverrideJustification", reason);
 
           try {
             await assessmentItem.save();
@@ -563,7 +559,7 @@ export async function buildCklString<T extends boolean>(
 
     if (singleStigPerCkl) {
       cklData.stigs = [cklStig];
-      cklStrings.push(Mustache.render(template, cklData));
+      cklStrings.push(cleanXml(Mustache.render(template, cklData)));
     } else {
       cklStigs.push(cklStig);
       cklData.stigs = cklStigs;
@@ -573,7 +569,7 @@ export async function buildCklString<T extends boolean>(
   if (singleStigPerCkl) {
     return cklStrings as T extends true ? string[] : string;
   } else {
-    cklString = Mustache.render(template, cklData);
+    cklString = cleanXml(Mustache.render(template, cklData));
     return cklString as T extends true ? string[] : string;
   }
 }
