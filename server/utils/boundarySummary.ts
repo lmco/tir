@@ -52,9 +52,9 @@ const NESSUS_SEVERITY_BY_RISK_FACTOR: { [riskFactor: string]: number } = {
   High: 3,
   Critical: 4,
 };
-const RISK_FACTOR_BY_NESSUS_SEVERITY = ["None", "Low", "Medium", "High", "Critical"];
+export const RISK_FACTOR_BY_NESSUS_SEVERITY = ["None", "Low", "Medium", "High", "Critical"];
 
-const CONTROL_STATUS_BY_ID: { [id: number]: keyof ControlFindingCounts } = {
+export const CONTROL_STATUS_BY_ID: { [id: number]: keyof ControlFindingCounts } = {
   1: "Compliant",
   2: "Non_Compliant",
   3: "Not_Applicable",
