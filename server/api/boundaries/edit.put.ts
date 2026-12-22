@@ -1,28 +1,28 @@
 import { DateTime } from "luxon";
 import { InferAttributes } from "sequelize";
+import { z } from "zod";
 import { Boundary, User, UserRole, Boundary_User } from "../../../db/models";
 import { createControlRecordsForPolicyDocument } from "../../utils/controls";
 import { requestsCompanyChange } from "../../utils/companyMove";
+import { parseOrThrow } from "~/server/utils/apiValidation";
 
-type UpdateBoundaryRequest = {
-  id: number;
-  name?: string;
-  TierId?: number;
-  StigLibraryId?: number;
-  PolicyDocumentId?: number;
-  ClassificationId?: number;
-  caveats?: string;
-};
+const MAX_POSTGRES_INTEGER = 2147483647;
+const RowId = z.number().int().positive().max(MAX_POSTGRES_INTEGER);
+
+const BodySchema = z
+  .object({
+    id: RowId,
+    name: z.string().min(1, { message: "Name is required." }).optional(),
+    TierId: RowId.optional(),
+    StigLibraryId: RowId.optional(),
+    PolicyDocumentId: RowId.optional(),
+    ClassificationId: RowId.optional(),
+    caveats: z.string().nullable().optional(),
+  })
+  .strict();
 
 export default defineEventHandler(async (event) => {
-  const body: UpdateBoundaryRequest = await readBody(event);
-  if (!body.id) {
-    logger.error("Missing required parameter: id.");
-    throw createError({
-      statusCode: 400,
-      statusMessage: "Missing required parameter: id.",
-    });
-  }
+  const body = parseOrThrow(BodySchema, await readBody(event), { event, root: "body" });
   const checkResult = await userCheck(event, undefined, body.id.toString(), undefined);
 
   const boundary = await Boundary.findByPk(body.id, {
@@ -66,8 +66,7 @@ export default defineEventHandler(async (event) => {
 
     // An unchanged value passes so a boundary saved before this check can still be edited.
     const policyDocumentChanged =
-      body.PolicyDocumentId !== undefined &&
-      Number(body.PolicyDocumentId) !== boundary.PolicyDocumentId;
+      body.PolicyDocumentId !== undefined && body.PolicyDocumentId !== boundary.PolicyDocumentId;
     if (policyDocumentChanged && !(await isRmfVersion(body.PolicyDocumentId))) {
       throw createError({
         statusCode: 422,
@@ -76,7 +75,7 @@ export default defineEventHandler(async (event) => {
     }
 
     attributesToUpdate.forEach((attr) => {
-      const value = body[attr as keyof UpdateBoundaryRequest];
+      const value = body[attr as keyof typeof body];
       if (value !== undefined) {
         if (value !== boundary.dataValues[`${attr}`]) {
           editMsg += attr + " to " + value + ", ";

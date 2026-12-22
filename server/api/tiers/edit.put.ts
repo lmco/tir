@@ -1,9 +1,22 @@
+import { z } from "zod";
 import { Tier, Tier_User } from "../../../db/models";
 import { requestsCompanyChange } from "../../utils/companyMove";
+import { parseOrThrow } from "~/server/utils/apiValidation";
+
+const MAX_POSTGRES_INTEGER = 2147483647;
+const RowId = z.number().int().positive().max(MAX_POSTGRES_INTEGER);
+
+const BodySchema = z
+  .object({
+    id: RowId,
+    name: z.string().min(1, { message: "Name is required." }).optional(),
+    parentId: RowId.nullable().optional(),
+  })
+  .strict();
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody(event);
-  const checkResult = await userCheck(event, undefined, undefined, body.id);
+  const body = parseOrThrow(BodySchema, await readBody(event), { event, root: "body" });
+  const checkResult = await userCheck(event, undefined, undefined, body.id.toString());
 
   const tier = await Tier.findByPk(body.id, {
     include: [

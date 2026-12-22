@@ -1,5 +1,6 @@
-export function requestsCompanyChange(requested: unknown, current: number | null): boolean {
-  if (requested === undefined) return false;
-  if (requested === null || current === null) return requested !== current;
-  return Number(requested) !== current;
+export function requestsCompanyChange(
+  requested: number | null | undefined,
+  current: number | null,
+): boolean {
+  return requested !== undefined && requested !== current;
 }

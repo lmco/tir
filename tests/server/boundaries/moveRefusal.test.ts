@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { requestsCompanyChange } from "~/server/utils/companyMove";
 
-const { boundaryFindByPk, tierFindByPk, caller } = vi.hoisted(() => ({
+const { boundaryFindByPk, tierFindByPk, userCheck, caller } = vi.hoisted(() => ({
   boundaryFindByPk: vi.fn(),
   tierFindByPk: vi.fn(),
+  userCheck: vi.fn(),
   caller: { value: {} as Record<string, unknown> },
 }));
 vi.mock("~/db/models", () => ({
@@ -23,7 +24,8 @@ beforeEach(() => {
   caller.value = OWNER;
   vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
   vi.stubGlobal("readBody", (event: { body: unknown }) => Promise.resolve(event.body));
-  vi.stubGlobal("userCheck", () => Promise.resolve(caller.value));
+  userCheck.mockImplementation(() => Promise.resolve(caller.value));
+  vi.stubGlobal("userCheck", userCheck);
   vi.stubGlobal("isRmfVersion", () => Promise.resolve(true));
   vi.stubGlobal("logger", { info: vi.fn(), error: vi.fn() });
   vi.stubGlobal("createError", (error: { statusMessage: string }) =>
@@ -62,10 +64,8 @@ describe("a company change in an edit request", () => {
   test.each([
     [undefined, 7, false],
     [7, 7, false],
-    ["7", 7, false],
     [null, null, false],
     [8, 7, true],
-    ["8", 7, true],
     [null, 7, true],
     [7, null, true],
   ])("requested %j on a current %j is a change: %s", (requested, current, change) => {
@@ -94,7 +94,7 @@ describe("the boundary edit", () => {
     const boundary = storedRow({ id: 3, name: "B", TierId: 7, PolicyDocumentId: 1 });
     boundaryFindByPk.mockResolvedValue(boundary);
 
-    await editBoundary({ id: 3, name: "B renamed", TierId: "7", PolicyDocumentId: 1 });
+    await editBoundary({ id: 3, name: "B renamed", TierId: 7, PolicyDocumentId: 1 });
 
     expect(boundary.save).toHaveBeenCalledOnce();
     expect(boundary.dataValues).toMatchObject({ name: "B renamed", TierId: 7 });
@@ -133,16 +133,86 @@ describe("the company edit", () => {
     const company = storedRow({ id: 4, name: "X", parentId: 2, creationDate: "2026-01-01" });
     tierFindByPk.mockResolvedValue(company);
 
-    const result = await editCompany({
-      id: 4,
-      name: "X renamed",
-      parentId: 2,
-      creationDate: "1999-01-01",
-    });
+    const result = await editCompany({ id: 4, name: "X renamed", parentId: 2 });
 
     expect(result).toEqual({ error: false });
     expect(company.save).toHaveBeenCalledOnce();
     expect(company).toMatchObject({ name: "X renamed", parentId: 2, creationDate: "2026-01-01" });
     expect(company.setDataValue).not.toHaveBeenCalled();
+  });
+
+  test("saves the body the company edit dialog sends", async () => {
+    const company = storedRow({ id: 4, name: "X", parentId: null });
+    tierFindByPk.mockResolvedValue(company);
+
+    await expect(editCompany({ id: 4, name: "X renamed" })).resolves.toEqual({ error: false });
+    expect(company.name).toBe("X renamed");
+  });
+});
+
+const invalidBody = (path: string) => ({
+  statusCode: 400,
+  data: { code: "VALIDATION_ERROR", issues: [expect.objectContaining({ path })] },
+});
+
+describe("an invalid boundary edit request", () => {
+  test.each([
+    ["no id", { name: "B" }, "body.id"],
+    ["an id as a string", { id: "3" }, "body.id"],
+    ["a fractional id", { id: 3.5 }, "body.id"],
+    ["an id past the integer column", { id: 2147483648 }, "body.id"],
+    ["a name that is a number", { id: 3, name: 5 }, "body.name"],
+    ["an empty name", { id: 3, name: "" }, "body.name"],
+    ["a company id as a string", { id: 3, TierId: "7" }, "body.TierId"],
+    ["no company", { id: 3, TierId: null }, "body.TierId"],
+    ["a policy document id as a string", { id: 3, PolicyDocumentId: "1" }, "body.PolicyDocumentId"],
+    ["caveats that are a number", { id: 3, caveats: 1 }, "body.caveats"],
+    ["an unknown key", { id: 3, lastUpdate: "1999-01-01" }, "body"],
+  ])("is refused with 400 for %s, before any lookup", async (_, body, path) => {
+    await expect(editBoundary(body)).rejects.toMatchObject(invalidBody(path));
+    expect(userCheck).not.toHaveBeenCalled();
+    expect(boundaryFindByPk).not.toHaveBeenCalled();
+  });
+
+  test("is refused with 400 when there is no body", async () => {
+    await expect(editBoundary(undefined as never)).rejects.toMatchObject(invalidBody("body"));
+  });
+
+  test("saves the body the boundary edit dialog sends, with no caveats", async () => {
+    const boundary = storedRow({ id: 3, name: "B", TierId: 7, PolicyDocumentId: 1, caveats: "c" });
+    boundaryFindByPk.mockResolvedValue(boundary);
+
+    await editBoundary({
+      id: 3,
+      name: "B",
+      TierId: 7,
+      StigLibraryId: 2,
+      ClassificationId: 1,
+      caveats: null,
+      PolicyDocumentId: 1,
+    });
+
+    expect(boundary.save).toHaveBeenCalledOnce();
+    expect(boundary.dataValues).toMatchObject({
+      StigLibraryId: 2,
+      ClassificationId: 1,
+      caveats: null,
+    });
+  });
+});
+
+describe("an invalid company edit request", () => {
+  test.each([
+    ["no id", { name: "X" }, "body.id"],
+    ["an id as a string", { id: "4" }, "body.id"],
+    ["a fractional id", { id: 4.5 }, "body.id"],
+    ["a name that is a number", { id: 4, name: 5 }, "body.name"],
+    ["an empty name", { id: 4, name: "" }, "body.name"],
+    ["a parent id as a string", { id: 4, parentId: "2" }, "body.parentId"],
+    ["an unknown key", { id: 4, creationDate: "1999-01-01" }, "body"],
+  ])("is refused with 400 for %s, before any lookup", async (_, body, path) => {
+    await expect(editCompany(body)).rejects.toMatchObject(invalidBody(path));
+    expect(userCheck).not.toHaveBeenCalled();
+    expect(tierFindByPk).not.toHaveBeenCalled();
   });
 });
