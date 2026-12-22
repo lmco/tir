@@ -192,7 +192,11 @@ async function migrateAndSeed(sequelize: Sequelize) {
   const addSystem = (BoundaryId: number, name: string) =>
     System.create({ name, BoundaryId, ...stamps } as never);
 
-  const addStig = async (title: string) => {
+  const addStig = async (
+    title: string,
+    fields: Record<string, unknown> = {},
+    stigLibrary: InstanceType<typeof StigLibrary> = library,
+  ) => {
     const n = next();
     const stig = await Stig.create({
       dc: "",
@@ -211,8 +215,9 @@ async function migrateAndSeed(sequelize: Sequelize) {
       stigDate: "01 Dec 2026",
       filename: `${title}.xml`,
       ...stamps,
+      ...fields,
     } as never);
-    await (library as any).addStig(stig);
+    await (stigLibrary as any).addStig(stig);
     return stig;
   };
 
