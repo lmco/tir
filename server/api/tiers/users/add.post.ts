@@ -1,11 +1,22 @@
+import { z } from "zod";
 import { User, Tier, TierInterface, Tier_User } from "../../../../db/models";
 import { assertMayGiveRole } from "~/server/auth/ownerRole";
+import { parseOrThrow } from "~/server/utils/apiValidation";
+import { BodyIdSchema, MemberRoleIdSchema } from "~/server/utils/validation/fields";
+
+const BodySchema = z
+  .object({
+    UserId: BodyIdSchema,
+    TierId: BodyIdSchema,
+    TierRoleId: MemberRoleIdSchema,
+  })
+  .strict();
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody(event);
+  const body = parseOrThrow(BodySchema, await readBody(event), { event, root: "body" });
   const user = await User.findByPk(body.UserId);
   const tier = (await Tier.findByPk(body.TierId)) as TierInterface;
-  const checkResult = await requireSessionUser(event, undefined, undefined, body.TierId);
+  const checkResult = await requireSessionUser(event, undefined, undefined, String(body.TierId));
   if (
     checkResult.TierRoleId === 1 ||
     checkResult.TierRoleId === 2 ||

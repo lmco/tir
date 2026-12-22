@@ -1,9 +1,20 @@
+import { z } from "zod";
 import { User, Tier_User, Tier, TierInterface, TierRole } from "../../../../db/models";
 import { assertMayGiveRole } from "~/server/auth/ownerRole";
+import { parseOrThrow } from "~/server/utils/apiValidation";
+import { BodyIdSchema, MemberRoleIdSchema } from "~/server/utils/validation/fields";
+
+const BodySchema = z
+  .object({
+    UserId: BodyIdSchema,
+    TierId: BodyIdSchema,
+    TierRoleId: MemberRoleIdSchema,
+  })
+  .strict();
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody(event);
-  const checkResult = await requireSessionUser(event, undefined, undefined, body.TierId);
+  const body = parseOrThrow(BodySchema, await readBody(event), { event, root: "body" });
+  const checkResult = await requireSessionUser(event, undefined, undefined, String(body.TierId));
   if (
     checkResult.TierRoleId === 1 ||
     checkResult.TierRoleId === 2 ||
@@ -22,7 +33,7 @@ export default defineEventHandler(async (event) => {
     if (!tier_user) {
       throw createError({ statusCode: 404, statusMessage: "Not a member of this company." });
     }
-    if (Number(body.TierRoleId) === 1) {
+    if (body.TierRoleId === 1) {
       const currentOwner = await Tier_User.findOne({
         where: { TierId: body.TierId, TierRoleId: body.TierRoleId },
       });

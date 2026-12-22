@@ -12,7 +12,7 @@ const stamps = {
   lastUpdate: "2026-12-01T00:00:00.000Z",
 };
 
-type Handler = (event: { body: Record<string, unknown> }) => Promise<unknown>;
+type Handler = (event: { body: unknown }) => Promise<unknown>;
 
 let db: SummaryDb;
 let callerId = 0;
@@ -118,36 +118,34 @@ describe.each(kinds)("$kind members", ({ kind, load, loadEdit, membership, creat
     return Object.fromEntries(rows.map((row) => [row.UserId, row[roleKey]]));
   }
 
-  async function request(
-    route: "add" | "edit",
-    as: number,
-    entityId: number,
-    UserId: unknown,
-    role: unknown,
-  ) {
+  async function send(route: "add" | "edit", as: number, body: unknown) {
     callerId = as;
     const handler = ((await (route === "add" ? load() : loadEdit())) as { default: Handler })
       .default;
-    return handler({ body: { UserId, [idKey]: entityId, [roleKey]: role } });
+    return handler({ body });
   }
 
-  test.each([OWNER, String(OWNER)])(
-    "refuses a Co-owner who makes themselves Owner (role sent as %j)",
-    async (role) => {
-      const entityId = await ownedEntity();
+  function request(
+    route: "add" | "edit",
+    as: number,
+    entityId: number,
+    UserId: number,
+    role: number,
+  ) {
+    return send(route, as, { UserId, [idKey]: entityId, [roleKey]: role });
+  }
 
-      await expect(
-        request("edit", people.coOwner, entityId, people.coOwner, role),
-      ).rejects.toMatchObject({
-        statusCode: 403,
-      });
+  test("refuses a Co-owner who makes themselves Owner", async () => {
+    const entityId = await ownedEntity();
 
-      expect(await rolesOn(entityId)).toEqual({
-        [people.owner]: OWNER,
-        [people.coOwner]: CO_OWNER,
-      });
-    },
-  );
+    await expect(
+      request("edit", people.coOwner, entityId, people.coOwner, OWNER),
+    ).rejects.toMatchObject({
+      statusCode: 403,
+    });
+
+    expect(await rolesOn(entityId)).toEqual({ [people.owner]: OWNER, [people.coOwner]: CO_OWNER });
+  });
 
   test("refuses a Co-owner who adds a member as Owner", async () => {
     const entityId = await ownedEntity();
@@ -180,19 +178,13 @@ describe.each(kinds)("$kind members", ({ kind, load, loadEdit, membership, creat
     expect((await rolesOn(entityId))[people.newcomer]).toBe(REVIEWER);
   });
 
-  test.each([OWNER, String(OWNER)])(
-    "lets the Owner hand over the role and stay on as Co-owner (role sent as %j)",
-    async (role) => {
-      const entityId = await ownedEntity();
+  test("lets the Owner hand over the role and stay on as Co-owner", async () => {
+    const entityId = await ownedEntity();
 
-      await request("edit", people.owner, entityId, people.coOwner, role);
+    await request("edit", people.owner, entityId, people.coOwner, OWNER);
 
-      expect(await rolesOn(entityId)).toEqual({
-        [people.owner]: CO_OWNER,
-        [people.coOwner]: OWNER,
-      });
-    },
-  );
+    expect(await rolesOn(entityId)).toEqual({ [people.owner]: CO_OWNER, [people.coOwner]: OWNER });
+  });
 
   test("lets an Admin who is not a member give the Owner role", async () => {
     const entityId = await ownedEntity();
@@ -212,11 +204,59 @@ describe.each(kinds)("$kind members", ({ kind, load, loadEdit, membership, creat
     expect(await rolesOn(entityId)).toEqual({ [people.owner]: OWNER, [people.coOwner]: CO_OWNER });
   });
 
-  test("keeps the Owner when the Owner's own id arrives as a string", async () => {
-    const entityId = await ownedEntity();
+  const invalidBodies: [string, (entityId: number) => unknown, string][] = [
+    [
+      "the role id as a string",
+      (id) => ({ UserId: people.coOwner, [idKey]: id, [roleKey]: "1" }),
+      roleKey,
+    ],
+    [
+      "the user id as a string",
+      (id) => ({ UserId: String(people.coOwner), [idKey]: id, [roleKey]: OWNER }),
+      "UserId",
+    ],
+    [
+      "the entity id as a string",
+      (id) => ({ UserId: people.coOwner, [idKey]: String(id), [roleKey]: OWNER }),
+      idKey,
+    ],
+    ["no user id", (id) => ({ [idKey]: id, [roleKey]: OWNER }), "UserId"],
+    ["no entity id", () => ({ UserId: people.coOwner, [roleKey]: OWNER }), idKey],
+    ["no role id", (id) => ({ UserId: people.coOwner, [idKey]: id }), roleKey],
+    [
+      "a fractional role id",
+      (id) => ({ UserId: people.coOwner, [idKey]: id, [roleKey]: 1.5 }),
+      roleKey,
+    ],
+    ["role id 0", (id) => ({ UserId: people.coOwner, [idKey]: id, [roleKey]: 0 }), roleKey],
+    ["role id 5", (id) => ({ UserId: people.coOwner, [idKey]: id, [roleKey]: 5 }), roleKey],
+    ["a negative user id", (id) => ({ UserId: -1, [idKey]: id, [roleKey]: OWNER }), "UserId"],
+    [
+      "an extra field",
+      (id) => ({ UserId: people.coOwner, [idKey]: id, [roleKey]: OWNER, isAdmin: true }),
+      "",
+    ],
+  ];
 
-    await request("edit", people.owner, entityId, String(people.owner), OWNER);
+  describe.each(["add", "edit"] as const)("%s", (route) => {
+    test.each(invalidBodies)(
+      "refuses a body with %s and changes nothing",
+      async (_, body, path) => {
+        const entityId = await ownedEntity();
 
-    expect(await rolesOn(entityId)).toEqual({ [people.owner]: OWNER, [people.coOwner]: CO_OWNER });
+        const refusal = await send(route, people.owner, body(entityId)).catch((error) => error);
+
+        expect(refusal).toMatchObject({ statusCode: 400, data: { code: "VALIDATION_ERROR" } });
+        expect(refusal.data.issues[0].path).toBe(path ? `body.${path}` : "body");
+        expect(await rolesOn(entityId)).toEqual({
+          [people.owner]: OWNER,
+          [people.coOwner]: CO_OWNER,
+        });
+      },
+    );
+
+    test("refuses a request with no body", async () => {
+      await expect(send(route, people.owner, undefined)).rejects.toMatchObject({ statusCode: 400 });
+    });
   });
 });

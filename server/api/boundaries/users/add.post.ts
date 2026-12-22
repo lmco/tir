@@ -1,8 +1,19 @@
+import { z } from "zod";
 import { User, Boundary, BoundaryInterface, Boundary_User } from "../../../../db/models";
 import { assertMayGiveRole } from "~/server/auth/ownerRole";
+import { parseOrThrow } from "~/server/utils/apiValidation";
+import { BodyIdSchema, MemberRoleIdSchema } from "~/server/utils/validation/fields";
+
+const BodySchema = z
+  .object({
+    UserId: BodyIdSchema,
+    BoundaryId: BodyIdSchema,
+    BoundaryRoleId: MemberRoleIdSchema,
+  })
+  .strict();
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody(event);
+  const body = parseOrThrow(BodySchema, await readBody(event), { event, root: "body" });
   const checkResult = await requireSessionUser(event, undefined, body.BoundaryId, undefined);
   if (
     checkResult.BoundaryRoleId === 1 ||

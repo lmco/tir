@@ -12,8 +12,8 @@ interface Requester {
   memberRoleId: number | null;
 }
 
-export function assertMayGiveRole({ UserRoleId, memberRoleId }: Requester, roleId: unknown) {
-  if (Number(roleId) !== OWNER_ROLE_ID) return;
+export function assertMayGiveRole({ UserRoleId, memberRoleId }: Requester, roleId: number) {
+  if (roleId !== OWNER_ROLE_ID) return;
   if (memberRoleId === OWNER_ROLE_ID || UserRoleId === ADMIN_ROLE_ID) return;
   throw createError(OWNER_ROLE_REFUSED);
 }
