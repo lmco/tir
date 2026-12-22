@@ -12,6 +12,7 @@ vi.mock("~/db/models", () => {
   };
 });
 vi.mock("~/server/utils/assessments", () => ({ createBlankAssessment: vi.fn() }));
+vi.mock("~/server/utils/evaluations", () => ({ createEvaluation: vi.fn() }));
 vi.mock("~/server/utils/libraryRevisions", () => ({ recomputeAndSummarize: () => null }));
 
 let root: string;
