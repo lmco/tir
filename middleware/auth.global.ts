@@ -33,6 +33,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return navigateTo("/");
   }
 
+  useState("currentUser").value = user;
+
   if (!to.path.startsWith("/administration")) {
     return;
   }
