@@ -82,6 +82,15 @@ jobs:
                 jq -e '.pull_request.labels | map(.name) | index("deploy")' "$GITHUB_EVENT_PATH" > /dev/null || proceed=false
                 ;;
             esac
+            # The listing stops at 3000 files without an error. Names are JSON-quoted so that a
+            # newline inside one cannot split it into two.
+            if [ "$(jq .pull_request.changed_files "$GITHUB_EVENT_PATH")" -lt 3000 ] \
+              && files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" \
+              --jq '.[] | .filename, (.previous_filename // empty) | tojson') \
+              && [ -n "$files" ] && ! grep -qvE '^"docs/|\.md"$' <<< "$files"; then
+              proceed=false
+              echo "::notice::Pull request $PR_NUMBER changes only documentation, no slot deployed"
+            fi
           else
             repository=$IN_REPO
             ref=$IN_REF
