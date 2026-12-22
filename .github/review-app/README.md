@@ -24,8 +24,8 @@ same rule applies unchanged on any repository the workflow is moved to. Dependab
 outside contributors take the label and approval path.
 
 PR events use `pull_request_target`, so the workflow that reaches the runner is always the
-base branch's copy and a PR cannot change what runs there. Each deploy comments the slot URL
-on the PR.
+base branch's copy and a PR cannot change what runs there. The PR carries one comment with
+the slot URL, edited on every deploy.
 
 The two environments are created with `setup-environments.sh <owner/repo> <reviewer>...`
 where a reviewer is a user login or an `org/team-slug`. It needs repository admin. The
