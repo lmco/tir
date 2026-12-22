@@ -1685,7 +1685,7 @@ const loading = ref(false);
 const openConfirmation = ref(false);
 
 /// Stig Library baseline
-const { data: stigLibrary } = await useFetch("/api/stigLibrary", { key: "stigLibrary" });
+const { data: stigLibrary, error: libraryError } = await useFetch("/api/stigLibrary", { key: "stigLibrary" });
 /// classification API
 const { data: classLibrary } = await useFetch("/api/boundaries/listClassification");
 // RMF Version API
@@ -1697,25 +1697,13 @@ function libraryLabel(lib) {
   return [lib.classification, date, lib.revisionLabel].filter(Boolean).join(" - ");
 }
 
-const sortedStigLibrary = ref({});
-if (stigLibrary.value === null) {
-  refreshNuxtData();
-  location.reload();
-} else {
-  sortedStigLibrary.value = stigLibrary.value.sort((a, b) => {
-    const nameA = a.libraryDate.toUpperCase(); // ignore upper and lowercase
-    const nameB = b.libraryDate.toUpperCase(); // ignore upper and lowercase
-    if (nameA > nameB) {
-      return -1;
-    }
-    if (nameA < nameB) {
-      return 1;
-    }
-
-    // names must be equal
-    return 0;
-  });
+if (libraryError.value) {
+  errorObject.value = libraryError.value;
+  showErrorNotification.value = true;
 }
+const sortedStigLibrary = computed(() =>
+  [...(stigLibrary.value ?? [])].sort((a, b) => b.libraryDate.localeCompare(a.libraryDate)),
+);
 
 const boundaryData = ref();
 const editData = ref();
@@ -1732,7 +1720,7 @@ const newName = ref("");
 
 boundaryData.value = {
   name: info,
-  StigLibraryId: base.value.id,
+  StigLibraryId: base.value?.id,
   TierId: tierId,
   ClassificationId: classification.value.id,
   caveats: cav.value,
@@ -1742,7 +1730,7 @@ boundaryData.value = {
 function updateDetails() {
   boundaryData.value = {
     name: info,
-    StigLibraryId: base.value.id,
+    StigLibraryId: base.value?.id,
     TierId: tierId,
     ClassificationId: classification.value.id,
     caveats: cav.value,
@@ -1765,7 +1753,7 @@ function updateBoundaryEditDetails() {
     id: editId,
     name: newName,
     TierId: tierId,
-    StigLibraryId: editBase.value.id,
+    StigLibraryId: editBase.value?.id,
     ClassificationId: editClassification.value.id,
     caveats: newCaveat,
     PolicyDocumentId: editPolicyDoc.value?.id,
@@ -1786,7 +1774,7 @@ async function createBoundary(boundaryData) {
 }
 
 async function confirmSelection() {
-  if (originalStigLibrary.value.id === editData.value.StigLibraryId) {
+  if (originalStigLibrary.value?.id === editData.value.StigLibraryId) {
     await editBoundary(editData.value);
   } else {
     openConfirmation.value = true;

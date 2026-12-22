@@ -25,16 +25,16 @@
                 <!-- <p v-if="success" class="text-sm font-bold text-gray-900">Message:</p>
                 <p v-else class="text-sm font-bold text-gray-900">Error:</p> -->
 
-                <div v-if="error.data.statusMessage.length > 0" class="text-sm text-gray-500 dark:text-gray-100">
+                <div v-if="statusMessage" class="text-sm text-gray-500 dark:text-gray-100">
                   <p class="pr-1 font-medium text-gray-800 dark:text-white">Status:</p>
-                  {{ error.data.statusMessage }}
+                  {{ statusMessage }}
                 </div>
                 <div
-                  v-if="!msgMatch && error.data.message.length > 0"
+                  v-if="message && message !== statusMessage"
                   class="mt-1 text-sm text-gray-500 dark:text-gray-100"
                 >
                   <p class="pr-1 font-medium text-gray-800 dark:text-white">Message:</p>
-                  {{ error.data.message }}
+                  {{ message }}
                 </div>
               </div>
               <div class="ml-4 flex shrink-0">
@@ -71,9 +71,6 @@ const props = defineProps({
   error: { type: Object, default() {} },
 });
 
-const { error, show, success } = props;
-const msgMatch = ref(false);
-if (error.data.statusMessage === error.data.message) {
-  msgMatch.value = true;
-}
+const statusMessage = computed(() => props.error?.data?.statusMessage || props.error?.statusMessage || "");
+const message = computed(() => props.error?.data?.message || props.error?.message || "");
 </script>

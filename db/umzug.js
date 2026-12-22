@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import { DataTypes } from "sequelize";
 import { Umzug, SequelizeStorage } from "umzug";
 
@@ -51,9 +52,21 @@ function templateFrom(fileName) {
   ];
 }
 
+// Node's ESM loader needs file URLs for absolute Windows paths.
+function resolveMigration({ name, path: file }) {
+  const url = pathToFileURL(file).href;
+  return {
+    name,
+    path: file,
+    up: async (params) => (await import(url)).up(params),
+    down: async (params) => (await import(url)).down?.(params),
+  };
+}
+
 export function createMigrator(sequelize, { logger } = {}) {
   return new Umzug({
     migrations: {
+      resolve: resolveMigration,
       glob: ["db/migrations/*.js"],
     },
     context: sequelize,
@@ -69,6 +82,7 @@ export function createMigrator(sequelize, { logger } = {}) {
 export function createSeeder(sequelize, { logger } = {}) {
   return new Umzug({
     migrations: {
+      resolve: resolveMigration,
       glob: ["db/seeders/*.js"],
     },
     context: sequelize,

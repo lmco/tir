@@ -72,6 +72,7 @@ export default defineEventHandler(async (event) => {
 
   const buffer = await sctmWorkBook.xlsx.writeBuffer();
 
+  setResponseHeader(event, "Cache-Control", "no-store");
   setResponseHeader(event, "Content-Disposition", 'attachment; filename="SCTM.xlsx"');
   setResponseHeader(
     event,

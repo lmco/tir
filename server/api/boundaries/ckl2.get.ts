@@ -128,6 +128,7 @@ export default defineEventHandler(async (event) => {
         }
       } else {
         const cklString = await buildCklString(system.id, false, ignoreOverrides);
+        if (!cklString) continue;
         const fileName = safeName(system.name, `system-${system.id}`);
 
         await fs.writeFile(path.join(systemPath, `${fileName}.ckl`), cklString);
@@ -137,6 +138,7 @@ export default defineEventHandler(async (event) => {
     await zipDirectoryContents(dirPath, zipFileName);
 
     const stream = createReadStream(zipFileName);
+    setResponseHeader(event, "Cache-Control", "no-store");
     setResponseHeader(event, "Content-Disposition", `attachment; filename="${boundary.name}.zip"`);
     setResponseHeader(event, "Content-Type", "application/octet-stream");
 

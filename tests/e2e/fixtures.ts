@@ -52,9 +52,12 @@ export async function submitLogin(page: Page, { email, password }: Credentials) 
 export async function expectLoginAccepted(response: Response, email: string) {
   const status = response.status();
   const answer = await response.json().catch(() => null);
-  if (status === 200 && answer?.success === true) return;
+  if (status === 200 && answer?.success === true) {
+    // Keep response values out of the report even if this regresses.
+    expect("sessionId" in answer || "sessionId" in (answer.data ?? {})).toBe(false);
+    return;
+  }
 
-  // The success body holds the session id, so only the message field may reach the report.
   throw new Error(`login API answered ${status} for ${email}: ${answer?.message ?? "no message"}`);
 }
 

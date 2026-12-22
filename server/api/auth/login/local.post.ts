@@ -8,7 +8,8 @@ export default defineEventHandler(async (event) => {
 
   try {
     const result = await authService.authenticate("local", event, body);
-    return { success: true, data: result };
+    if (!result) return { success: false, message: "Invalid credentials" };
+    return { success: true, data: { userId: result.userId, connect: result.connect } };
   } catch (error) {
     let errorMessage = "An unknown error occurred";
 

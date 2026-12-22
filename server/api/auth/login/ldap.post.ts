@@ -33,7 +33,6 @@ export default defineEventHandler(async (event) => {
     return {
       success: true,
       message: "Authenticated via LDAP",
-      sessionId: result.sessionId,
       userId: result.user.id,
       connect: result.connect,
     };

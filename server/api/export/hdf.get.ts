@@ -21,6 +21,7 @@ export default defineEventHandler(async (event) => {
 
   const filename = `${hdf.platform.target_id}-HDF.json`;
   setHeader(event, "Content-Type", "application/json");
+  setHeader(event, "Cache-Control", "no-store");
   setHeader(
     event,
     "Content-Disposition",
