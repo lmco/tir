@@ -30,17 +30,17 @@ export default defineEventHandler(async (event: H3Event) => {
     return;
   }
 
-  const fileData = fs.readFileSync(file.filepath, "utf-8");
+  const fileBuffer = fs.readFileSync(file.filepath);
 
   streamer.status("Verifying XML...");
-  const verify = verifyCciList(fileData);
+  const verify = verifyCciList(fileBuffer);
 
   if (verify.error) {
     streamer.error("Schema validation failed.");
     return;
   }
 
-  const result = await importCciList(fileData, streamer);
+  const result = await importCciList(fileBuffer.toString("utf-8"), streamer);
 
   if (!result.success) {
     streamer.error(result.error ?? "Import failed.");

@@ -1,21 +1,48 @@
+import type { Transaction } from "sequelize";
 import {
   saveAuthConfig,
   loadAuthConfig,
   hasEnabledProvider,
-  availableMethods,
   providersNeedingSecretReentry,
+  providerChanges,
+  providerUid,
+  type ProviderChange,
 } from "~/server/utils/config/authConfig";
 import {
   validateAuthConfigInput,
   AuthConfigValidationError,
 } from "~/server/utils/config/validateAuthConfig";
 import { getAuthServiceManager } from "~/server/auth/authServiceManager";
-import { anyAdminCanSignIn, LOCKOUT_REFUSAL } from "~/server/auth/signInMethod";
+import { LOCKOUT_REFUSAL, signInAvailability } from "~/server/auth/identityGuard";
+import { changeLocksOut, loadAccountsSigningInThrough } from "~/server/auth/identityGuardState";
+import { accountsLosingSignIn } from "~/server/auth/providerUsage";
 import { withLockoutGuardLock } from "~/server/auth/lockoutGuardLock";
-import { User } from "~/db/models";
+import { auditLostAdminRole, lockAccountForAdmin } from "~/server/auth/accountLock";
+import { audit } from "~/server/audit/audit";
+import type { AuthConfig } from "~/types/auth";
+
+async function usageOfDeleted(
+  changes: ProviderChange[],
+  stored: AuthConfig,
+  resulting: AuthConfig,
+  transaction: Transaction,
+) {
+  const usage = new Map<string, { accounts: number; withoutOtherSignIn: number }>();
+  for (const { action, uid } of changes) {
+    if (action !== "provider.delete" || !uid) continue;
+    const accounts = await loadAccountsSigningInThrough(uid, transaction);
+    usage.set(uid, accountsLosingSignIn(uid, accounts, stored, resulting));
+  }
+  return usage;
+}
+
+function availabilityDetail(config: Parameters<typeof signInAvailability>[0]) {
+  const { local, enabledProviderUids } = signInAvailability(config);
+  return { local, providerUids: [...enabledProviderUids].sort() };
+}
 
 export default defineEventHandler(async (event) => {
-  await requireAdmin(event);
+  const admin = await requireAdmin(event);
 
   let input;
   try {
@@ -47,13 +74,21 @@ export default defineEventHandler(async (event) => {
       });
     }
 
-    // Only a change that takes the last way in away is refused, so a broken setup can still be repaired.
-    const admins = await User.findAll({
-      where: { UserRoleId: 1 },
-      attributes: ["UserRoleId", "creationMethod", "password"],
-    });
-    const couldBefore = anyAdminCanSignIn(admins, availableMethods(current));
-    if (couldBefore && !anyAdminCanSignIn(admins, availableMethods(resulting))) {
+    const change = { type: "signInSettingsSaved", config: resulting } as const;
+    const locksOut = await sequelize.transaction((transaction) =>
+      changeLocksOut(change, current, transaction),
+    );
+    if (locksOut) {
+      await audit(event, {
+        action: "provider.update",
+        outcome: "denied",
+        target: { type: "AuthProvider" },
+        detail: {
+          reason: "lockout guard",
+          from: availabilityDetail(current),
+          to: availabilityDetail(resulting),
+        },
+      });
       throw createError({ statusCode: 400, message: LOCKOUT_REFUSAL });
     }
 
@@ -65,8 +100,31 @@ export default defineEventHandler(async (event) => {
       });
     }
 
-    await saveAuthConfig(input);
-  });
+    const changes = providerChanges(current, input);
+    await sequelize.transaction(async (transaction) => {
+      await lockAccountForAdmin(event, admin.user, admin.user.id, transaction);
+      const deletedUsage = await usageOfDeleted(changes, current, resulting, transaction);
+      await saveAuthConfig(input, transaction);
+      for (const { action, kind, id, uid, label, detail } of changes) {
+        const savedUid = uid ?? (kind === "local" ? id : await providerUid(kind, id, transaction));
+        await audit(
+          event,
+          {
+            action,
+            outcome: "success",
+            target: { type: "AuthProvider", id: savedUid, label },
+            detail: { ...detail, ...(uid && deletedUsage.get(uid)) },
+          },
+          transaction,
+        );
+      }
+    });
+  }).catch((error) =>
+    auditLostAdminRole(event, error, {
+      action: "provider.update",
+      target: { type: "AuthProvider" },
+    }),
+  );
 
   const newConfig = await loadAuthConfig();
 

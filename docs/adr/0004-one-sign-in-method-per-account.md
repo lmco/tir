@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by [ADR 0001](0001-multi-identity-login.md)
 date: 2026-11-18
 decision-makers: Mark Rivera
 consulted: Amndeep Singh Mann

@@ -1,5 +1,5 @@
 import { DateTime } from "luxon";
-import { Op } from "sequelize";
+import { Op, type Transaction } from "sequelize";
 import { TirConfig } from "~/db/models/tirConfig";
 
 const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : "");
@@ -9,14 +9,17 @@ const serialize = (value: unknown): string =>
   typeof value === "string" ? value : JSON.stringify(value ?? null);
 
 // upsert skips the create and update hooks, so the timestamps are written here.
-async function writeConfig(key: string, value: unknown): Promise<void> {
+async function writeConfig(key: string, value: unknown, transaction?: Transaction): Promise<void> {
   const now = DateTime.now().toISO();
-  const row = await TirConfig.findOne({ where: { key } });
+  const row = await TirConfig.findOne({ where: { key }, transaction });
   if (row) {
-    await row.update({ value: serialize(value), lastUpdate: now });
+    await row.update({ value: serialize(value), lastUpdate: now }, { transaction });
     return;
   }
-  await TirConfig.create({ key, value: serialize(value), lastUpdate: now, creationDate: now });
+  await TirConfig.create(
+    { key, value: serialize(value), lastUpdate: now, creationDate: now },
+    { transaction },
+  );
 }
 
 export async function setConfigValue(
@@ -52,17 +55,24 @@ export async function getConfigValues(
   return out;
 }
 
-export async function getRawConfigValue(key: string): Promise<string | undefined> {
-  const row = await TirConfig.findOne({ where: { key } });
+export async function getRawConfigValue(
+  key: string,
+  transaction?: Transaction,
+): Promise<string | undefined> {
+  const row = await TirConfig.findOne({ where: { key }, transaction });
   return row?.value;
 }
 
-export async function setRawConfigValue(key: string, value: unknown): Promise<void> {
+export async function setRawConfigValue(
+  key: string,
+  value: unknown,
+  transaction?: Transaction,
+): Promise<void> {
   if (value === undefined) return;
-  await writeConfig(key, value);
+  await writeConfig(key, value, transaction);
 }
 
-export async function deleteRawConfigValue(key: string): Promise<void> {
-  await TirConfig.destroy({ where: { key } });
+export async function deleteRawConfigValue(key: string, transaction?: Transaction): Promise<void> {
+  await TirConfig.destroy({ where: { key }, transaction });
 }
 

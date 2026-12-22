@@ -25,6 +25,7 @@ import {
 import { System } from "../../../db/models/system";
 import { Stig } from "../../../db/models/stig";
 import { StigData } from "../../../db/models/stigData";
+import { createControlRecordsForPolicyDocument } from "../../utils/controls";
 import { StigOverride } from "~/db/models/stigOverride";
 import { BoundaryLookup, BoundaryExportObject } from "../../utils/exporter";
 import { latestOverridesForSystem } from "../../utils/stigOverrideImport";
@@ -309,7 +310,7 @@ export default defineEventHandler(async (event) => {
             ExistingBoundary.PolicyDocumentId = PolicyDocumentId;
             ExistingBoundary.lastUpdate = boundary.Boundary.lastUpdate;
             ExistingBoundary.creationDate = boundary.Boundary.creationDate;
-            ExistingBoundary.save();
+            await ExistingBoundary.save();
 
             // 4. Create evaluations
             for (const evaluation of boundary.Boundary.Evaluations) {
@@ -491,6 +492,7 @@ export default defineEventHandler(async (event) => {
                 }
               }
             }
+            await createControlRecordsAfterImport(ExistingBoundary.id, PolicyDocumentId);
             console.log("Finished importing boundary");
             return ExistingBoundary;
           } catch (err) {
@@ -524,6 +526,18 @@ export default defineEventHandler(async (event) => {
     });
   }
 });
+
+async function createControlRecordsAfterImport(boundaryId: number, policyDocumentId: unknown) {
+  try {
+    await createControlRecordsForPolicyDocument(boundaryId, policyDocumentId);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    logger.error({
+      service: "SCTM",
+      message: `Boundary ${boundaryId} was imported without control records, the next start creates them: ${detail}`,
+    });
+  }
+}
 
 const processZip = async (zipFile: string, outputPath: string): Promise<string[]> => {
   if (!fs.existsSync(outputPath)) {

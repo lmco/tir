@@ -2,7 +2,13 @@ import { rmSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { DataTypes, type Sequelize } from "sequelize";
 import { up as createAuditLog } from "../../../db/migrations/2026.12.02T00.00.00.AuditLog.js";
-import { audit, auditSessionStart, setAuditActor, SYSTEM } from "../../../server/audit/audit";
+import {
+  audit,
+  auditSessionStart,
+  auditSessionStartOn,
+  setAuditActor,
+  SYSTEM,
+} from "../../../server/audit/audit";
 import { auditLogger } from "../../../server/audit/auditLogger";
 import { AuditLog } from "../../../db/models/auditLog";
 
@@ -20,7 +26,8 @@ const db = await vi.hoisted(async () => {
     pool: oneConnectionLikeTheAppSqlitePool,
   });
   (globalThis as any).sequelize = sequelize;
-  return { dir, sequelize: sequelize as Sequelize };
+  const User = sequelize.define("User", {}, { timestamps: false });
+  return { dir, sequelize: sequelize as Sequelize, User };
 });
 
 const settings = vi.hoisted(() => ({
@@ -31,6 +38,7 @@ const settings = vi.hoisted(() => ({
 
 vi.mock("~/db/models", async () => ({
   AuditLog: (await import("../../../db/models/auditLog")).AuditLog,
+  User: db.User,
 }));
 vi.mock("../../../server/audit/settings", () => ({ auditSettings: () => settings }));
 
@@ -76,6 +84,7 @@ let error: ReturnType<typeof vi.spyOn>;
 beforeAll(async () => {
   await createAuditLog({ context: db.sequelize });
   await Account.sync();
+  await db.User.sync();
 });
 
 beforeEach(async () => {
@@ -86,6 +95,7 @@ beforeEach(async () => {
   settings.trustedProxyDepth = 0;
   await db.sequelize.query(`DELETE FROM "AuditLogs"`);
   await Account.destroy({ where: {} });
+  await db.User.destroy({ where: {} });
 });
 
 afterAll(async () => {
@@ -310,8 +320,10 @@ describe("a session starting", () => {
     await Account.create({ role: 2 }, { transaction });
     return SESSION_ID;
   };
+  const accountExists = () => db.User.create({ id: login.actor.id });
 
   test("is stored with the resolved user as the actor under both policies", async () => {
+    await accountExists();
     for (const policy of ["strict", "available"]) {
       settings.failurePolicy = policy;
       await expect(auditSessionStart(request(), login, openSession)).resolves.toBe(SESSION_ID);
@@ -329,6 +341,7 @@ describe("a session starting", () => {
   });
 
   test("under strict is refused, and leaves no session, when its entry cannot be written", async () => {
+    await accountExists();
     insertFails();
     await expect(auditSessionStart(request(), login, openSession)).rejects.toMatchObject({
       statusCode: 503,
@@ -336,6 +349,32 @@ describe("a session starting", () => {
 
     expect(await Account.count()).toBe(0);
     expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  test("under strict locks the account before it replaces the session", async () => {
+    await accountExists();
+    const lockAccount = vi.spyOn(db.User, "findByPk");
+    const replaceSession = vi.fn(openSession);
+
+    await auditSessionStart(request(), login, replaceSession);
+
+    const transaction = replaceSession.mock.calls[0][0];
+    expect(lockAccount).toHaveBeenCalledWith(
+      login.actor.id,
+      expect.objectContaining({ transaction, lock: transaction.LOCK.UPDATE }),
+    );
+    expect(lockAccount.mock.invocationCallOrder[0]).toBeLessThan(
+      replaceSession.mock.invocationCallOrder[0],
+    );
+  });
+
+  test("under strict is refused for an account that no longer exists", async () => {
+    await expect(auditSessionStart(request(), login, openSession)).rejects.toThrow(
+      "This account no longer exists.",
+    );
+
+    expect(await Account.count()).toBe(0);
+    expect(await entries()).toHaveLength(0);
   });
 
   test("under available proceeds, and the lost entry is logged at error level", async () => {
@@ -353,6 +392,80 @@ describe("a session starting", () => {
         stored: false,
       }),
     );
+  });
+
+  test("on a change's transaction is refused with that change under available too", async () => {
+    settings.failurePolicy = "available";
+    insertFails();
+
+    const refusedLogin = db.sequelize.transaction((transaction) =>
+      auditSessionStart(request(), login, openSession, transaction),
+    );
+
+    await expect(refusedLogin).rejects.toMatchObject({ statusCode: 503 });
+    expect(await Account.count()).toBe(0);
+  });
+
+  test("on a change's transaction is reported only when that transaction commits", async () => {
+    await db.sequelize.transaction(async (transaction) => {
+      await auditSessionStart(request(), login, openSession, transaction);
+      expect(info).not.toHaveBeenCalled();
+    });
+
+    expect(await entries()).toHaveLength(1);
+    expect(info).toHaveBeenCalledTimes(1);
+  });
+
+  test("on the caller's transaction under available is stored once that transaction commits", async () => {
+    settings.failurePolicy = "available";
+    const create = vi.spyOn(AuditLog, "create");
+
+    await db.sequelize.transaction(async (transaction) => {
+      await auditSessionStartOn(request(), login, openSession, transaction);
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    expect(await Account.count()).toBe(1);
+    expect(await entries()).toMatchObject([{ action: "auth.login", actorUserId: 12 }]);
+  });
+
+  test("on the caller's transaction under available writes nothing when it rolls back", async () => {
+    settings.failurePolicy = "available";
+
+    const rolledBack = db.sequelize.transaction(async (transaction) => {
+      await auditSessionStartOn(request(), login, openSession, transaction);
+      throw new Error("refused after the session");
+    });
+
+    await expect(rolledBack).rejects.toThrow("refused after the session");
+    expect(await Account.count()).toBe(0);
+    expect(await entries()).toHaveLength(0);
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  test("on the caller's transaction under available keeps the session when its entry is lost", async () => {
+    settings.failurePolicy = "available";
+    insertFails();
+
+    await db.sequelize.transaction((transaction) =>
+      auditSessionStartOn(request(), login, openSession, transaction),
+    );
+
+    expect(await Account.count()).toBe(1);
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "auth.login", stored: false }),
+    );
+  });
+
+  test("on the caller's transaction under strict is refused with it when its entry cannot be written", async () => {
+    insertFails();
+
+    const refusedLogin = db.sequelize.transaction((transaction) =>
+      auditSessionStartOn(request(), login, openSession, transaction),
+    );
+
+    await expect(refusedLogin).rejects.toMatchObject({ statusCode: 503 });
+    expect(await Account.count()).toBe(0);
   });
 });
 

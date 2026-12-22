@@ -2,7 +2,6 @@ import * as fs from "fs";
 import { parseStringPromise } from "xml2js";
 import Mustache from "mustache";
 import { v4 as uuidv4 } from "uuid";
-import { parseXml, XMLDocument } from "libxmljs";
 import { Op } from "sequelize";
 import {
   Assessment,
@@ -578,36 +577,3 @@ export async function buildCklString<T extends boolean>(
     return cklString as T extends true ? string[] : string;
   }
 }
-
-export const verifyCkl2 = (
-  xmlData: string,
-): { result: boolean; error: boolean; errormsg: string } => {
-  const xsdData = fs.readFileSync("./lib/schema/U_Checklist_Schema_V2.xsd", "utf8");
-  let xmlDoc;
-  try {
-    xmlDoc = parseXml(xmlData);
-  } catch (error) {
-    return { result: false, error: true, errormsg: `Error parsing XML` };
-  }
-
-  const xsdDoc: XMLDocument = parseXml(xsdData, { baseUrl: "./lib/schema/" });
-
-  try {
-    const validationResult = xmlDoc.validate(xsdDoc);
-
-    if (typeof validationResult === "boolean") {
-      if (validationResult) {
-        return { result: true, error: false, errormsg: "" };
-      } else {
-        xmlDoc.validationErrors.forEach((error: any) => logger.error(error));
-        return { result: false, error: false, errormsg: "" };
-      }
-    }
-    logger.error("Unkown result from cci list validation.", { validationResult });
-  } catch (error) {
-    logger.error(error);
-    return { result: false, error: true, errormsg: "Error attempting xml validation" };
-  }
-
-  return { result: false, error: true, errormsg: "Unknown result from validation." };
-};

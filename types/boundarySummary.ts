@@ -6,16 +6,20 @@ import type { SeverityCounts } from "~/types/severity";
 export type SystemEntry = {
   id: number;
   name: string;
+  override: boolean;
   stigsApplied: number[];
   findings: FindingCounts;
+  severities: SeverityCounts;
 };
 
-type StigEntry = {
+export type StigEntry = {
   id: number;
   title: string;
   version: string;
   date: string;
+  lastUpdate: string;
   findings: FindingCounts;
+  severities: SeverityCounts;
 };
 
 type PolicyDocument = {

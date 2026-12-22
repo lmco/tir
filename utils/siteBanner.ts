@@ -21,7 +21,10 @@ export async function loadSiteBannerConfig(
       color.value = data.value.color;
     }
   } catch (error) {
-    console.error("Failed to load site banner config", error);
+    clientLogger.error({
+      service: "banner",
+      message: `Failed to load site banner config: ${error}`,
+    });
     notificationStore.addNotification({
       type: "error",
       message: "Failed to load site banner settings",
@@ -52,7 +55,10 @@ export async function saveSiteBannerConfig(visible: boolean, html: string, color
       message: "Site banner settings saved",
     });
   } catch (error) {
-    console.error("Failed to save site banner config", error);
+    clientLogger.error({
+      service: "banner",
+      message: `Failed to save site banner config: ${error}`,
+    });
     notificationStore.addNotification({
       type: "error",
       message: "Failed to save site banner settings",

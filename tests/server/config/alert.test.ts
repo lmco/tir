@@ -20,6 +20,10 @@ vi.mock("~/server/auth/sessionService", () => ({
     validateSession = validateSession;
   },
 }));
+vi.mock("~/server/utils/token", () => ({
+  readBearerToken: () => undefined,
+  requestContext: () => ({}),
+}));
 vi.mock("~/server/utils/config/tirConfig", () => ({}));
 
 const SENDER = 7;
@@ -34,6 +38,7 @@ const addUser = vi.fn();
 
 beforeEach(() => {
   vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
+  vi.stubGlobal("logger", { warning: vi.fn() });
   vi.stubGlobal("getCookie", (event: Request, name: string) => event.cookies[name]);
   vi.stubGlobal("readBody", (event: Request) => Promise.resolve(event.body));
   vi.stubGlobal("createError", (error: { statusMessage: string }) =>

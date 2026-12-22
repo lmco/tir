@@ -440,7 +440,6 @@ const systemAlias = useAliasStore().SystemAlias;
 
 function addTempStig(index, stigID, stigName) {
   // const sysId = store.SystemStigData.findIndex(o => o.id === systemId)
-  // console.log('systemId,stigID,stigName,  sysId', systemId,stigID,stigName )
   if (store.SystemStigData[index].TempStigList.findIndex((o) => o.StigId === stigID) === -1) {
     store.addTempStigList(index, stigID, stigName);
   }
@@ -489,7 +488,6 @@ async function quickAddSystems() {
         body: { name: store.SystemStigData[i].Name, BoundaryId: boundaryId },
       });
     } catch (err) {
-      console.log("Create Error");
       loading.value = false;
       openMembers = false;
       errorObject.value = err;
@@ -497,10 +495,10 @@ async function quickAddSystems() {
       setTimeout(() => (showErrorNotification.value = false), 6000);
     } finally {
       const systemId = await getSystemId(store.SystemStigData[i].Name);
-      try {
-        loadingProgress.value = 2;
-        for (let index = 0; index < store.SystemStigData[i].TempStigList.length; index++) {
-          await useFetch("/api/systems/stig/add", {
+      loadingProgress.value = 2;
+      for (let index = 0; index < store.SystemStigData[i].TempStigList.length; index++) {
+        try {
+          await $fetch("/api/systems/stig/add", {
             method: "POST",
             body: {
               StigId: store.SystemStigData[i].TempStigList[index].StigId,
@@ -508,11 +506,13 @@ async function quickAddSystems() {
               BoundaryId: boundaryId,
             },
           });
+        } catch (err) {
+          errorObject.value = err;
+          showErrorNotification.value = true;
+          setTimeout(() => (showErrorNotification.value = false), 6000);
         }
-        loadingProgress.value = 3;
-      } catch {
-        console.log("ERROR");
       }
+      loadingProgress.value = 3;
     }
   }
   setTimeout(() => (loading.value = false), 2000);

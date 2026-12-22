@@ -13,6 +13,10 @@ vi.mock("~/server/auth/sessionService", () => ({
     validateSession = validateSession;
   },
 }));
+vi.mock("~/server/utils/token", () => ({
+  readBearerToken: () => undefined,
+  requestContext: () => ({}),
+}));
 vi.mock("~/server/utils/config/tirConfig", () => ({ getConfigValue, setConfigValue }));
 
 const ADMIN_ROLE = 1;
@@ -22,6 +26,7 @@ type Request = { method: string; cookies: Record<string, string>; body?: unknown
 
 beforeEach(() => {
   vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
+  vi.stubGlobal("logger", { warning: vi.fn() });
   vi.stubGlobal("getMethod", (event: Request) => event.method);
   vi.stubGlobal("getCookie", (event: Request, name: string) => event.cookies[name]);
   vi.stubGlobal("readBody", (event: Request) => Promise.resolve(event.body));

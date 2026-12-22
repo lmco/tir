@@ -13,7 +13,6 @@ export async function processNessus(xmlContent: any, systemView: any[]) {
   const jsonObj = await parseStringPromise(xmlContent, { explicitArray: false });
   const reportHost = jsonObj.NessusClientData_v2.Report.ReportHost;
   if (Array.isArray(reportHost)) {
-    console.log("Multiple Hosts");
     for (let i = 0; i < reportHost.length; i++) {
       let netBiosName = "N/A";
       let hostName = "N/A";
@@ -101,7 +100,6 @@ export async function processNessus(xmlContent: any, systemView: any[]) {
       });
     }
   } else {
-    console.log("One Hosts");
     const tag = reportHost.HostProperties?.tag;
     const tags = Array.isArray(tag) ? tag : tag ? [tag] : [];
     const credentialedResult =

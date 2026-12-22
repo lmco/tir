@@ -257,6 +257,7 @@ function addLDAP() {
     groupAttribute: "memberOf",
     groupMappings: "",
     fallbackEmailDomain: "",
+    createAccounts: true,
   });
 }
 
@@ -284,6 +285,7 @@ function addOIDC() {
     groupClaimPath: "groups",
     sslInsecure: false,
     requireVerifiedEmail: true,
+    createAccounts: true,
   });
 }
 
@@ -314,6 +316,7 @@ function addOAuth() {
     scope: "",
     groupClaimPath: "",
     requireVerifiedEmail: true,
+    createAccounts: true,
   });
 }
 

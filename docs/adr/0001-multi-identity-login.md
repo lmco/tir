@@ -52,11 +52,15 @@ around it.
 A User may hold several login Identities, of which at most one is a local
 Identity, so there is one password per User as today. Credentials and external
 keys move off the User row onto a one-to-many Identity table. The external key
-is the subject for OIDC, the DN for LDAP, and the provider's own account id
-for OAuth. A local Identity stores no key of its own and is found through its
-User's `primaryEmail`, so it follows that address when it changes, as the
-login email does today. A login through an external provider resolves
-`provider + external key -> Identity -> User`, replacing today's
+is the subject for OIDC, the entry's directory identifier for LDAP
+(`objectGUID` on Active Directory, `entryUUID` on other directories), and the
+provider's own account id for OAuth.
+The DN is not the LDAP key, because a directory can give the DN of a deleted
+entry to a new one, which would then sign in as the old User. An LDAP entry
+with no such identifier cannot sign in. A local Identity stores no key of its
+own and is found through its User's `primaryEmail`, so it follows that address
+when it changes, as the login email does today. A login through an external
+provider resolves `provider + external key -> Identity -> User`, replacing today's
 `User.findOne({ where: { email } })` there. A local login finds the User by
 `primaryEmail` and verifies the password against that User's local Identity.
 
@@ -123,9 +127,11 @@ happens when an unrecognised identity signs in:
   is set to: the person is asked to connect the login by signing in with one of
   that User's existing credentials. If they cannot, the login is rejected. The
   match only triggers the question and never links.
-- No match, switch on: the account is created without a prompt, as today. The
-  provider's group mappings still decide who is admitted and which role they
-  get, so an unmapped user on a mapped provider is rejected.
+- No match, switch on: the account is created without a prompt, as today,
+  unless the provider's verified-email setting is on and the provider reports
+  the address as unverified, which rejects the login. The provider's group
+  mappings still decide who is admitted and which role they get, so an unmapped
+  user on a mapped provider is rejected.
 - No match, switch off: the login is rejected, and an Admin has to create the
   account. The switch wins over group mappings, so a user in a mapped group is
   rejected too.
@@ -157,8 +163,9 @@ falls back to local sign-in so that a misconfigured install stays reachable.
 The lockout guard below uses the same test. Whether its owner can sign in
 through it today is otherwise the provider's to decide, by its group mappings
 for example, and is not part of this test. A local Identity whose password a
-reset cleared (ADR 0003) has none and so does not count. ADR 0003 names one
-more that does not count: an unbound placeholder that a merge moved. The one
+reset cleared (ADR 0003) has none and so does not count. ADR 0003 names two
+more that do not count: an unbound placeholder that a merge moved, and for the
+lockout guard's judgement of a reset, the placeholder being reset. The one
 exception is a merge source, which ADR 0002 retires with no Identities.
 Re-sync still applies to an attached Identity, under the role rules below. If
 its provider claims map to Admin, the User is promoted at the next login,

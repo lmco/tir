@@ -146,7 +146,7 @@ export async function importNessus(xmlContent: string, nessusMatches: NessusMatc
       reportHostName: systemMatch.NessusHostName,
     });
 
-    for (const item of host.ReportItem) {
+    for (const item of host.ReportItem ?? []) {
       console.log(item.$.pluginName);
 
       const existingProtocol = currentProtocols.find(
@@ -303,9 +303,9 @@ export async function importNessus(xmlContent: string, nessusMatches: NessusMatc
         cve.addSystem(systemMatch.SystemId);
         cve.addNessusPlugin(nessusPlugin);
       }
-
-      oldReport?.destroy();
     }
+
+    await oldReport?.destroy();
   }
 
   return true;
