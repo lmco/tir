@@ -272,11 +272,10 @@ import { ref, computed, watch } from "vue";
 import { DateTime } from "luxon";
 import inflection from "inflection";
 import { useRoute, useRouter } from "vue-router";
-import { useColorMode, useId, useAsyncData, navigateTo, useRequestFetch } from "#imports";
+import { useColorMode, useId, useAsyncData, useState } from "#imports";
 import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
 import { useAliasStore } from "~/stores/AliasStorage";
 import { useAlertsStore } from "~~/stores/AlertsStore";
-import { useNotificationStore } from "~/stores/NotificationStore";
 import Notifications from "~/components/Notifications.vue";
 
 const id = useId();
@@ -286,14 +285,9 @@ const colorMode = useColorMode();
 const breadStore = useBreadcrumbStore();
 const aliasStore = useAliasStore();
 const alertsStore = useAlertsStore();
-const notificationStore = useNotificationStore();
 const showPopup = ref(false);
 
-const { data: currentUser, error: userError } = useAsyncData(
-  "currentUser",
-  () => useRequestFetch()("/api/auth/currentUser", { method: "GET" }),
-  { default: () => null },
-);
+const currentUser = useState("currentUser", () => null);
 
 const { data: currentAlert, refresh: refreshAlerts } = useAsyncData(
   "currentAlert",
@@ -317,25 +311,6 @@ const { data: currentAbout } = useAsyncData(
     }
   },
   { default: () => null },
-);
-
-watch(
-  userError,
-  (err) => {
-    if (!err) return;
-    const status = err?.statusCode ?? err?.status ?? err?.response?.status;
-    if (status === 401) {
-      alertsStore.stopPolling();
-      navigateTo("/");
-      return;
-    }
-    if (import.meta.server) return;
-    notificationStore.addNotification({
-      type: "error",
-      message: "Failed to load user profile.",
-    });
-  },
-  { immediate: true },
 );
 
 // Theme handling
