@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 
-import apiRequest from "../../utils/api";
+import apiRequest, { readErrorBody } from "../../utils/api";
 import { useNotificationStore } from "../../stores/NotificationStore";
 
 function mockFetch(response: Response) {
@@ -20,7 +20,6 @@ function apiError(status: number, data: Record<string, unknown>) {
 beforeEach(() => {
   setActivePinia(createPinia());
   vi.useFakeTimers();
-  vi.spyOn(console, "log").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -65,7 +64,26 @@ describe("apiRequest", () => {
     const [note] = useNotificationStore().queue;
     expect(note).toMatchObject({
       title: "Validation Error",
-      message: "Invalid request.: No headers selected.",
+      message: "Invalid request. No headers selected.",
+    });
+  });
+
+  test("shows only the server message for a validation error without issues", async () => {
+    mockFetch(apiError(400, { code: "VALIDATION_ERROR", message: "Invalid request." }));
+
+    await expect(apiRequest({ url: "/x" })).rejects.toThrow("status 400");
+
+    expect(useNotificationStore().queue[0].message).toBe("Invalid request.");
+  });
+
+  test("titles a conflict as a conflict", async () => {
+    mockFetch(apiError(409, { code: "CONFLICT", message: "Reopen the SCTM." }));
+
+    await expect(apiRequest({ url: "/x" })).rejects.toThrow("status 409");
+
+    expect(useNotificationStore().queue[0]).toMatchObject({
+      title: "Conflict",
+      message: "Reopen the SCTM.",
     });
   });
 
@@ -113,5 +131,64 @@ describe("apiRequest", () => {
 
     const [note] = useNotificationStore().queue;
     expect(note).toMatchObject({ title: "An Error Occurred", message: "BoundaryId required." });
+  });
+
+  test("names the labelled action when the server cannot be reached", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+
+    await expect(apiRequest({ url: "/x", label: "Nessus export" })).rejects.toThrow();
+
+    const [note] = useNotificationStore().queue;
+    expect(note.message).toBe("Nessus export failed. The server could not be reached.");
+  });
+
+  test("names the labelled action and status when the error body has no usable message", async () => {
+    mockFetch(new Response("<html>502 Bad Gateway</html>", { status: 502 }));
+
+    await expect(apiRequest({ url: "/x", label: "PPSM export" })).rejects.toThrow("status 502");
+
+    const [note] = useNotificationStore().queue;
+    expect(note.message).toBe("PPSM export failed (502).");
+  });
+
+  test("shows the server message instead of an undefined request id", async () => {
+    mockFetch(apiError(500, { code: "INTERNAL_ERROR", message: "boom" }));
+
+    await expect(apiRequest({ url: "/x" })).rejects.toThrow("status 500");
+
+    const [note] = useNotificationStore().queue;
+    expect(note).toMatchObject({ message: "boom", persistent: true });
+  });
+});
+
+describe("readErrorBody", () => {
+  test("prefers the h3 statusMessage over the message", async () => {
+    const body = { statusCode: 404, statusMessage: "Boundary not found.", message: "Not Found" };
+
+    const result = await readErrorBody(new Response(JSON.stringify(body), { status: 404 }));
+
+    expect(result).toEqual({ data: undefined, message: "Boundary not found." });
+  });
+
+  test("uses a short plain-text body as the message", async () => {
+    const result = await readErrorBody(new Response(" No systems to export. ", { status: 400 }));
+
+    expect(result.message).toBe("No systems to export.");
+  });
+
+  test("ignores HTML and long bodies", async () => {
+    const html = await readErrorBody(new Response("<html>Bad Gateway</html>", { status: 502 }));
+    const long = await readErrorBody(new Response("x".repeat(200), { status: 500 }));
+
+    expect(html.message).toBeUndefined();
+    expect(long.message).toBeUndefined();
+  });
+
+  test("ignores a data object that has no error code", async () => {
+    const body = { statusCode: 400, message: "Bad input.", data: { field: "name" } };
+
+    const result = await readErrorBody(new Response(JSON.stringify(body), { status: 400 }));
+
+    expect(result).toEqual({ data: undefined, message: "Bad input." });
   });
 });

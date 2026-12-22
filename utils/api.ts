@@ -6,6 +6,48 @@ interface ApiRequestParams {
   method?: "GET" | "POST" | "PUT" | "DELETE";
   headers?: Record<string, string>;
   body?: any;
+  label?: string;
+}
+
+interface ErrorBody {
+  data?: ApiErrorData;
+  message?: string;
+}
+
+const SHORT_TEXT_LIMIT = 200;
+
+function parseJson(text: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value ? value : undefined;
+}
+
+export async function readErrorBody(response: Response): Promise<ErrorBody> {
+  const text = await response.text().catch(() => "");
+  const body = parseJson(text);
+  if (!body) {
+    const trimmed = text.trim();
+    const isShortPlainText =
+      trimmed && trimmed.length < SHORT_TEXT_LIMIT && !trimmed.startsWith("<");
+    return { message: isShortPlainText ? trimmed : undefined };
+  }
+
+  const candidate = body.data as Partial<ApiErrorData> | undefined;
+  const data = typeof candidate?.code === "string" ? (candidate as ApiErrorData) : undefined;
+  return {
+    data,
+    message:
+      nonEmptyString(data?.message) ??
+      nonEmptyString(body.statusMessage) ??
+      nonEmptyString(body.message),
+  };
 }
 
 async function apiRequest(params: ApiRequestParams): Promise<Response> {
@@ -25,24 +67,27 @@ async function apiRequest(params: ApiRequestParams): Promise<Response> {
     notificationStore.addNotification({
       type: "error",
       title: "Network Error",
-      message: "Could not reach the server.",
+      message: params.label
+        ? `${params.label} failed. The server could not be reached.`
+        : "Could not reach the server.",
     });
     throw error;
   }
 
   if (!response.ok) {
-    // Not every error body comes from createApiError (legacy createError routes, proxy HTML pages).
-    const errorData: { message?: string; data?: ApiErrorData } | null = await response
-      .json()
-      .catch(() => null);
-    const data = errorData?.data;
-    const message = data?.message ?? errorData?.message ?? response.statusText;
+    const errorBody = await readErrorBody(response);
+    const data = errorBody.data;
+    const message =
+      errorBody.message ??
+      (params.label
+        ? `${params.label} failed (${response.status}).`
+        : response.statusText || `Request failed (${response.status}).`);
     switch (data?.code) {
       case "VALIDATION_ERROR":
         notificationStore.addNotification({
           type: "error",
           title: "Validation Error",
-          message: `${message}: ${(data.issues ?? []).map((issue) => issue.message).join(", ")}`,
+          message: [message, ...(data.issues ?? []).map((issue) => issue.message)].join(" "),
         });
         break;
       case "UNAUTHORIZED":
@@ -66,11 +111,18 @@ async function apiRequest(params: ApiRequestParams): Promise<Response> {
           message,
         });
         break;
+      case "CONFLICT":
+        notificationStore.addNotification({
+          type: "error",
+          title: "Conflict",
+          message,
+        });
+        break;
       case "INTERNAL_ERROR":
         notificationStore.addNotification({
           type: "error",
           title: "Internal Error",
-          message: `Request ID: ${data.requestId}`,
+          message: data.requestId ? `Request ID: ${data.requestId}` : message,
           persistent: true,
         });
         break;
@@ -78,12 +130,11 @@ async function apiRequest(params: ApiRequestParams): Promise<Response> {
         notificationStore.addNotification({
           type: "error",
           title: "Upstream Error",
-          message: `Request ID: ${data.requestId}`,
+          message: data.requestId ? `Request ID: ${data.requestId}` : message,
           persistent: true,
         });
         break;
       default:
-        // Handle other error codes
         notificationStore.addNotification({
           type: "error",
           title: "An Error Occurred",

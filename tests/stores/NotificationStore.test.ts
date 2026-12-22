@@ -71,4 +71,21 @@ describe("NotificationStore", () => {
     vi.advanceTimersByTime(store.timeout);
     expect(store.queue).toHaveLength(0);
   });
+
+  test("honors minTimeout for a regular notification queued behind a persistent one", () => {
+    const store = useNotificationStore();
+    store.addNotification({ type: "error", message: "boom", title: "kept", persistent: true });
+    store.addNotification({
+      type: "success",
+      message: "summary",
+      title: "slow",
+      minTimeout: store.timeout * 3,
+    });
+
+    vi.advanceTimersByTime(store.timeout * 2);
+    expect(titles(store)).toEqual(["kept", "slow"]);
+
+    vi.advanceTimersByTime(store.timeout);
+    expect(titles(store)).toEqual(["kept"]);
+  });
 });
