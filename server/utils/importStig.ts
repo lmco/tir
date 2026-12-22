@@ -14,14 +14,8 @@ export type ParseStigResults = {
 export async function parseXmlStig(
   xmlFilePath: string,
   stigLibrary: StigLibrary,
-): Promise<ParseStigResults> {
+): Promise<ParseStigResults | null> {
   const xmlContent = readFileSync(xmlFilePath, "utf8");
-
-  const parseResults: ParseStigResults = {
-    newStig: false,
-    newCheckCount: 0,
-    errorCheckCount: 0,
-  };
 
   let jsonObj;
 
@@ -36,8 +30,14 @@ export async function parseXmlStig(
 
   if (!jsonObj?.Benchmark) {
     logger.debug(`Skipping non-STIG XML (no Benchmark element): ${path.basename(xmlFilePath)}`);
-    return parseResults;
+    return null;
   }
+
+  const parseResults: ParseStigResults = {
+    newStig: false,
+    newCheckCount: 0,
+    errorCheckCount: 0,
+  };
 
   const stigImportTransaction = await sequelize.transaction();
 
