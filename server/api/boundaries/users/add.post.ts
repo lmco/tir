@@ -1,4 +1,4 @@
-import { User, Boundary, BoundaryInterface } from "../../../../db/models";
+import { User, Boundary, BoundaryInterface, Boundary_User } from "../../../../db/models";
 import { assertMayGiveRole } from "~/server/auth/ownerRole";
 
 export default defineEventHandler(async (event) => {
@@ -32,6 +32,9 @@ export default defineEventHandler(async (event) => {
           id: body.BoundaryId,
         };
       }
+    }
+    if (await Boundary_User.findOne({ where: { BoundaryId: boundary.id, UserId: user.id } })) {
+      throw createError({ statusCode: 409, statusMessage: "Already a member of this boundary." });
     }
     await boundary.addUser(user, { through: { BoundaryRoleId: body.BoundaryRoleId } });
     logger.info({

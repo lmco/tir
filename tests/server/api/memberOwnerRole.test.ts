@@ -161,6 +161,16 @@ describe.each(kinds)("$kind members", ({ kind, load, loadEdit, membership, creat
     expect(await rolesOn(entityId)).toEqual({ [people.owner]: OWNER, [people.coOwner]: CO_OWNER });
   });
 
+  test("refuses a Co-owner who adds the Owner again with a lower role", async () => {
+    const entityId = await ownedEntity();
+
+    await expect(
+      request("add", people.coOwner, entityId, people.owner, REVIEWER),
+    ).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(await rolesOn(entityId)).toEqual({ [people.owner]: OWNER, [people.coOwner]: CO_OWNER });
+  });
+
   test("lets a Co-owner add a member and change their role below Owner", async () => {
     const entityId = await ownedEntity();
 

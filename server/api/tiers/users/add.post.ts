@@ -1,4 +1,4 @@
-import { User, Tier, TierInterface } from "../../../../db/models";
+import { User, Tier, TierInterface, Tier_User } from "../../../../db/models";
 import { assertMayGiveRole } from "~/server/auth/ownerRole";
 
 export default defineEventHandler(async (event) => {
@@ -31,6 +31,9 @@ export default defineEventHandler(async (event) => {
           id: body.TierId,
         };
       }
+    }
+    if (await Tier_User.findOne({ where: { TierId: tier.id, UserId: user.id } })) {
+      throw createError({ statusCode: 409, statusMessage: "Already a member of this company." });
     }
     await tier.addUser(user, { through: { TierRoleId: body.TierRoleId } });
     logger.info({
