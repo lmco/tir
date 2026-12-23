@@ -526,6 +526,7 @@
 <script setup lang="ts">
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from "@headlessui/vue";
 import { NessusCsvHeaders } from "~/types/nessus";
+import apiRequest, { readErrorBody } from "~/utils/api";
 
 const props = defineProps({
   boundaryId: {
@@ -555,24 +556,16 @@ const checkedSctmStatus = ref<SctmStatus>("eMASS");
 const { boundaryId, open, boundaryName } = props;
 const notificationStore = useNotificationStore();
 
-async function downloadBlob(url: string, filename: string, label: string, init?: RequestInit) {
-  let response: Response;
-  try {
-    response = await fetch(url, init);
-  } catch {
-    notificationStore.addNotification({
-      type: "error",
-      message: `${label} export failed. The server could not be reached.`,
-    });
-    return;
-  }
-  if (!response.ok) {
-    notificationStore.addNotification({
-      type: "error",
-      message: await exportError(response, label),
-    });
-    return;
-  }
+async function downloadBlob(
+  url: string,
+  filename: string,
+  label: string,
+  request?: { method: "POST"; body: unknown },
+) {
+  const response = await apiRequest({ url, label: `${label} export`, ...request }).catch(
+    () => null,
+  );
+  if (!response) return;
   const blob = await response.blob();
   const objectUrl = window.URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -625,8 +618,7 @@ const findingsDownload = async () => {
 
   await downloadBlob("/api/boundaries/findingsDownload", filename, "Findings", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(bodyData),
+    body: bodyData,
   });
 };
 
@@ -635,19 +627,8 @@ const singleStigPerChecklist = ref(false);
 const ignoreSTIGStatusOverrides = ref(false);
 const groupValue = ref("system");
 
-const exportError = async (response: Response, label: string) => {
-  const text = await response.text();
-  try {
-    const body = JSON.parse(text) as { statusMessage?: unknown; message?: unknown };
-    if (typeof body.statusMessage === "string" && body.statusMessage) return body.statusMessage;
-    if (typeof body.message === "string" && body.message) return body.message;
-  } catch {
-    // The error body is not JSON.
-  }
-  const trimmed = text.trim();
-  if (trimmed && trimmed.length < 200 && !trimmed.startsWith("<")) return trimmed;
-  return `${label} export failed (${response.status}).`;
-};
+const exportError = async (response: Response, label: string) =>
+  (await readErrorBody(response)).message ?? `${label} export failed (${response.status}).`;
 
 const saveDownload = async (response: Response, filename: string, label: string, type: string) => {
   if (!response.ok) {
