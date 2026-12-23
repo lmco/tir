@@ -13,7 +13,7 @@ against the URL the runner reports back. Where and how a slot runs is the runner
 | ------------------------------------------------------ | ---------------------------------------------------- |
 | PR opened or updated by an author with write access    | deploys `pr-<n>` automatically                       |
 | PR by anyone else, while it carries the `deploy` label | deploys `pr-<n>` after approval on `review-external` |
-| PR that changes only `docs/` or Markdown files         | no deploy, with the exceptions below                 |
+| PR that changes only `docs/` or `.md` files            | no deploy, with the exceptions below                 |
 | PR closed                                              | destroys `pr-<n>`                                    |
 | nightly `sweep.yml`                                    | destroys slots other than `main` idle for 7 days     |
 | `workflow_dispatch`                                    | any ref, PR or named slot, see below                 |
@@ -24,10 +24,11 @@ maintain role) as trusted, so maintainers working from forks deploy automaticall
 same rule applies unchanged on any repository the workflow is moved to. Dependabot and
 outside contributors take the label and approval path.
 
-A PR deploys only when it changes something outside `docs/` that is not a Markdown file. The
-check reads the whole PR, not the latest push, so a PR with code in it deploys on every push.
-A documentation PR still deploys when its file list cannot be read or it changes 3000 files
-or more. One that needs a slot can get one from `workflow_dispatch`.
+A PR deploys only when it changes something outside `docs/` that does not end in `.md`,
+lowercase. The check reads the whole PR, not the latest push, so a PR with code in it deploys
+on every push. A documentation PR may still deploy when its file count is missing, its file
+list cannot be read or it changes 3000 files or more. One that needs a slot can get one from
+`workflow_dispatch`.
 
 PR events use `pull_request_target`, so the workflow that reaches the runner is always the
 base branch's copy and a PR cannot change what runs there. Each deploy comments the slot URL
