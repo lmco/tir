@@ -1,9 +1,6 @@
-ARG BASE_CONTAINER=node:22-slim
+ARG BASE_CONTAINER=node:24-slim
 
 FROM $BASE_CONTAINER AS build
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends python3 make g++ \
-  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 RUN chown node:node /src
 USER node

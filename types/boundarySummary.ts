@@ -3,21 +3,32 @@ import type { FindingCounts } from "~/types/findings";
 import type { ControlFindingCounts } from "~/types/controlFindings";
 import type { SeverityCounts } from "~/types/severity";
 
-type SystemEntry = {
+export type SystemEntry = {
   id: number;
   name: string;
+  override: boolean;
   stigsApplied: number[];
   findings: FindingCounts;
+  severities: SeverityCounts;
 };
 
-type StigEntry = {
+export type StigEntry = {
   id: number;
   title: string;
   version: string;
   date: string;
+  lastUpdate: string;
   findings: FindingCounts;
+  severities: SeverityCounts;
 };
 
+type PolicyDocument = {
+  id: number;
+  title: string;
+  version: string;
+  creationDate: string;
+  lastUpdate: string;
+}
 export type CveEntry = {
   id: number;
   cveId: string;
@@ -66,7 +77,9 @@ export type BoundarySumary = {
     StigLibraryId: number;
     stigLibrary: string;
     PolicyDocumentId: number;
+    PolicyDocument:  PolicyDocument | undefined;
     TierId: number;
+    Tier: string | undefined;
   };
   boundaryView: StigEntry[];
   systemView: SystemEntry[];

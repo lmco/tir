@@ -1,6 +1,7 @@
 import { DateTime } from "luxon";
 import { InferAttributes } from "sequelize";
 import { Boundary, User, UserRole, Boundary_User } from "../../../db/models";
+import { createControlRecordsForPolicyDocument } from "../../utils/controls";
 
 type UpdateBoundaryRequest = {
   id: number;
@@ -56,6 +57,17 @@ export default defineEventHandler(async (event) => {
     checkResult.BoundaryRoleId === 2 ||
     checkResult.UserRoleId === 1
   ) {
+    // An unchanged value passes so a boundary saved before this check can still be edited.
+    const policyDocumentChanged =
+      body.PolicyDocumentId !== undefined &&
+      Number(body.PolicyDocumentId) !== boundary.PolicyDocumentId;
+    if (policyDocumentChanged && !(await isRmfVersion(body.PolicyDocumentId))) {
+      throw createError({
+        statusCode: 422,
+        statusMessage: "The specified policy document does not have controls.",
+      });
+    }
+
     attributesToUpdate.forEach((attr) => {
       const value = body[attr as keyof UpdateBoundaryRequest];
       if (value !== undefined) {
@@ -66,7 +78,10 @@ export default defineEventHandler(async (event) => {
       }
     });
 
-    boundary.save();
+    await boundary.save();
+    if (policyDocumentChanged) {
+      await createControlRecordsForPolicyDocument(boundary.id, body.PolicyDocumentId);
+    }
     logger.info({
       service: "Boundary",
       message: `User: ${checkResult.user?.email} Edited Boundary:"${originalBoundary}" ${editMsg}`,

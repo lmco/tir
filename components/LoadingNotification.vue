@@ -14,7 +14,7 @@
             leave-from="opacity-100"
             leave-to="opacity-0"
           >
-            <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" />
+            <div class="fixed inset-0 bg-gray-500/75 transition-opacity" />
           </TransitionChild>
           <div class="fixed inset-0 z-10 overflow-y-auto">
             <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
@@ -28,7 +28,7 @@
                 leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
               >
                 <DialogPanel
-                  class="relative transform overflow-hidden rounded-lg bg-gray-200 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:my-8 sm:w-full sm:max-w-xl sm:p-6"
+                  class="relative overflow-hidden rounded-lg bg-gray-200 px-4 pb-4 pt-5 text-left shadow-xl transition-all dark:bg-gray-900 sm:my-8 sm:w-full sm:max-w-xl sm:p-6"
                 >
                   <div>
                     <div class="flex h-7 items-center">
@@ -37,7 +37,7 @@
                         class="rounded-md bg-gray-200 text-indigo-300 hover:text-white focus:outline-none focus:ring-2 focus:ring-white dark:bg-gray-900 dark:text-indigo-200"
                         @click="$emit('show', false)"
                       >
-                        <XMarkIcon class="h-6 w-6" aria-hidden="true" />
+                        <XMarkIcon class="size-6" aria-hidden="true" />
                       </button>
                     </div>
                     <div class="text-center">
@@ -49,7 +49,7 @@
                       </div>
                       <div class="absolute left-1/2 top-3/4 -translate-x-1/2 -translate-y-1/2">
                         <svg
-                          class="h-7 w-7 animate-spin rounded-full border-4 border-gray-300 border-t-blue-600"
+                          class="size-7 animate-spin rounded-full border-4 border-gray-300 border-t-blue-600"
                           viewBox="0 0 24 24"
                         ></svg>
                       </div>

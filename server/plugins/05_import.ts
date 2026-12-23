@@ -1,4 +1,6 @@
 import * as fs from "fs/promises";
+import { runDbRepairs } from "../utils/dbRepair";
+import { missingControlRecords } from "../utils/dbRepair/missingControlRecords";
 import { verifyControlData } from "../utils/importControl";
 import { CONTROL_DATA_IMPORT_SIGNAL, signalReady, waitForSignal } from "../utils/startupSync";
 
@@ -23,6 +25,7 @@ export default defineNitroPlugin(async () => {
     });
     logSequelizeError(error);
   } finally {
+    await runDbRepairs([missingControlRecords]);
     signalReady(CONTROL_DATA_IMPORT_SIGNAL);
   }
 });

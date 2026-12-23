@@ -16,7 +16,7 @@
       <div class="flex flex-none items-center gap-x-4">
         <Menu as="div" class="relative flex-none">
           <MenuButton class="-m-2.5 block p-2.5 text-gray-500 hover:text-gray-900">
-            <EllipsisVerticalIcon class="h-5 w-5" aria-hidden="true" />
+            <EllipsisVerticalIcon class="size-5" aria-hidden="true" />
           </MenuButton>
           <transition
             enter-active-class="transition ease-out duration-100"
@@ -71,7 +71,10 @@ onMounted(async () => {
 
     currentAlert.value = data.value || [];
   } catch (error) {
-    logger.error({ service: "auth", message: `[DashboardItemsDates]: ${error}` });
+    clientLogger.error({
+      service: "auth",
+      message: `[DashboardItemsDates]: status ${error?.statusCode ?? "unknown"}`,
+    });
     currentAlert.value = [];
   }
 });

@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
-import AdmZip from "adm-zip";
+import { pipeline } from "node:stream/promises";
+import { open, type ZipFile, type Entry } from "yauzl";
 import { DateTime } from "luxon";
 import { Op, UniqueConstraintError } from "sequelize";
 import {
@@ -11,9 +12,14 @@ import {
   System,
   Stig,
   StigAlias,
+  Evaluation,
+  EvaluationItem,
+  Milestone,
 } from "../../db/models";
 import { hashFile } from "./hash";
 import { createBlankAssessment } from "./assessments";
+import { createEvaluation } from "./evaluations";
+import { touchSystem } from "./touchSystem";
 import { recomputeAndSummarize, type RevisionSummary } from "./libraryRevisions";
 import { importJobWorkDir } from "./importJobFiles";
 
@@ -35,44 +41,30 @@ export type ProcessLibraryResults = {
   revision: RevisionSummary | null;
 };
 
-type AssessmentMigration = {
+type StigMapping = {
   system: System;
-  assessment: Assessment;
-  oldStig: Stig | null;
+  oldStig: Stig;
   newStig: Stig | null;
 };
 
-async function* currentAssessments(
+async function resolveBoundaryStigMappings(
   boundaryId: number,
   newStigLibraryId: number,
-): AsyncGenerator<AssessmentMigration> {
-  const boundarySystems = await System.findAll({ where: { BoundaryId: boundaryId } });
-  for (const system of boundarySystems) {
-    const assessments = await Assessment.findAll({
-      where: { SystemId: system.id, succeededByAssessmentId: { [Op.is]: null } },
-      include: [
-        {
-          model: System,
-          attributes: [],
-          required: true,
-          include: [
-            {
-              model: Stig,
-              attributes: [],
-              through: { attributes: [] },
-              where: { id: { [Op.col]: "Assessment.StigId" } },
-              required: true,
-            },
-          ],
-        },
-      ],
-    });
-    for (const assessment of assessments) {
-      const oldStig = await Stig.findOne({ where: { id: assessment.StigId } });
-      const newStig = oldStig ? await findStigByStigId(oldStig.stigid, newStigLibraryId) : null;
-      yield { system, assessment, oldStig, newStig };
+): Promise<StigMapping[]> {
+  const systems = await System.findAll({ where: { BoundaryId: boundaryId } });
+
+  const mappings: StigMapping[] = [];
+
+  for (const system of systems) {
+    const activeStigs = await system.getStigs();
+
+    for (const oldStig of activeStigs) {
+      const newStig = await findStigByStigId(oldStig.stigid, newStigLibraryId);
+      mappings.push({ system, oldStig, newStig });
     }
   }
+
+  return mappings;
 }
 
 const isUntouched = (check: AssessmentItem) =>
@@ -81,6 +73,25 @@ const isUntouched = (check: AssessmentItem) =>
   !check.finding_details &&
   !check.statusOverride &&
   !check.severityOverride;
+
+const isEmpty = (val: unknown): boolean =>
+  val == null || (typeof val === "string" && val.trim() === "");
+
+const isUntouchedEval = (check: EvaluationItem) =>
+  isEmpty(check.Office_Org) &&
+  isEmpty(check.Resources_Required) &&
+  isEmpty(check.Scheduled_Completion_Date) &&
+  isEmpty(check.Milestone_Changes) &&
+  isEmpty(check.Poam_Comments) &&
+  isEmpty(check.Mitigations) &&
+  isEmpty(check.Severity) &&
+  isEmpty(check.Relevance_of_Threat) &&
+  isEmpty(check.Likelihood) &&
+  isEmpty(check.Impact) &&
+  isEmpty(check.Impact_Description) &&
+  isEmpty(check.Residual_Risk_Level) &&
+  isEmpty(check.Recommendations) &&
+  !check.Milestones?.length;
 
 async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number): Promise<void> {
   const include = [{ model: StigData, attributes: ["vuln_num", "rule_id"] }];
@@ -95,78 +106,452 @@ async function copyCheckResults(oldAssessmentId: number, newAssessmentId: number
 
   for (const check of newChecks) {
     const matchingCheck = findMatch(check, oldChecks);
-    if (!matchingCheck || !isUntouched(check)) continue;
+    if (!matchingCheck) {
+      continue;
+    }
+    if (!isUntouched(check)) {
+      continue;
+    }
+
     check.status = matchingCheck.status;
     check.comments = matchingCheck.comments;
     check.finding_details = matchingCheck.finding_details;
     check.severityOverride = matchingCheck.severityOverride;
     check.severityOverrideJustification = matchingCheck.severityOverrideJustification;
     check.AssessmentId = newAssessmentId;
+    check.lastUpdate = DateTime.now().toISO();
     await check.save();
   }
 }
 
-async function migrateAssessment(
-  boundaryId: number,
-  { system, assessment, oldStig, newStig }: AssessmentMigration,
+export type EvaluationMigrationSummary = {
+  migratedCount: number;
+  vulnOnlyMigratedCount: number;
+  newUnmatchedCount: number;
+  obsoleteCount: number;
+  skippedCount: number;
+};
+
+async function copyCheckResultsEvaluation(
+  oldEvaluationIds: number[],
+  newEvaluation: Evaluation,
+  summary: EvaluationMigrationSummary,
 ): Promise<void> {
-  if (oldStig && newStig && oldStig.id === newStig.id) return;
-  if (!newStig) {
-    if (oldStig) {
-      await Assessment.destroy({ where: { SystemId: system.id, StigId: oldStig.id } });
-      await system.removeStig(oldStig);
+  const stigInclude = { model: StigData, attributes: ["vuln_num", "rule_id"] };
+
+  const oldChecks = await EvaluationItem.findAll({
+    where: { EvaluationId: { [Op.in]: oldEvaluationIds } },
+    include: [
+      stigInclude,
+      {
+        model: Milestone,
+        required: false,
+      },
+    ],
+  });
+
+  const evalPriority = new Map(oldEvaluationIds.map((id, idx) => [id, idx]));
+  oldChecks.sort(
+    (a, b) => (evalPriority.get(a.EvaluationId) ?? 0) - (evalPriority.get(b.EvaluationId) ?? 0),
+  );
+
+  const newChecks = await EvaluationItem.findAll({
+    where: { EvaluationId: newEvaluation.id },
+    include: [
+      stigInclude,
+      {
+        model: Milestone,
+        required: false,
+      },
+    ],
+  });
+
+  const byRuleId = new Map<string, EvaluationItem>();
+  const byVulnNum = new Map<string, EvaluationItem>();
+  for (const oldCheck of oldChecks) {
+    const ruleId = oldCheck.StigDatum?.rule_id;
+    if (ruleId) {
+      const existing = byRuleId.get(ruleId);
+      if (!existing || (isUntouchedEval(existing) && !isUntouchedEval(oldCheck))) {
+        byRuleId.set(ruleId, oldCheck);
+      }
     }
+    const vulnNum = oldCheck.StigDatum?.vuln_num;
+    if (vulnNum) {
+      const existing = byVulnNum.get(vulnNum);
+      if (!existing || (isUntouchedEval(existing) && !isUntouchedEval(oldCheck))) {
+        byVulnNum.set(vulnNum, oldCheck);
+      }
+    }
+  }
+
+  const newRuleIds = new Set<string>();
+  const newVulnNums = new Set<string>();
+  for (const check of newChecks) {
+    if (check.StigDatum?.rule_id) newRuleIds.add(check.StigDatum.rule_id);
+    if (check.StigDatum?.vuln_num) newVulnNums.add(check.StigDatum.vuln_num);
+  }
+
+  const MIGRATION_PREFIX = "[THIS EVALUATION HAS BEEN MIGRATED, PLEASE VERIFY ACCURACY]";
+
+  let copiedCount = 0;
+  let vulnOnlyCount = 0;
+  let unmatchedCount = 0;
+  let skippedCount = 0;
+
+  for (const check of newChecks) {
+    const targetRuleId = check.StigDatum?.rule_id;
+    const targetVulnNum = check.StigDatum?.vuln_num;
+
+    const ruleMatch = targetRuleId ? byRuleId.get(targetRuleId) : undefined;
+    const ruleHasContent = ruleMatch ? !isUntouchedEval(ruleMatch) : false;
+    const vulnMatch = !ruleHasContent && targetVulnNum ? byVulnNum.get(targetVulnNum) : undefined;
+    const vulnHasContent = vulnMatch ? !isUntouchedEval(vulnMatch) : false;
+
+    const useVulnFallback = !ruleHasContent && vulnHasContent;
+    const matchingCheck = useVulnFallback ? vulnMatch : ruleMatch ?? vulnMatch;
+
+    if (!matchingCheck) {
+      unmatchedCount++;
+      continue;
+    }
+
+    const isVulnOnlyMatch = useVulnFallback || !ruleMatch;
+    const hasContent = !isUntouchedEval(matchingCheck);
+
+    if (!isUntouchedEval(check)) {
+      if (hasContent) {
+        skippedCount++;
+      }
+      continue;
+    }
+
+    if (!hasContent) {
+      continue;
+    }
+
+    check.Office_Org = matchingCheck.dataValues.Office_Org;
+    check.Resources_Required = matchingCheck.dataValues.Resources_Required;
+    check.Scheduled_Completion_Date = matchingCheck.dataValues.Scheduled_Completion_Date;
+    check.Milestone_Changes = matchingCheck.dataValues.Milestone_Changes;
+    check.Poam_Comments = matchingCheck.dataValues.Poam_Comments;
+
+    if (isVulnOnlyMatch) {
+      const existingComment = matchingCheck.dataValues.Poam_Comments?.trim() ?? "";
+      if (existingComment) {
+        check.Poam_Comments = existingComment.startsWith(MIGRATION_PREFIX)
+          ? existingComment
+          : `${MIGRATION_PREFIX} ${existingComment}`;
+      } else {
+        check.Poam_Comments = MIGRATION_PREFIX;
+      }
+    }
+
+    check.Mitigations = matchingCheck.dataValues.Mitigations;
+    check.Severity = matchingCheck.dataValues.Severity;
+    check.Relevance_of_Threat = matchingCheck.dataValues.Relevance_of_Threat;
+    check.Likelihood = matchingCheck.dataValues.Likelihood;
+    check.Impact = matchingCheck.dataValues.Impact;
+    check.Impact_Description = matchingCheck.dataValues.Impact_Description;
+    check.Residual_Risk_Level = matchingCheck.dataValues.Residual_Risk_Level;
+    check.Recommendations = matchingCheck.dataValues.Recommendations;
+    const now = DateTime.now().toISO();
+    check.lastUpdate = now;
+    const milestones = (matchingCheck.Milestones ?? []).map((milestone) => ({
+      EvaluationItemId: check.id,
+      item: milestone.item,
+      completion_date: milestone.completion_date,
+      creationDate: now,
+      lastUpdate: now,
+    }));
+    const copied = await sequelize.transaction(async (transaction) => {
+      const current = await EvaluationItem.findByPk(check.id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      const currentMilestones = await Milestone.count({
+        where: { EvaluationItemId: check.id },
+        transaction,
+      });
+      if (!current || !isUntouchedEval(current) || currentMilestones > 0) {
+        return false;
+      }
+      await check.save({ transaction });
+      await Milestone.bulkCreate(milestones, { transaction });
+      return true;
+    });
+
+    if (!copied) {
+      skippedCount++;
+      continue;
+    }
+
+    copiedCount++;
+    if (isVulnOnlyMatch) {
+      vulnOnlyCount++;
+    }
+  }
+
+  if (copiedCount > 0) {
+    newEvaluation.lastUpdate = DateTime.now().toISO();
+    await newEvaluation.save();
+  }
+
+  const obsoleteKeys = new Set<string>();
+  for (const oldCheck of oldChecks) {
+    const ruleId = oldCheck.StigDatum?.rule_id;
+    const vulnNum = oldCheck.StigDatum?.vuln_num;
+    const existsInNew = (ruleId && newRuleIds.has(ruleId)) || (vulnNum && newVulnNums.has(vulnNum));
+    if (!existsInNew) {
+      obsoleteKeys.add(ruleId ?? vulnNum ?? `id:${oldCheck.id}`);
+    }
+  }
+
+  summary.migratedCount += copiedCount;
+  summary.vulnOnlyMigratedCount += vulnOnlyCount;
+  summary.newUnmatchedCount += unmatchedCount;
+  summary.obsoleteCount += obsoleteKeys.size;
+  summary.skippedCount += skippedCount;
+}
+
+async function migrateAssessment(migration: StigMapping): Promise<void> {
+  const { system, oldStig, newStig } = migration;
+  if (newStig && oldStig.id === newStig.id) {
     return;
   }
 
-  const newAssessment =
-    (await Assessment.findOne({
-      where: {
-        SystemId: system.id,
-        StigId: newStig.id,
-        succeededByAssessmentId: { [Op.is]: null },
-      },
-    })) ?? (await createBlankAssessment(assessment.SystemId, newStig.id));
-  await createEvaluation(boundaryId, newStig.id);
-  await copyCheckResults(assessment.id, newAssessment.id);
-  assessment.succeededByAssessmentId = newAssessment.id;
-  await assessment.save();
-  await system.addStig(newStig);
-  if (oldStig) await system.removeStig(oldStig);
+  // Before, so a failure partway still leaves a newer lastUpdate. After, so a poll that
+  // ran between the two sees the finished change as newer.
+  await touchSystem(system.id);
+  await dropOrReplaceAssessment(migration);
+  await touchSystem(system.id);
 }
 
-export const migrateBoundary = async (
-  boundaryId: number,
-  newStigLibraryId: number,
-): Promise<{ results: string }> => {
-  try {
-    for await (const migration of currentAssessments(boundaryId, newStigLibraryId)) {
-      await migrateAssessment(boundaryId, migration);
+async function dropOrReplaceAssessment({ system, oldStig, newStig }: StigMapping): Promise<void> {
+  const oldAssessment = await Assessment.findOne({
+    where: {
+      SystemId: system.id,
+      StigId: oldStig.id,
+      succeededByAssessmentId: { [Op.is]: null },
+    },
+  });
+
+  if (!newStig) {
+    if (oldAssessment) {
+      await Assessment.destroy({
+        where: { SystemId: system.id, StigId: oldStig.id },
+      });
     }
-    return { results: "Success" };
+    await system.removeStig(oldStig);
+    return;
+  }
+
+  const existingNewAssessment = await Assessment.findOne({
+    where: {
+      SystemId: system.id,
+      StigId: newStig.id,
+      succeededByAssessmentId: { [Op.is]: null },
+    },
+  });
+
+  const newAssessment =
+    existingNewAssessment ?? (await createBlankAssessment(system.id, newStig.id));
+
+  if (oldAssessment) {
+    await copyCheckResults(oldAssessment.id, newAssessment.id);
+  }
+
+  await sequelize.transaction(async (transaction) => {
+    await system.addStig(newStig, { transaction });
+    await system.removeStig(oldStig, { transaction });
+    if (!oldAssessment) return;
+    oldAssessment.succeededByAssessmentId = newAssessment.id;
+    oldAssessment.lastUpdate = DateTime.now().toISO();
+    await oldAssessment.save({ transaction });
+  });
+}
+
+const activeBoundaryMigrations = new Set<number>();
+
+export const migrateBoundary = async (
+  requestedBoundaryId: number | string,
+  newStigLibraryId: number,
+): Promise<{
+  results: string;
+  migrated: number;
+  vulnOnly: number;
+  unmatched: number;
+  obsolete: number;
+  skipped: number;
+}> => {
+  const boundaryId = Number(requestedBoundaryId);
+  if (!Number.isInteger(boundaryId)) {
+    throw createError({ statusCode: 400, statusMessage: "BoundaryId must be a whole number." });
+  }
+  if (activeBoundaryMigrations.has(boundaryId)) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: "A STIG library migration is already in progress for this boundary.",
+    });
+  }
+
+  activeBoundaryMigrations.add(boundaryId);
+  try {
+    const mappings = await resolveBoundaryStigMappings(boundaryId, newStigLibraryId);
+    const evaluationSummary: EvaluationMigrationSummary = {
+      migratedCount: 0,
+      vulnOnlyMigratedCount: 0,
+      newUnmatchedCount: 0,
+      obsoleteCount: 0,
+      skippedCount: 0,
+    };
+
+    const mappingsByTarget = new Map<string, StigMapping[]>();
+    for (const mapping of mappings) {
+      if (mapping.newStig && mapping.oldStig.id === mapping.newStig.id) continue;
+      const key = mapping.newStig
+        ? `target:${mapping.newStig.id}`
+        : `removed:${mapping.oldStig.id}`;
+      const group = mappingsByTarget.get(key) ?? [];
+      group.push(mapping);
+      mappingsByTarget.set(key, group);
+    }
+
+    for (const stigMappings of mappingsByTarget.values()) {
+      const first = stigMappings[0];
+      if (!first) continue;
+      const { newStig } = first;
+
+      const uniqueOldStigs = new Map<number, Stig>();
+      for (const m of stigMappings) {
+        uniqueOldStigs.set(m.oldStig.id, m.oldStig);
+      }
+
+      const sortedOldStigs = [...uniqueOldStigs.values()].sort((a, b) => {
+        const verDiff = Number(b.version) - Number(a.version);
+        if (verDiff !== 0) return verDiff;
+        return Number(b.stigRelease) - Number(a.stigRelease);
+      });
+
+      await migrateEvaluation(boundaryId, sortedOldStigs, newStig, evaluationSummary);
+
+      for (const migration of stigMappings) {
+        await migrateAssessment(migration);
+      }
+    }
+
+    return {
+      results: "Success",
+      migrated: evaluationSummary.migratedCount,
+      vulnOnly: evaluationSummary.vulnOnlyMigratedCount,
+      unmatched: evaluationSummary.newUnmatchedCount,
+      obsolete: evaluationSummary.obsoleteCount,
+      skipped: evaluationSummary.skippedCount,
+    };
   } catch (error) {
     logger.error(error);
+    if (error && typeof error === "object" && "statusCode" in error) {
+      throw error;
+    }
     throw createError({
       statusCode: 400,
       statusMessage: "Error with Migration",
     });
+  } finally {
+    activeBoundaryMigrations.delete(boundaryId);
   }
 };
+
+async function migrateEvaluation(
+  boundaryId: number,
+  oldStigs: Stig[],
+  newStig: Stig | null,
+  summary: EvaluationMigrationSummary,
+): Promise<void> {
+  if (!newStig) {
+    const oldStigIds = oldStigs.map((s) => s.id);
+    if (oldStigIds.length === 0) return;
+
+    const oldEvals = await Evaluation.findAll({
+      where: {
+        BoundaryId: boundaryId,
+        StigId: { [Op.in]: oldStigIds },
+      },
+      attributes: ["id"],
+    });
+
+    const oldEvalIds = oldEvals.map((e) => e.id);
+    if (oldEvalIds.length === 0) return;
+
+    const oldItems = await EvaluationItem.findAll({
+      where: { EvaluationId: { [Op.in]: oldEvalIds } },
+      attributes: ["id"],
+      include: [{ model: StigData, attributes: ["vuln_num", "rule_id"] }],
+    });
+
+    const obsoleteKeys = new Set<string>();
+    for (const item of oldItems) {
+      obsoleteKeys.add(item.StigDatum?.rule_id ?? item.StigDatum?.vuln_num ?? `id:${item.id}`);
+    }
+    summary.obsoleteCount += obsoleteKeys.size;
+    return;
+  }
+
+  const oldEvaluationIds: number[] = [];
+  for (const oldStig of oldStigs) {
+    if (oldStig.id === newStig.id) continue;
+    const oldEval = await Evaluation.findOne({
+      where: { BoundaryId: boundaryId, StigId: oldStig.id },
+    });
+    if (oldEval) {
+      oldEvaluationIds.push(oldEval.id);
+    }
+  }
+
+  let newEvaluation = await Evaluation.findOne({
+    where: { BoundaryId: boundaryId, StigId: newStig.id },
+  });
+  const createdEvaluation = !newEvaluation;
+
+  if (!newEvaluation) {
+    await createEvaluation(boundaryId, newStig.id);
+    newEvaluation = await Evaluation.findOne({
+      where: { BoundaryId: boundaryId, StigId: newStig.id },
+    });
+  }
+
+  if (!newEvaluation) {
+    throw new Error(`Failed to create evaluation for STIG ${newStig.id}`);
+  }
+
+  if (oldEvaluationIds.length > 0) {
+    await copyCheckResultsEvaluation(oldEvaluationIds, newEvaluation, summary);
+    return;
+  }
+
+  if (createdEvaluation) {
+    summary.newUnmatchedCount += await EvaluationItem.count({
+      where: { EvaluationId: newEvaluation.id },
+    });
+  }
+}
 
 export const checkBoundary = async (
   boundaryId: number,
   newStigLibraryId: number,
 ): Promise<{ results: { stigid: string; version: string }[] }> => {
   try {
+    const mappings = await resolveBoundaryStigMappings(boundaryId, newStigLibraryId);
     const reviewStigs = new Map<number, { stigid: string; version: string }>();
-    for await (const { oldStig, newStig } of currentAssessments(boundaryId, newStigLibraryId)) {
-      if (!oldStig || newStig) continue;
+    for (const { oldStig, newStig } of mappings) {
+      if (newStig) continue;
       reviewStigs.set(oldStig.id, {
         stigid: oldStig.stigid,
         version: `v${oldStig.version}r${oldStig.stigRelease}`,
       });
     }
-    return { results: [...reviewStigs.values()] };
+    const results = [...reviewStigs.values()];
+    return { results };
   } catch (error) {
     logger.error(error);
     throw createError({
@@ -177,7 +562,6 @@ export const checkBoundary = async (
 };
 
 export const findMatch = (check: AssessmentItem, array: AssessmentItem[]) => {
-  // return array.find((item) => item.StigDatum?.vuln_num === check.StigDatum?.vuln_num);
   return array.find((item) => item.StigDatum?.rule_id === check.StigDatum?.rule_id);
 };
 
@@ -340,7 +724,10 @@ export const processLibrary = async (
   }
 
   const hash = await hashFile(sourceZip);
-  const { xmlFiles, importedPackages, skippedPackages } = extractLibrary(sourceZip, outputDirPath);
+  const { xmlFiles, importedPackages, skippedPackages } = await extractLibrary(
+    sourceZip,
+    outputDirPath,
+  );
 
   if (importedPackages.length === 0) {
     throw new Error("No marked STIG packages ({U,CUI,FOUO}_) found; nothing imported.");
@@ -405,36 +792,128 @@ type ExtractedLibrary = {
   skippedPackages: string[];
 };
 
-const extractLibrary = (sourceZip: string, outputDirectory: string): ExtractedLibrary => {
-  const temporaryExtraction = path.join(outputDirectory, "tempExtraction");
-  const mainZip = new AdmZip(sourceZip);
-  const xmlFiles: string[] = [];
-  const importedPackages: { name: string; classification: Classification }[] = [];
-  const skippedPackages: string[] = [];
-  fs.mkdirSync(temporaryExtraction);
-  mainZip.extractAllTo(temporaryExtraction, true);
 
-  fs.readdirSync(temporaryExtraction).forEach((nestedFile) => {
-    if (path.extname(nestedFile) !== ".zip") return;
-
-    const classification = classificationFromPackageName(nestedFile);
-    if (!classification) {
-      skippedPackages.push(nestedFile);
-      return;
-    }
-
-    const nestedZip = new AdmZip(path.join(temporaryExtraction, nestedFile));
-    nestedZip.getEntries().forEach((entry) => {
-      if (path.extname(entry.name) !== ".xml") return;
-      nestedZip.extractEntryTo(entry, outputDirectory, false, true);
-      xmlFiles.push(path.join(outputDirectory, path.basename(entry.entryName)));
+const openZip = (zipPath: string): Promise<ZipFile> =>
+  new Promise((resolve, reject) => {
+    open(zipPath, { lazyEntries: true }, (err, zipfile) => {
+      if (err || !zipfile) {
+        reject(err ?? new Error("Unable to open ZIP"));
+        return;
+      }
+      resolve(zipfile);
     });
-    importedPackages.push({ name: nestedFile, classification });
   });
 
-  fs.rmSync(temporaryExtraction, { recursive: true });
+const safeJoin = (baseDir: string, entryName: string): string => {
+  const base = path.resolve(baseDir);
+  const target = path.resolve(base, entryName);
+  if (target !== base && !target.startsWith(base + path.sep)) {
+    throw new Error(`Unsafe ZIP entry path: ${entryName}`);
+  }
+  return target;
+};
 
-  return { xmlFiles, importedPackages, skippedPackages };
+const extractEntryToFile = async (
+  zipfile: ZipFile,
+  entry: Entry,
+  destination: string,
+): Promise<void> => {
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
+  return new Promise((resolve, reject) => {
+    zipfile.openReadStream(entry, (err, stream) => {
+      if (err || !stream) {
+        reject(err ?? new Error("Unable to read ZIP entry"));
+        return;
+      }
+      pipeline(stream, fs.createWriteStream(destination))
+        .then(resolve)
+        .catch(reject);
+    });
+  });
+
+};
+
+const forEachZipEntry = (
+  zipfile: ZipFile,
+  handler: (entry: Entry) => Promise<void>,
+): Promise<void> =>
+  new Promise((resolve, reject) => {
+    zipfile.on("entry", (entry) => {
+      (async () => {
+        try {
+          await handler(entry);
+          zipfile.readEntry();
+        } catch (error) {
+          reject(error);
+        }
+      })();
+    });
+    zipfile.once("end", resolve);
+    zipfile.once("error", reject);
+    zipfile.readEntry();
+  });
+
+const extractLibrary = async (
+  sourceZip: string,
+  outputDirectory: string,
+): Promise<ExtractedLibrary> => {
+  const temporaryExtraction = path.join(outputDirectory, "tempExtraction");
+  const xmlFiles: string[] = [];
+  const importedPackages: ExtractedLibrary["importedPackages"] = [];
+  const skippedPackages: string[] = [];
+
+  fs.mkdirSync(temporaryExtraction, { recursive: true });
+
+  try {
+    const mainZip = await openZip(sourceZip);
+    try {
+      let packageIndex = 0;
+
+      await forEachZipEntry(mainZip, async (entry) => {
+        if (entry.fileName.endsWith("/")) return;
+        if (path.extname(entry.fileName).toLowerCase() !== ".zip") return;
+
+        const name = path.basename(entry.fileName);
+        const classification = classificationFromPackageName(name);
+
+        if (!classification) {
+          skippedPackages.push(name);
+          return;
+        }
+
+        const packageFolder = `package-${packageIndex++}`;
+        const packageDir = safeJoin(temporaryExtraction, packageFolder);
+        const xmlDirectory = safeJoin(outputDirectory, packageFolder);
+        const nestedZipPath = safeJoin(packageDir, name);
+        await extractEntryToFile(mainZip, entry, nestedZipPath);
+
+        const nestedZip = await openZip(nestedZipPath);
+        try {
+          await forEachZipEntry(nestedZip, async (nestedEntry) => {
+            if (nestedEntry.fileName.endsWith("/")) return;
+            if (path.extname(nestedEntry.fileName).toLowerCase() !== ".xml") return;
+
+            const destination = safeJoin(
+              xmlDirectory,
+              nestedEntry.fileName,
+            );
+            await extractEntryToFile(nestedZip, nestedEntry, destination);
+            xmlFiles.push(destination);
+          });
+        } finally {
+          nestedZip.close();
+        }
+
+        importedPackages.push({ name, classification });
+      });
+    } finally {
+      mainZip.close();
+    }
+
+    return { xmlFiles, importedPackages, skippedPackages };
+  } finally {
+    fs.rmSync(temporaryExtraction, { recursive: true, force: true });
+  }
 };
 
 export const findStigByStigId = async (
@@ -446,13 +925,10 @@ export const findStigByStigId = async (
       alias: stigid,
     },
   });
-
   const aliasTocheck: string[] = [stigid];
-
   for (const stigAlias of stigAliases) {
     aliasTocheck.push(stigAlias.identifier);
   }
-
   for (const alias of aliasTocheck) {
     const stigMatch = await Stig.findOne({
       where: {
@@ -472,6 +948,5 @@ export const findStigByStigId = async (
       return stigMatch;
     }
   }
-
   return null;
 };

@@ -2,7 +2,8 @@
   "overrides": [
     {
       "files": ["*.vue"],
-      "extends": ["@nuxtjs/eslint-config-typescript", "prettier"],
+      "plugins": ["tailwindcss"],
+      "extends": ["@nuxtjs/eslint-config-typescript", "plugin:tailwindcss/recommended", "prettier"],
       "rules": {
         "vue/first-attribute-linebreak": [
           "error",
@@ -29,6 +30,30 @@
       "parserOptions": {
         "ecmaVersion": 2022,
         "sourceType": "module"
+      }
+    },
+    {
+      "files": [
+        "components/**",
+        "composables/**",
+        "layouts/**",
+        "middleware/**",
+        "pages/**",
+        "plugins/**",
+        "stores/**",
+        "utils/**",
+        "app.vue",
+        "error.vue"
+      ],
+      "excludedFiles": ["utils/clientLogger.ts"],
+      "rules": {
+        "no-console": "error"
+      }
+    },
+    {
+      "files": ["*.vue"],
+      "rules": {
+        "vue/no-console": "error"
       }
     }
   ],

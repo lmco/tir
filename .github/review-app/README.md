@@ -24,8 +24,8 @@ same rule applies unchanged on any repository the workflow is moved to. Dependab
 outside contributors take the label and approval path.
 
 PR events use `pull_request_target`, so the workflow that reaches the runner is always the
-base branch's copy and a PR cannot change what runs there. Each deploy comments the slot URL
-on the PR.
+base branch's copy and a PR cannot change what runs there. The PR carries one comment with
+the slot URL, edited on every deploy.
 
 The two environments are created with `setup-environments.sh <owner/repo> <reviewer>...`
 where a reviewer is a user login or an `org/team-slug`. It needs repository admin. The
@@ -50,8 +50,8 @@ gh workflow run destroy.yml --ref main -f name=pr-247
 
 `deploy.yml` builds the image on a GitHub-hosted runner with the `Dockerfile` here and pushes
 it to `ghcr.io/<owner>/tir`, tagged by commit and by slot. The runner receives the digest, so
-every new build rolls. The Dockerfile replaces the Iron Bank base with `node:22-slim` and
-compiles native modules (libxmljs has no Node 22 prebuilt) in a throwaway build stage.
+every new build rolls. The Dockerfile replaces the Iron Bank base with `node:24-slim` and
+installs dependencies in a throwaway build stage.
 
 ## Runner contract
 

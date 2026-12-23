@@ -2,7 +2,7 @@
   <div class="flow-root py-10">
     <div class="-mx-4 -my-2 overflow-x-auto sm:-mx-6 lg:-mx-8">
       <div class="inline-block min-w-full py-2 align-middle sm:px-6 lg:px-8">
-        <div class="overflow-auto shadow ring-1 ring-black ring-opacity-5 sm:rounded-lg">
+        <div class="overflow-auto shadow ring-1 ring-black/5 sm:rounded-lg">
           <table class="min-w-full divide-y divide-gray-800">
             <thead class="bg-gray-100 dark:bg-gray-900">
               <tr>
