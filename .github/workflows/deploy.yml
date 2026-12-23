@@ -82,6 +82,15 @@ jobs:
                 jq -e '.pull_request.labels | map(.name) | index("deploy")' "$GITHUB_EVENT_PATH" > /dev/null || proceed=false
                 ;;
             esac
+            # The listing stops at 3000 files without an error. Names are JSON-quoted so that a
+            # newline inside one cannot split it into two.
+            if [ "$(jq .pull_request.changed_files "$GITHUB_EVENT_PATH")" -lt 3000 ] \
+              && files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" \
+              --jq '.[] | .filename, (.previous_filename // empty) | tojson') \
+              && [ -n "$files" ] && ! grep -qvE '^"docs/|\.md"$' <<< "$files"; then
+              proceed=false
+              echo "::notice::Pull request $PR_NUMBER changes only documentation, no slot deployed"
+            fi
           else
             repository=$IN_REPO
             ref=$IN_REF
@@ -174,18 +183,43 @@ jobs:
 
       - name: Comment on the pull request
         if: needs.resolve.outputs.pr != ''
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ needs.resolve.outputs.pr }}
           URL: ${{ steps.slot.outputs.url }}
           REF: ${{ needs.resolve.outputs.ref }}
+          # Later runs find the comment by this marker, changing it orphans the existing ones.
+          MARKER: "<!-- tir-deploy -->"
         run: |
-          body="Deployed ${REF:0:12} to $URL"
-          curl -sS -X POST \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
-            -d "$(jq -n --arg body "$body" '{body: $body}')" > /dev/null
+          set -o pipefail
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          gh_api() {
+            curl -sS --fail -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$@"
+          }
+
+          body=$(printf '%s\nDeployed %s to %s\n\n<sub>Updated %s</sub>' \
+            "$MARKER" "${REF:0:12}" "$URL" "$(date -u +'%Y-%m-%d %H:%M UTC')")
+          payload=$(jq -n --arg body "$body" '{body: $body}')
+
+          existing=""
+          page=1
+          while [ -z "$existing" ]; do
+            comments=$(gh_api "$api/issues/$PR/comments?per_page=100&page=$page")
+            [ "$(jq length <<< "$comments")" -gt 0 ] || break
+            existing=$(jq -r --arg m "$MARKER" \
+              '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith($m))) | .id][0] // empty' \
+              <<< "$comments")
+            page=$((page + 1))
+          done
+
+          if [ -n "$existing" ]; then
+            gh_api -X PATCH "$api/issues/comments/$existing" -d "$payload" > /dev/null
+            echo "updated comment $existing"
+          else
+            gh_api -X POST "$api/issues/$PR/comments" -d "$payload" > /dev/null
+            echo "posted new comment"
+          fi
 
       - name: Summary
         env:
