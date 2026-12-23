@@ -22,7 +22,10 @@ export async function loadLoginBannerConfig(
       title.value = data.value.title || "";
     }
   } catch (error) {
-    console.error("Failed to load login banner config", error);
+    clientLogger.error({
+      service: "banner",
+      message: `Failed to load login banner config: ${error}`,
+    });
     notificationStore.addNotification({
       type: "error",
       message: "Failed to load login banner settings",
@@ -55,7 +58,10 @@ export async function saveLoginBannerConfig(
       message: "Login banner settings saved",
     });
   } catch (error) {
-    console.error("Failed to save login banner config", error);
+    clientLogger.error({
+      service: "banner",
+      message: `Failed to save login banner config: ${error}`,
+    });
     notificationStore.addNotification({
       type: "error",
       message: "Failed to save login banner settings",

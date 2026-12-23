@@ -1211,7 +1211,7 @@
   />
 </template>
 
-<script setup>
+<script setup lang="ts">
 import {
   PlusIcon,
   EllipsisVerticalIcon,
@@ -1249,7 +1249,10 @@ import inflection from "inflection";
 import { DateTime } from "luxon";
 import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
 import { useAliasStore } from "~/stores/AliasStorage";
+import { useNotificationStore } from "~/stores/NotificationStore";
 import { compareInstantsUnreadableLast } from "~/utils/instantSort";
+const notificationStore = useNotificationStore();
+const MIGRATION_SUMMARY_TIMEOUT_MS = 15000;
 const aliasStore = useAliasStore();
 const route = useRoute();
 const router = useRouter();
@@ -1617,8 +1620,6 @@ function uniqueCompany(id, name, parentId) {
     } else {
       addBreadcrumb({ name, tierId: id, parentId });
     }
-  } else {
-    console.log("Not unique ID");
   }
 }
 
@@ -1827,11 +1828,24 @@ async function warningConfirm() {
 }
 
 async function changeStigLibrary() {
-  await $fetch("/api/boundaries/changeStigLibrary", {
+  const result = await $fetch("/api/boundaries/changeStigLibrary", {
     method: "POST",
     body: { BoundaryId: editId.value, StigLibraryId: editData.value.StigLibraryId },
   });
-  await editBoundary(editData.value);
+  const saved = await editBoundary(editData.value);
+  const outcome = saved
+    ? "STIG migration completed successfully."
+    : "STIG migration completed, but saving the boundary failed. Save the boundary again to finish.";
+  const message =
+    `${outcome} Migrated: ${result.migrated} items with migrated data. ` +
+    `Note: Of those migrated items, ${result.vulnOnly} items were matched only by vuln_num. ` +
+    `${result.unmatched} items were unmatched and ${result.obsolete} items are obsolete. ` +
+    `${result.skipped} items were skipped because the target already had data, which was kept.`;
+  notificationStore.addNotification({
+    type: saved ? "success" : "error",
+    message,
+    minTimeout: MIGRATION_SUMMARY_TIMEOUT_MS,
+  });
 }
 
 function showRequestError(err) {
@@ -1841,7 +1855,8 @@ function showRequestError(err) {
   setTimeout(() => (showErrorNotification.value = false), 6000);
 }
 
-async function editBoundary(editData) {
+async function editBoundary(editData): Promise<boolean> {
+  let success = true;
   try {
     await $fetch("/api/boundaries/edit", {
       method: "PUT",
@@ -1849,6 +1864,7 @@ async function editBoundary(editData) {
       watch: false,
     });
   } catch (err) {
+    success = false;
     errorObject.value = err;
     showErrorNotification.value = true;
     setTimeout(() => (showErrorNotification.value = false), 6000);
@@ -1856,7 +1872,9 @@ async function editBoundary(editData) {
     updateList(tierId.value);
     addBoundary.value = false;
   }
+  return success;
 }
+
 async function removeBoundary(boundaryId) {
   try {
     loadingMsg.value = `Deleting ${boundaryTerm}`;

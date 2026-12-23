@@ -217,7 +217,14 @@ onBeforeMount(async () => {
       notificationTimeout.value = data.timeout;
     }
   } catch (error) {
-    console.error("Failed to load notification timeout", error);
+    clientLogger.error({
+      service: "config",
+      message: `Failed to load notification timeout: ${error}`,
+    });
+    notificationStore.addNotification({
+      type: "error",
+      message: "Failed to load the notification timeout.",
+    });
   }
 });
 
@@ -254,17 +261,19 @@ async function saveNotificationTimeout() {
   try {
     await notificationStore.setTimeout(notificationTimeout.value);
 
-    console.log("Calling addNotification");
     notificationStore.addNotification({
       type: "success",
       message: "Timeout value saved!",
     });
-  } catch (err) {
+  } catch (error) {
+    clientLogger.error({
+      service: "config",
+      message: `Failed to save notification timeout: ${error}`,
+    });
     notificationStore.addNotification({
       type: "error",
       message: "Failed to save timeout setting.",
     });
-    console.error(err);
   }
 }
 

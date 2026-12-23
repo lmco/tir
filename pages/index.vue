@@ -162,7 +162,7 @@ if (loginBanner.value) {
     loginDisabled.value = true;
   }
 } else if (error.value) {
-  console.error("Failed to load login banner", error.value);
+  clientLogger.error({ service: "banner", message: `Failed to load login banner: ${error.value}` });
 }
 
 const handleConsent = () => {

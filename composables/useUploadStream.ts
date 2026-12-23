@@ -61,7 +61,10 @@ export async function useUploadStream(
         try {
           onMessage(parsed);
         } catch (e) {
-          console.error("Frontend message handler failed:", e);
+          clientLogger.error({
+            service: "upload",
+            message: `Frontend message handler failed: ${e}`,
+          });
         }
         if (parsed.type === "complete") {
           onComplete?.();

@@ -3,11 +3,12 @@ import * as path from "path";
 import { IncomingMessage } from "http";
 import { Transform } from "stream";
 import { pipeline } from "stream/promises";
-import { parseXml, XMLDocument } from "libxmljs";
 import formidable from "formidable";
 import { DateTime } from "luxon";
 import { open } from "yauzl";
+import { MalformedXmlError, validateXml, XmlTooLargeError } from "../../utils/validateXml";
 import { importChecklist, importChecklistV3 } from "../../utils/checklist";
+import { logCklSchemaFindings } from "../../utils/cklSchema";
 import { importXccdf } from "../../utils/xccdf";
 import { System, Boundary, Boundary_User } from "../../../db/models";
 import { ChecklistV3 } from "../../utils/checklist_v3";
@@ -143,11 +144,11 @@ export default defineEventHandler(async (event) => {
               systemId = await createOrFindSystem(systemName, boundaryId);
             }
 
-            const fileData = fs.readFileSync(fileList[j], "utf-8");
+            const fileBuffer = fs.readFileSync(fileList[j]);
 
             if (path.extname(baseFilename) === ".xml") {
-              if (verifyXccdf(fileData)) {
-                await importXccdf(fileData, systemId);
+              if (verifyXccdf(fileBuffer, baseFilename)) {
+                await importXccdf(fileBuffer.toString("utf-8"), systemId);
                 await updateSystemLastUpdate([systemId]);
               }
             }
@@ -160,16 +161,17 @@ export default defineEventHandler(async (event) => {
                 });
               }
 
-              await importNessus(fileData, nessusMatches[i]);
+              await importNessus(fileBuffer.toString("utf-8"), nessusMatches[i]);
               await updateSystemLastUpdate(nessusMatches[i].map((match) => match.SystemId));
             }
 
             if (path.extname(baseFilename) === ".ckl") {
-              await importChecklist(fileData, systemId);
+              logCklSchemaFindings(fileBuffer, baseFilename);
+              await importChecklist(fileBuffer.toString("utf-8"), systemId);
             }
 
             if (path.extname(baseFilename) === ".cklb") {
-              const checklistData: ChecklistV3 = JSON.parse(fileData);
+              const checklistData: ChecklistV3 = JSON.parse(fileBuffer.toString("utf-8"));
               await importChecklistV3(checklistData, systemId);
             }
           }
@@ -188,37 +190,31 @@ export default defineEventHandler(async (event) => {
   }
 });
 
-const verifyXccdf = (xmlData: string): boolean => {
-  const xsdData = fs.readFileSync("./lib/schema/xccdf_1.2.xsd", "utf8");
-  let xmlDoc;
+const verifyXccdf = (xmlData: Buffer, fileName: string): boolean => {
   try {
-    xmlDoc = parseXml(xmlData);
-  } catch (error) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: `Error parsing XML file.`,
-    });
-  }
-
-  const xsdDoc: XMLDocument = parseXml(xsdData, { baseUrl: "./lib/schema/" });
-
-  try {
-    const validationResult = xmlDoc.validate(xsdDoc);
-
-    if (typeof validationResult === "boolean") {
-      if (validationResult) {
-        console.log("XML is valid according to the XSD.");
-        return true;
-      } else {
-        console.error("XML is invalid according to the XSD:");
-        xmlDoc.validationErrors.forEach((error: any) => console.error(error));
-      }
+    const { valid, errors } = validateXml(xmlData, "xccdf_1.2.xsd");
+    if (!valid) {
+      console.error("XML is invalid according to the XSD:");
+      errors.forEach((error) => console.error(error));
     }
+    return valid;
   } catch (error) {
-    console.error("Error during validation:", error);
+    if (error instanceof XmlTooLargeError) {
+      console.error(error.message);
+      throw createError({ statusCode: 413, statusMessage: error.message });
+    }
+    if (error instanceof MalformedXmlError) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: `Error parsing XML file.`,
+      });
+    }
+    logger.error({
+      service: "SchemaValidation",
+      message: `Unable to validate ${fileName}: ${error}`,
+    });
     return false;
   }
-  return false;
 };
 const processZip = async (zipFile: string, outputPath: string): Promise<string[]> => {
   if (!fs.existsSync(outputPath)) {

@@ -156,31 +156,39 @@ export async function createControlRecords(BoundaryId: number, controlRev: strin
     ],
   });
 
-  const existingRecords = await ControlRecord.findAll({
-    where: { BoundaryId, ControlRevisionId: revision.id },
-    attributes: ["id", "ControlFamilyId"],
-  });
-  const existingRecordMap = new Map(existingRecords.map((r) => [r.ControlFamilyId, r.id]));
-
-  const newRecords: NewRecord[] = [];
-  const newItems: NewItem[] = [];
-
-  for (const family of controlFamilies) {
-    const recordId = existingRecordMap.get(family.id);
-    if (!recordId) {
-      newRecords.push({
-        BoundaryId,
-        ControlFamilyId: family.id,
-        ControlRevisionId: revision.id,
-        lastUpdate: now,
-        creationDate: now,
-      });
-    }
-  }
-  const newFamilyIds = new Set(newRecords.map((record) => record.ControlFamilyId));
-
   try {
     await sequelize.transaction(async (t) => {
+      // Postgres: overlapping calls for one boundary wait here, so the second
+      // sees the first one's records. SQLite serializes through IMMEDIATE.
+      await Boundary.findByPk(BoundaryId, {
+        attributes: ["id"],
+        transaction: t,
+        lock: t.LOCK.UPDATE,
+      });
+      const existingRecords = await ControlRecord.findAll({
+        where: { BoundaryId, ControlRevisionId: revision.id },
+        attributes: ["id", "ControlFamilyId"],
+        transaction: t,
+      });
+      const existingRecordMap = new Map(existingRecords.map((r) => [r.ControlFamilyId, r.id]));
+
+      const newRecords: NewRecord[] = [];
+      const newItems: NewItem[] = [];
+
+      for (const family of controlFamilies) {
+        const recordId = existingRecordMap.get(family.id);
+        if (!recordId) {
+          newRecords.push({
+            BoundaryId,
+            ControlFamilyId: family.id,
+            ControlRevisionId: revision.id,
+            lastUpdate: now,
+            creationDate: now,
+          });
+        }
+      }
+      const newFamilyIds = new Set(newRecords.map((record) => record.ControlFamilyId));
+
       let insertedRecords: InsertedControlRecord[] = [];
       if (newRecords.length > 0) {
         insertedRecords = await ControlRecord.bulkCreate(newRecords, {
@@ -240,6 +248,22 @@ export async function createControlRecords(BoundaryId: number, controlRev: strin
       statusMessage: `Failed to create control records for boundary ${BoundaryId} rev ${revName}`,
     });
   }
+}
+
+export async function createControlRecordsForPolicyDocument(
+  BoundaryId: number,
+  policyDocumentId: unknown,
+) {
+  const id = Number(policyDocumentId);
+  if (!Number.isInteger(id)) return;
+  const policyDocument = await PolicyDocument.findByPk(id, { attributes: ["version"] });
+  if (!policyDocument) return;
+  const importedRevision = await ControlRevision.findOne({
+    where: { name: `rev${policyDocument.version}`, importComplete: true },
+    attributes: ["id"],
+  });
+  if (!importedRevision) return;
+  await createControlRecords(BoundaryId, policyDocument.version);
 }
 
 function getBaseFields(item: any): BaseFields {

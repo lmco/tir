@@ -264,7 +264,7 @@
     <div v-else class="flex min-h-full items-center justify-center">
       <p>Loading...</p>
     </div>
-    <Notifications />
+    <Notifications class="fixed z-50" />
   </div>
 </template>
 
@@ -384,7 +384,7 @@ const navigation = computed(() => {
 
     return items.filter((item) => !item.adminReq || isAdmin.value);
   } catch (error) {
-    console.error("Navigation error:", error);
+    clientLogger.error({ service: "nav", message: `Navigation error: ${error}` });
     return [];
   }
 });
@@ -468,24 +468,29 @@ const markAsRead = async (alertId) => {
     });
     const responseData = await response.json();
     if (!responseData.success) {
-      console.error("Failed to mark alert as read");
+      clientLogger.error({ service: "alerts", message: "Failed to mark alert as read" });
+      alertsStore.reportError("Could not mark the alert as read", responseData);
+      return false;
     }
+    return true;
   } catch (error) {
-    console.error("Error:", error);
+    clientLogger.error({ service: "alerts", message: `Failed to mark alert as read: ${error}` });
+    alertsStore.reportError("Could not mark the alert as read", error);
+    return false;
   }
 };
 
 const resetInput = async (alert) => {
   event.stopPropagation();
   const alertId = alert.id;
-  await markAsRead(alertId);
+  if (!(await markAsRead(alertId))) return;
   const alertIndex = currentAlert.value.findIndex((a) => a.id === alertId);
-  if (alertIndex !== -1) {
-    currentAlert.value[alertIndex].TirNotifications_Users[0].read = true;
-    currentAlert.value = [...currentAlert.value];
-  } else {
-    console.error("Alert not found in currentAlert.value");
+  if (alertIndex === -1) {
+    clientLogger.error({ service: "alerts", message: "Alert not found in currentAlert.value" });
+    return;
   }
+  currentAlert.value[alertIndex].TirNotifications_Users[0].read = true;
+  currentAlert.value = [...currentAlert.value];
 };
 
 const deleteTheAlert = async (alertId) => {
@@ -499,11 +504,13 @@ const deleteTheAlert = async (alertId) => {
     });
     const responseData = await response.json();
     if (!responseData.success) {
-      console.error("Alert was NOT deleted..");
+      clientLogger.error({ service: "alerts", message: "Alert was not deleted" });
+      alertsStore.reportError("Could not delete the alert", responseData);
       currentAlert.value = prevAlert;
     }
   } catch (error) {
-    console.error("Error: ", error);
+    clientLogger.error({ service: "alerts", message: `Alert was not deleted: ${error}` });
+    alertsStore.reportError("Could not delete the alert", error);
     currentAlert.value = prevAlert;
   }
 };
@@ -534,7 +541,8 @@ async function logoutUser() {
     router.push("/");
 
   } catch (error) {
-    console.error("Logout error:", error);
+    clientLogger.error({ service: "auth", message: `Logout error: ${error}` });
+    alertsStore.reportError("Sign out failed", error);
   }
 }
 </script>

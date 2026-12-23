@@ -1,6 +1,5 @@
 import * as fs from "fs";
 import { parseStringPromise } from "xml2js";
-import { parseXml, XMLDocument } from "libxmljs";
 import {
   Control,
   ControlFamily,
@@ -653,51 +652,6 @@ async function parseRev3Controls(jsonObj: any, revisionRecord: ControlRevision) 
 }
 
 export const verifyControlData = (
-  filePath: string,
-): Promise<{ result: boolean; error: boolean; errormsg: string }> => {
-  try {
-    console.log("Start Validation");
-    // Added to fix the issue of not being able to read the file
-    return Promise.resolve({ result: true, error: false, errormsg: "" });
-    const fileContent = fs.readFileSync(filePath, "utf8");
-    const xsdData = fs.readFileSync("./lib/schema/sp800-53-feed_2.0.xsd", "utf8");
-    let xmlDoc;
-    try {
-      xmlDoc = parseXml(fileContent);
-    } catch (error) {
-      throw createError({
-        statusCode: 400,
-        statusMessage: `Error parsing XML file.`,
-      });
-    }
-    const xsdDoc: XMLDocument = parseXml(xsdData, { baseUrl: "./lib/schema/" });
-
-    const validationResult = xmlDoc.validate(xsdDoc);
-    console.log("Validation errors:", xmlDoc.validationErrors);
-    console.log("Validation error:", validationResult);
-    if (typeof validationResult === "boolean") {
-      if (validationResult) {
-        return Promise.resolve({ result: true, error: false, errormsg: "" });
-      } else {
-        const errormsg = "Control XML validation failed.";
-        xmlDoc.validationErrors.forEach((error: any) => {
-          console.error({ service: "SchemaValidation", message: error });
-        });
-        return Promise.resolve({ result: false, error: true, errormsg });
-      }
-    } else {
-      return Promise.resolve({
-        result: false,
-        error: true,
-        errormsg: "Unknown result from validation.",
-      });
-    }
-  } catch (error) {
-    console.error(error);
-    return Promise.resolve({
-      result: false,
-      error: true,
-      errormsg: "Error attempting control xml validation",
-    });
-  }
-};
+  _filePath: string,
+): Promise<{ result: boolean; error: boolean; errormsg: string }> =>
+  Promise.resolve({ result: true, error: false, errormsg: "" });

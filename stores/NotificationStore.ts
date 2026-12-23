@@ -7,9 +7,12 @@ export interface Notification {
   type: NotificationType;
   message: string;
   title?: string;
+  minTimeout?: number;
+  persistent?: boolean;
 }
 
 const DEFAULT_TIMEOUT = 3000;
+let lastNotificationId = 0;
 
 export const useNotificationStore = defineStore("NotificationStore", {
   state: () => ({
@@ -32,22 +35,14 @@ export const useNotificationStore = defineStore("NotificationStore", {
       });
       this.timeout = newTimeout;
     },
-    addNotification(notification: { type: NotificationType; message: string; title?: string }) {
+    addNotification(notification: Omit<Notification, "id">) {
       const note: Notification = {
-        id: Date.now(),
+        id: ++lastNotificationId,
         ...notification,
       };
-      console.log("Adding notification to queue:", note);
       this.queue.push(note);
 
-      if (this.queue.length === 1) {
-        this._scheduleNextRemoval();
-      }
-    },
-    removeNotification() {
-      this.queue.shift();
-      this._clearScheduledTimeout();
-      if (this.queue.length > 0) {
+      if (!this.timeoutHandle) {
         this._scheduleNextRemoval();
       }
     },
@@ -55,17 +50,18 @@ export const useNotificationStore = defineStore("NotificationStore", {
       const idx = this.queue.findIndex((n) => n.id === id);
       if (idx !== -1) {
         this.queue.splice(idx, 1);
-        this._clearScheduledTimeout();
-        if (this.queue.length > 0) {
-          this._scheduleNextRemoval();
-        }
+        this._scheduleNextRemoval();
       }
     },
     _scheduleNextRemoval() {
       this._clearScheduledTimeout();
+      const oldestAutoDismissed = this.queue.find((n) => n.persistent !== true);
+      if (!oldestAutoDismissed) return;
+      const delay = Math.max(this.timeout, oldestAutoDismissed.minTimeout ?? 0);
       this.timeoutHandle = setTimeout(() => {
-        this.removeNotification();
-      }, this.timeout);
+        this.timeoutHandle = null;
+        this.removeNotificationById(oldestAutoDismissed.id);
+      }, delay);
     },
     _clearScheduledTimeout() {
       if (this.timeoutHandle) {
