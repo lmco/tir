@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Tier } from "../../../db/models";
+import { Boundary, Tier } from "../../../db/models";
 import { parseOrThrow } from "~/server/utils/apiValidation";
 
 const ADMIN_ROLE_ID = 1;
@@ -29,8 +29,15 @@ export default defineEventHandler(async (event) => {
   const subTiers = await Tier.findAll({ where: { parentId: id } });
   if (subTiers.length > 0) {
     throw createError({
-      statusCode: 401,
+      statusCode: 409,
       statusMessage: "Please remove any Companies nested within the one you are trying to delete.",
+    });
+  }
+  const boundaryCount = await Boundary.count({ where: { TierId: id } });
+  if (boundaryCount > 0) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: "Please remove any Boundaries within the Company you are trying to delete.",
     });
   }
 

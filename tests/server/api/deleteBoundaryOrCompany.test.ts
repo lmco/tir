@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-const { userCheck, boundaryFindByPk, tierFindByPk, tierFindAll, destroy } = vi.hoisted(() => ({
-  userCheck: vi.fn(),
-  boundaryFindByPk: vi.fn(),
-  tierFindByPk: vi.fn(),
-  tierFindAll: vi.fn(),
-  destroy: vi.fn(),
-}));
+const { userCheck, boundaryFindByPk, boundaryCount, tierFindByPk, tierFindAll, destroy } =
+  vi.hoisted(() => ({
+    userCheck: vi.fn(),
+    boundaryFindByPk: vi.fn(),
+    boundaryCount: vi.fn(),
+    tierFindByPk: vi.fn(),
+    tierFindAll: vi.fn(),
+    destroy: vi.fn(),
+  }));
 vi.mock("~/db/models", () => ({
-  Boundary: { findByPk: boundaryFindByPk },
+  Boundary: { findByPk: boundaryFindByPk, count: boundaryCount },
   Tier: { findByPk: tierFindByPk, findAll: tierFindAll },
 }));
 
@@ -27,6 +29,7 @@ beforeEach(() => {
   boundaryFindByPk.mockResolvedValue({ id: 5, name: "Enclave", destroy });
   tierFindByPk.mockResolvedValue({ id: 5, name: "Company", destroy });
   tierFindAll.mockResolvedValue([]);
+  boundaryCount.mockResolvedValue(0);
 });
 
 afterEach(() => {
@@ -102,6 +105,49 @@ describe.each(endpoints)("$name", ({ load, asMember }) => {
       data: { code: "VALIDATION_ERROR" },
     });
     expect(userCheck).not.toHaveBeenCalled();
+    expect(destroy).not.toHaveBeenCalled();
+  });
+});
+
+describe("company remove refusals", () => {
+  const removeAs = async (checkResult: Record<string, unknown>) => {
+    userCheck.mockResolvedValue({ user: { email: "someone@tir.local" }, ...checkResult });
+    const { default: handler } = await import("~/server/api/tiers/remove.post");
+    return handler({ body: { id: 5 } } as never);
+  };
+  const callers = [
+    ["the Owner", { UserRoleId: USER, TierRoleId: memberRoles.Owner }],
+    ["an Admin", { UserRoleId: ADMIN }],
+  ] as const;
+
+  test.each(callers)(
+    "%s is refused with 409 while the company has a boundary and nothing is deleted",
+    async (_caller, checkResult) => {
+      boundaryCount.mockResolvedValue(1);
+
+      await expect(removeAs(checkResult)).rejects.toMatchObject({
+        statusCode: 409,
+        statusMessage: "Please remove any Boundaries within the Company you are trying to delete.",
+      });
+      expect(boundaryCount).toHaveBeenCalledWith({ where: { TierId: 5 } });
+      expect(destroy).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each(callers)(
+    "%s deletes once the company has no boundary",
+    async (_caller, checkResult) => {
+      boundaryCount.mockResolvedValue(0);
+
+      await expect(removeAs(checkResult)).resolves.toEqual({ success: 1 });
+      expect(destroy).toHaveBeenCalledOnce();
+    },
+  );
+
+  test("a company with a sub-company is refused with 409 and nothing is deleted", async () => {
+    tierFindAll.mockResolvedValue([{ id: 6 }]);
+
+    await expect(removeAs({ UserRoleId: ADMIN })).rejects.toMatchObject({ statusCode: 409 });
     expect(destroy).not.toHaveBeenCalled();
   });
 });
