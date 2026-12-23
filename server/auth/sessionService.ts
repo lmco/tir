@@ -136,7 +136,7 @@ export class SessionService {
     }
     return session;
   }
-  
+
   async destroySession(id: string) {
     await Session.destroy({ where: { id } });
   }
