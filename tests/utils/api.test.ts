@@ -159,6 +159,48 @@ describe("apiRequest", () => {
     const [note] = useNotificationStore().queue;
     expect(note).toMatchObject({ message: "boom", persistent: true });
   });
+
+  test("keeps an uncoded server error on screen with the request id from the header", async () => {
+    mockFetch(
+      new Response(JSON.stringify({ statusCode: 500, message: "Workbook failed." }), {
+        status: 500,
+        headers: { "x-request-id": "req-header-1" },
+      }),
+    );
+
+    await expect(apiRequest({ url: "/x" })).rejects.toThrow("status 500");
+
+    expect(useNotificationStore().queue[0]).toMatchObject({
+      title: "An Error Occurred",
+      message: "Workbook failed. Request ID: req-header-1",
+      persistent: true,
+    });
+  });
+
+  test("uses the header request id when a coded server error has none in the body", async () => {
+    const response = apiError(500, { code: "INTERNAL_ERROR", message: "boom" });
+    response.headers.set("x-request-id", "req-header-2");
+    mockFetch(response);
+
+    await expect(apiRequest({ url: "/x" })).rejects.toThrow("status 500");
+
+    expect(useNotificationStore().queue[0].message).toBe("Request ID: req-header-2");
+  });
+
+  test("leaves a client error without a request id even when the header has one", async () => {
+    mockFetch(
+      new Response(JSON.stringify({ statusCode: 400, message: "BoundaryId required." }), {
+        status: 400,
+        headers: { "x-request-id": "req-header-3" },
+      }),
+    );
+
+    await expect(apiRequest({ url: "/x" })).rejects.toThrow("status 400");
+
+    const [note] = useNotificationStore().queue;
+    expect(note.message).toBe("BoundaryId required.");
+    expect(note.persistent).toBe(false);
+  });
 });
 
 describe("readErrorBody", () => {
