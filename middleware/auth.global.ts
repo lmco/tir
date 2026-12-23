@@ -13,8 +13,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   useState("currentUser").value = user ?? null;
 
-  if (to.fullPath.startsWith("/administration")) {
-    if (!user?.UserRole?.name?.toUpperCase().includes("ADMIN")) {
+  if (user && to.fullPath.startsWith("/administration")) {
+    if (!user.UserRole?.name?.toUpperCase().includes("ADMIN")) {
       return abortNavigation("Insufficient permissions.");
     }
   }
