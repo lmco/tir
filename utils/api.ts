@@ -84,6 +84,7 @@ async function apiRequest(params: ApiRequestParams): Promise<Response> {
         : response.statusText || `Request failed (${response.status}).`);
     const requestId = data?.requestId ?? response.headers.get("x-request-id") ?? undefined;
     const isServerError = response.status >= 500;
+    const withRequestId = requestId ? `${message} Request ID: ${requestId}` : message;
     switch (data?.code) {
       case "VALIDATION_ERROR":
         notificationStore.addNotification({
@@ -124,7 +125,7 @@ async function apiRequest(params: ApiRequestParams): Promise<Response> {
         notificationStore.addNotification({
           type: "error",
           title: "Internal Error",
-          message: requestId ? `Request ID: ${requestId}` : message,
+          message: withRequestId,
           persistent: true,
         });
         break;
@@ -132,7 +133,7 @@ async function apiRequest(params: ApiRequestParams): Promise<Response> {
         notificationStore.addNotification({
           type: "error",
           title: "Upstream Error",
-          message: requestId ? `Request ID: ${requestId}` : message,
+          message: withRequestId,
           persistent: true,
         });
         break;
@@ -140,7 +141,7 @@ async function apiRequest(params: ApiRequestParams): Promise<Response> {
         notificationStore.addNotification({
           type: "error",
           title: "An Error Occurred",
-          message: isServerError && requestId ? `${message} Request ID: ${requestId}` : message,
+          message: isServerError ? withRequestId : message,
           persistent: isServerError && Boolean(requestId),
         });
         break;

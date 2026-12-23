@@ -95,7 +95,7 @@ describe("apiRequest", () => {
     const [note] = useNotificationStore().queue;
     expect(note).toMatchObject({
       title: "Internal Error",
-      message: "Request ID: req-123",
+      message: "boom Request ID: req-123",
       persistent: true,
     });
   });
@@ -184,7 +184,7 @@ describe("apiRequest", () => {
 
     await expect(apiRequest({ url: "/x" })).rejects.toThrow("status 500");
 
-    expect(useNotificationStore().queue[0].message).toBe("Request ID: req-header-2");
+    expect(useNotificationStore().queue[0].message).toBe("boom Request ID: req-header-2");
   });
 
   test("leaves a client error without a request id even when the header has one", async () => {
