@@ -46,10 +46,6 @@ export const useNotificationStore = defineStore("NotificationStore", {
         this._scheduleNextRemoval();
       }
     },
-    removeNotification() {
-      this.queue.shift();
-      this._scheduleNextRemoval();
-    },
     removeNotificationById(id: number) {
       const idx = this.queue.findIndex((n) => n.id === id);
       if (idx !== -1) {
