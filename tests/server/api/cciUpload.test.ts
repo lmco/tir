@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createApp, defineEventHandler, toNodeListener } from "h3";
 import { expect, test, vi } from "vitest";
 
-vi.mock("~/server/utils/permissionCheck", () => ({ userCheck: () => Promise.resolve({}) }));
+vi.mock("~/server/utils/permissionCheck", () => ({ requireAdmin: () => Promise.resolve({}) }));
 vi.mock("~/server/utils/cci", () => ({
   verifyCciList: (bytes: Buffer) => ({ error: bytes.toString() !== "<cci_list/>" }),
   importCciList: () => Promise.resolve({ success: true }),

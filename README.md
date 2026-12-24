@@ -112,8 +112,8 @@ only one library import runs at a time.
 
 ### CCI Matrix
 
-Import the DISA CCI list (`U_CCI_List.xml`). The file is validated against
-the CCI schema and imported inside a transaction. On SQLite the import
+Import the DISA CCI list (`U_CCI_List.xml`) from an Admin account. The file
+is validated against the CCI schema and imported inside a transaction. On SQLite the import
 commits once part-way through, so a failure can leave a list marked
 incomplete; importing the file again resumes it instead of being refused as
 an older list. The response ends as soon as the import completes or is

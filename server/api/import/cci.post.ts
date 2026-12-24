@@ -4,10 +4,10 @@ import * as path from "path";
 import formidable from "formidable";
 import { importCciList, verifyCciList } from "~/server/utils/cci";
 import { createProgressStreamer } from "~/server/utils/progressBar";
-import { userCheck } from "~/server/utils/permissionCheck";
+import { requireAdmin } from "~/server/utils/permissionCheck";
 
 export default defineEventHandler(async (event: H3Event) => {
-  await userCheck(event);
+  await requireAdmin(event);
   const res = event.node.res;
 
   res.setHeader("Content-Type", "application/json");
