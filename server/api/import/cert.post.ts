@@ -3,6 +3,7 @@ import * as path from "path";
 import { IncomingMessage } from "http";
 import * as tar from "tar";
 import formidable from "formidable";
+import { withTempDir } from "../../utils/tempFiles";
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig();
@@ -10,36 +11,31 @@ export default defineEventHandler(async (event) => {
   if (checkResult.UserRoleId === 1) {
     console.log("Starting Upload");
 
-    const body = await proccessNodeRequest(event.node.req);
-
-    const uploadedCaCert = body.caCert;
-    const uploadedSiteCert = body.siteCert;
-
-    const newCaFileName = path.join(config.temp_folder, "ssl_certificate.crt");
-    const newSiteFileName = path.join(config.temp_folder, "ssl_certificate_key.key");
     const certLocation = "/cert_loc";
-    try {
-      if (!fs.existsSync(config.temp_folder)) {
-        fs.mkdirSync(config.temp_folder, { recursive: true });
+    await fs.promises.mkdir(config.temp_folder, { recursive: true }).catch(stagingError);
+    const archiveName = await withTempDir("cert-import", async (dir) => {
+      const body = await proccessNodeRequest(event.node.req, dir);
+      const certName = "ssl_certificate.crt";
+      const keyName = "ssl_certificate_key.key";
+      try {
+        const filename = `${body.caCert[0].newFilename}.tar`;
+        const archivePath = path.parse(path.join(config.temp_folder, certName));
+        fs.renameSync(body.caCert[0].filepath, path.join(dir, certName));
+        fs.renameSync(body.siteCert[0].filepath, path.join(dir, keyName));
+        await tar.c(
+          {
+            file: `${certLocation}/${filename}`,
+            cwd: dir,
+            // Keep the existing archive paths without the random request directory.
+            prefix: archivePath.dir.slice(archivePath.root.length),
+          },
+          [certName, keyName],
+        );
+        return filename;
+      } catch (error) {
+        stagingError(error);
       }
-
-      fs.renameSync(uploadedCaCert[0].filepath, newCaFileName);
-      fs.renameSync(uploadedSiteCert[0].filepath, newSiteFileName);
-      await tar.c(
-        {
-          file: `${certLocation}/${uploadedCaCert[0].newFilename}.tar`,
-        },
-        [`${newCaFileName}`, `${newSiteFileName}`],
-      );
-      fs.rmSync(newCaFileName);
-      fs.rmSync(newSiteFileName);
-    } catch (error) {
-      logger.error("Error Staging Cert directories", error);
-      throw createError({
-        statusCode: 500,
-        statusMessage: "Error Staging Cert directories",
-      });
-    }
+    }, stagingError);
 
     let done = false;
     let count = 0;
@@ -52,7 +48,7 @@ export default defineEventHandler(async (event) => {
         const content = fs.readFileSync(`${certLocation}/cert_response.json`, "utf-8");
         const jsonContent = JSON.parse(content);
 
-        if (jsonContent.filename === `${uploadedCaCert[0].newFilename}.tar`) {
+        if (jsonContent.filename === archiveName) {
           done = true;
         } else if (count === 10) {
           logger.error("Unable to Recieve Cert");
@@ -90,17 +86,28 @@ export default defineEventHandler(async (event) => {
     });
   }
 });
+
+function stagingError(error: unknown): never {
+  logger.error("Error Staging Cert directories", error);
+  throw createError({
+    statusCode: 500,
+    statusMessage: "Error Staging Cert directories",
+  });
+}
+
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
  * @param {import('http').IncomingMessage} req
+ * @param {string} uploadDir
  */
-function proccessNodeRequest(req: IncomingMessage): Promise<Record<string, any>> {
+function proccessNodeRequest(req: IncomingMessage, uploadDir: string): Promise<Record<string, any>> {
   return new Promise((resolve, reject) => {
     /** @see https://github.com/node-formidable/formidable/ */
     const form = formidable({
+      uploadDir,
       multiples: true,
       maxFileSize: 350 * 1024 * 1024,
     });

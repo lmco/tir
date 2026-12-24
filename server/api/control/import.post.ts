@@ -1,8 +1,10 @@
 import * as fs from "fs";
 import * as path from "path";
 import { IncomingMessage } from "http";
+import type { QueryObject } from "ufo";
 import formidable from "formidable";
 import Excel from "exceljs";
+import { withTempDir } from "../../utils/tempFiles";
 
 import {
   CommonControlProvider,
@@ -22,12 +24,7 @@ import {
 } from "../../../db/models";
 
 export default defineEventHandler(async (event) => {
-  const body = await proccessNodeRequest(event.node.req);
   const query = await getQuery(event);
-  const isPreview = false;
-  const config = useRuntimeConfig();
-  const uploadedFiles = Array.isArray(body.file) ? body.file : [body.file];
-  const warnings: { controlNumber: string; field: string; value: any; message: string }[] = [];
   if (query === undefined || query.boundaryId === undefined) {
     return "Must specify boundary ID parameter";
   }
@@ -35,6 +32,16 @@ export default defineEventHandler(async (event) => {
   const checkResult = await userCheck(event, undefined, query.boundaryId?.toString(), undefined);
 
   if (![1, 2, 3].includes(checkResult.BoundaryRoleId)) return;
+
+  await fs.promises.mkdir(useRuntimeConfig().temp_folder, { recursive: true });
+  return withTempDir("control-import", (dir) => importControls(event.node.req, dir, query));
+});
+
+async function importControls(req: IncomingMessage, dir: string, query: QueryObject) {
+  const body = await proccessNodeRequest(req, dir);
+  const isPreview = false;
+  const uploadedFiles = Array.isArray(body.file) ? body.file : [body.file];
+  const warnings: { controlNumber: string; field: string; value: any; message: string }[] = [];
 
   try {
     let totalUpdated = 0;
@@ -106,11 +113,7 @@ export default defineEventHandler(async (event) => {
       if (![".xlsx", ".xlsm"].includes(ext))
         throw new Error(`Unsupported file type: ${file.originalFilename}`);
 
-      const newFileName = path.join(config.temp_folder, file.originalFilename);
-      await fs.promises.mkdir(path.dirname(newFileName), { recursive: true });
-      await fs.promises.rename(file.filepath, newFileName);
-
-      const excelData = await parseExcelFile(newFileName);
+      const excelData = await parseExcelFile(file.filepath);
       const filteredData = excelData.filter((row) =>
         /^[A-Z]{2}-\d+(\(\d+\))?$/.test((row.controlNumber || "").trim()),
       );
@@ -271,7 +274,6 @@ export default defineEventHandler(async (event) => {
         service: "SCTM",
         message: "Processed File",
       });
-      if (fs.existsSync(newFileName)) await fs.promises.unlink(newFileName);
     }
 
     return {
@@ -285,7 +287,7 @@ export default defineEventHandler(async (event) => {
       message: `Error importing file:", ${err}`,
     });
   }
-});
+}
 
 const FIELD_MAP = {
   complianceStatus: "ComplianceStatusId",
@@ -421,10 +423,11 @@ async function parseExcelFile(filePath: string) {
     throw err;
   }
 }
-function proccessNodeRequest(req: IncomingMessage): Promise<Record<string, any>> {
+function proccessNodeRequest(req: IncomingMessage, uploadDir: string): Promise<Record<string, any>> {
   return new Promise((resolve, reject) => {
     /** @see https://github.com/node-formidable/formidable/ */
     const form = formidable({
+      uploadDir,
       multiples: true,
       maxFileSize: 500 * 1024 * 1024,
     });
