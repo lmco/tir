@@ -1,6 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { expect, test } from "vitest";
 import { buildDbConfigFromEnv } from "../../../db/dbConfig.js";
-import { execFileSync } from "node:child_process";
 
 test.each([true, "true", "TRUE"])("uses SQLite with the runtime setting %s", (value) => {
   expect(buildDbConfigFromEnv({ SQLITE: value })).toEqual({
@@ -14,7 +14,7 @@ test("the production preload maps documented variables before Nitro reads them",
     process.execPath,
     [
       "--import",
-      "./db/runtimeEnv.mjs",
+      "./db/runtimeEnv.js",
       "-e",
       "console.log(JSON.stringify([process.env.NUXT_USESQLITE, process.env.NUXT_DATABASE_HOST, process.env.NUXT_SECRET_KEY]))",
     ],
