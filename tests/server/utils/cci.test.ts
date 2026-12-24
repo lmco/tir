@@ -46,6 +46,7 @@ function buildCciList() {
     await new Promise((resolve) => setTimeout(resolve, 5));
     list.id = 42;
   });
+  list.update = vi.fn(async (values: Record<string, unknown>) => Object.assign(list, values));
   return list;
 }
 
@@ -93,6 +94,7 @@ describe("importCciList", () => {
       expect(values.CciListId).toBe(42);
       expect(options).toEqual({ transaction });
     }
+    expect(list.update).toHaveBeenCalledWith({ importComplete: true }, { transaction });
     expect(transaction.commit).toHaveBeenCalledTimes(1);
     expect(transaction.rollback).not.toHaveBeenCalled();
   });

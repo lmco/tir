@@ -35,15 +35,26 @@ const newAccount = {
   password: "Correct-Horse-Battery-9!",
 };
 
-function requestBy(actor: User, body: Record<string, unknown>) {
+async function requestBy(actor: User, body: Record<string, unknown>) {
+  const sessionId = `session-of-${actor.id}`;
+  await db.Session.findOrCreate({
+    where: { id: sessionId },
+    defaults: { id: sessionId, UserId: actor.id, authMethod: "local", expiresAt: "2999-01-01" },
+  });
   const event = {
-    node: { req: { headers: {}, method: "POST", socket: { remoteAddress: "10.0.0.9" } } },
+    node: {
+      req: {
+        headers: { cookie: `tirsession=${sessionId}` },
+        method: "POST",
+        socket: { remoteAddress: "10.0.0.9" },
+      },
+    },
     path: "/api/users/create",
     context: {},
     body,
   } as any;
   vi.stubGlobal("requireSessionUser", () => {
-    setAuditActor(event, actor, { id: "a".repeat(64), authMethod: "local" });
+    setAuditActor(event, actor, { id: sessionId, authMethod: "local" });
     return Promise.resolve({ UserRoleId: actor.UserRoleId, user: actor, credential: "session" });
   });
   return event;
@@ -87,7 +98,7 @@ describe("POST /api/users/create time zone handling", () => {
       { id: 2, name: "America/New_York" },
     ]);
 
-    await createUser(requestBy(admin, newAccount));
+    await createUser(await requestBy(admin, newAccount));
 
     expect(await fry()).toMatchObject({ email: newAccount.email, TimezoneId: 1 });
   });
@@ -98,7 +109,7 @@ describe("POST /api/users/create time zone handling", () => {
       { id: 300, name: "UTC" },
     ]);
 
-    await createUser(requestBy(admin, newAccount));
+    await createUser(await requestBy(admin, newAccount));
 
     expect(await fry()).toMatchObject({ TimezoneId: 300 });
   });
@@ -109,7 +120,7 @@ describe("POST /api/users/create time zone handling", () => {
       { id: 2, name: "America/New_York" },
     ]);
 
-    await createUser(requestBy(admin, { ...newAccount, TimezoneName: "America/New_York" }));
+    await createUser(await requestBy(admin, { ...newAccount, TimezoneName: "America/New_York" }));
 
     expect(await fry()).toMatchObject({ TimezoneId: 2 });
   });
@@ -117,7 +128,7 @@ describe("POST /api/users/create time zone handling", () => {
   test("fails instead of answering as created when no zone can be found", async () => {
     vi.spyOn(Timezone, "findOne").mockResolvedValue(null);
 
-    await expect(createUser(requestBy(admin, newAccount))).rejects.toMatchObject({
+    await expect(createUser(await requestBy(admin, newAccount))).rejects.toMatchObject({
       statusCode: 500,
       statusMessage: "No timezones are available.",
     });
