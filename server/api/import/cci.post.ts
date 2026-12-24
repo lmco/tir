@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import * as fs from "fs";
 import * as path from "path";
 import formidable from "formidable";
@@ -6,7 +7,7 @@ import { createProgressStreamer } from "~/server/utils/progressBar";
 import { userCheck } from "~/server/utils/permissionCheck";
 
 export default defineEventHandler(async (event: H3Event) => {
-  const checkResult = await userCheck(event);
+  await userCheck(event);
   const res = event.node.res;
 
   res.setHeader("Content-Type", "application/json");
@@ -15,38 +16,42 @@ export default defineEventHandler(async (event: H3Event) => {
 
   const streamer = createProgressStreamer(res);
 
-  const form = formidable({ maxFileSize: 50 * 1024 * 1024 }); // 50MB
-  const { fields, files } = await new Promise<any>((resolve, reject) => {
-    form.parse(event.node.req, (err, fields, files) => {
-      if (err) reject(err);
-      else resolve({ fields, files });
-    });
-  });
+  const uploadDir = await fs.promises.mkdtemp(path.join(tmpdir(), "tir-cci-"));
+  try {
+    const form = formidable({ uploadDir, maxFileSize: 50 * 1024 * 1024 });
+    const [, files] = await form.parse(event.node.req);
+    const file = files.file?.[0];
 
-  const file = files.file?.[0] || files.file;
+    if (!file || !file.filepath || path.extname(file.originalFilename ?? "") !== ".xml") {
+      streamer.error("Unsupported file type.");
+      return;
+    }
 
-  if (!file || !file.filepath || path.extname(file.originalFilename) !== ".xml") {
-    streamer.error("Unsupported file type.");
-    return;
+    const fileBuffer = await fs.promises.readFile(file.filepath);
+
+    streamer.status("Verifying XML...");
+    const verify = verifyCciList(fileBuffer);
+
+    if (verify.error) {
+      streamer.error("Schema validation failed.");
+      return;
+    }
+
+    const result = await importCciList(fileBuffer.toString("utf-8"), streamer);
+
+    if (!result.success) {
+      streamer.error(result.error ?? "Import failed.");
+      return;
+    }
+
+    streamer.status("Completed import.");
+    streamer.complete();
+  } catch (error) {
+    if (!res.headersSent) throw error;
+    logger.error({ service: "CCI", message: String(error) });
+    streamer.error("Import failed.");
+  } finally {
+    if (res.headersSent) streamer.finish();
+    await fs.promises.rm(uploadDir, { recursive: true, force: true });
   }
-
-  const fileBuffer = fs.readFileSync(file.filepath);
-
-  streamer.status("Verifying XML...");
-  const verify = verifyCciList(fileBuffer);
-
-  if (verify.error) {
-    streamer.error("Schema validation failed.");
-    return;
-  }
-
-  const result = await importCciList(fileBuffer.toString("utf-8"), streamer);
-
-  if (!result.success) {
-    streamer.error(result.error ?? "Import failed.");
-    return;
-  }
-
-  streamer.status("Completed import.");
-  streamer.complete();
 });
