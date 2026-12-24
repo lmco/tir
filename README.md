@@ -93,10 +93,11 @@ npm start
 
 `npm start` runs `node --import ./db/runtimeEnv.js .output/server/index.mjs`.
 Nitro reads its `NUXT_*` settings while the server module loads, before any
-plugin runs, so `db/runtimeEnv.js` copies `SQLITE`, `DATABASE_*` and
-`SECRET_KEY` into those names first. The server and the database CLI
-(`npm run dbinit`) then read the same configuration. The Docker image starts
-the same way.
+plugin runs, so `db/runtimeEnv.js` loads `.env` from the working directory
+when there is one, with variables already in the environment taking
+precedence, and copies `SQLITE`, `DATABASE_*` and `SECRET_KEY` into those
+names first. The server and the database CLI (`npm run dbinit`) then read the
+same configuration. The Docker image starts the same way.
 
 ## Load reference data
 

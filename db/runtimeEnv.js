@@ -1,5 +1,8 @@
+import { loadDotEnv } from "./env.js";
+
 // Nitro reads NUXT_* settings during module initialization, before plugins run.
 // Keep the server and the database CLI on the same runtime configuration.
+loadDotEnv();
 for (const name of [
   "SQLITE",
   "DATABASE_URL",

@@ -1,4 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { expect, test } from "vitest";
 import { buildDbConfigFromEnv } from "../../../db/dbConfig.js";
 
@@ -24,4 +27,26 @@ test("the production preload maps documented variables before Nitro reads them",
     },
   );
   expect(JSON.parse(output)).toEqual(["false", "test-db", "test-only"]);
+});
+
+test("the production preload reads .env like the database CLI, with the environment winning", () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), "tir-runtime-env-"));
+  writeFileSync(path.join(cwd, ".env"), "DATABASE_HOST=from-dotenv\nDATABASE_NAME=from-dotenv\n");
+  const env = { ...process.env, DATABASE_HOST: "from-environment" };
+  delete env.DATABASE_NAME;
+  try {
+    const output = execFileSync(
+      process.execPath,
+      [
+        "--import",
+        path.resolve("db/runtimeEnv.js"),
+        "-e",
+        "console.log(JSON.stringify([process.env.NUXT_DATABASE_HOST, process.env.NUXT_DATABASE_NAME]))",
+      ],
+      { cwd, env, encoding: "utf8" },
+    );
+    expect(JSON.parse(output)).toEqual(["from-environment", "from-dotenv"]);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
