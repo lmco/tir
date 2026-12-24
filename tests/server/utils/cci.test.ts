@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { importCciList } from "../../../server/utils/cci";
 
 const models = vi.hoisted(() => ({
-  CciList: { findOne: vi.fn(), findOrBuild: vi.fn() },
+  CciList: { findOne: vi.fn(), build: vi.fn() },
   CciItem: { findAll: vi.fn(), upsert: vi.fn() },
   CciReference: { findAll: vi.fn(), create: vi.fn() },
   PolicyDocument: { findAll: vi.fn(), create: vi.fn() },
@@ -65,7 +65,7 @@ describe("importCciList", () => {
 
     list = buildCciList();
     models.CciList.findOne.mockResolvedValue(null);
-    models.CciList.findOrBuild.mockResolvedValueOnce([list, false]);
+    models.CciList.build.mockReturnValue(list);
     models.CciItem.findAll.mockResolvedValue([]);
     models.PolicyDocument.findAll.mockResolvedValue([]);
     models.CciReference.findAll.mockResolvedValue([]);
@@ -93,7 +93,11 @@ describe("importCciList", () => {
       expect(values.CciListId).toBe(42);
       expect(options).toEqual({ transaction });
     }
-    expect(list.update).toHaveBeenCalledWith({ importComplete: true }, { transaction });
+    expect(list.update).toHaveBeenCalledWith(
+      { importComplete: true, lastUpdate: expect.any(String) },
+      { transaction },
+    );
+    expect(list.lastUpdate).toEqual(expect.any(String));
     expect(transaction.commit).toHaveBeenCalledTimes(1);
     expect(transaction.rollback).not.toHaveBeenCalled();
   });
@@ -122,28 +126,35 @@ describe("importCciList", () => {
     expect(transaction.commit).not.toHaveBeenCalled();
   });
 
-  test("refuses an older list than the one already imported", async () => {
-    models.CciList.findOne.mockReset();
-    models.CciList.findOne.mockResolvedValueOnce({ ...list, importComplete: true });
+  test.each([
+    ["a newer list exists", { publishdate: "2025-02-01", importComplete: false }],
+    ["the same list is already complete", { publishdate: "2025-01-23", importComplete: true }],
+  ])("refuses the upload when %s", async (_, existing) => {
+    models.CciList.findOne.mockResolvedValue({ ...list, ...existing });
 
     const result = await importCciList(xml, streamer);
 
     expect(result).toEqual({ success: false, error: "Newer CCIList already imported." });
     expect(list.save).not.toHaveBeenCalled();
-    expect(models.CciList.findOrBuild).not.toHaveBeenCalled();
+    expect(models.CciList.build).not.toHaveBeenCalled();
   });
 
-  test("resumes a list that an earlier import left incomplete", async () => {
-    models.CciList.findOne.mockReset();
-    models.CciList.findOrBuild.mockReset();
-    list.importComplete = false;
-    models.CciList.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(list);
+  test.each([
+    ["resumes the same list left incomplete", "2025-01-23"],
+    ["replaces an older list", "2024-11-01"],
+  ])("%s instead of building a new row", async (_, publishdate) => {
+    Object.assign(list, { publishdate, importComplete: false });
+    models.CciList.findOne.mockResolvedValue(list);
 
     const result = await importCciList(xml, streamer);
 
     expect(result).toEqual({ success: true, error: "" });
-    expect(models.CciList.findOrBuild).not.toHaveBeenCalled();
+    expect(models.CciList.build).not.toHaveBeenCalled();
+    expect(list.publishdate).toBe("2025-01-23");
     expect(list.save).toHaveBeenCalledWith({ transaction });
-    expect(list.update).toHaveBeenCalledWith({ importComplete: true }, { transaction });
+    expect(list.update).toHaveBeenCalledWith(
+      { importComplete: true, lastUpdate: expect.any(String) },
+      { transaction },
+    );
   });
 });

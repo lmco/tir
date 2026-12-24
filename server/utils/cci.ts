@@ -1,5 +1,5 @@
 import { parseStringPromise } from "xml2js";
-import { Transaction, Op } from "sequelize";
+import { Transaction } from "sequelize";
 import { asList } from "../../lib/checklistFields";
 import { CciList, CciItem, CciReference, PolicyDocument } from "../../db/models";
 import {
@@ -20,21 +20,18 @@ export const importCciList = async (
 
   const cciListDate = jsonObj.cci_list.metadata.publishdate;
 
-  const completeNewerList = await CciList.findOne({
-    where: { publishdate: { [Op.gte]: cciListDate }, importComplete: true },
-  });
-  if (completeNewerList) {
+  const newestList = await CciList.findOne({ order: [["publishdate", "DESC"]] });
+  const newerListExists = newestList && newestList.publishdate > cciListDate;
+  const sameListComplete = newestList && newestList.publishdate === cciListDate && newestList.importComplete;
+  if (newerListExists || sameListComplete) {
     return { success: false, error: "Newer CCIList already imported." };
   }
 
-  const incompleteList = await CciList.findOne({ where: { importComplete: false } });
-  const newCciList =
-    incompleteList ??
-    (await CciList.findOrBuild({ where: { publishdate: { [Op.lt]: cciListDate } } }))[0];
-
+  const newCciList = newestList ?? CciList.build();
   newCciList.publishdate = cciListDate;
   newCciList.version = jsonObj.cci_list.metadata.version;
   newCciList.importComplete = false;
+  newCciList.lastUpdate = new Date().toISOString();
   let cciImportTransaction = await sequelize.transaction({ type: Transaction.TYPES.IMMEDIATE });
 
   try {
@@ -165,7 +162,7 @@ export const importCciList = async (
       }
     }
 
-    await newCciList.update({ importComplete: true }, { transaction: cciImportTransaction });
+    await newCciList.update({ importComplete: true, lastUpdate: new Date().toISOString() }, { transaction: cciImportTransaction });
     await cciImportTransaction.commit();
 
     return { success: true, error: "" };
