@@ -147,17 +147,25 @@ describe.each(kinds)("$kind members", ({ kind, load, loadEdit, membership, creat
     expect(await rolesOn(entityId)).toEqual({ [people.owner]: OWNER, [people.coOwner]: CO_OWNER });
   });
 
-  test("refuses a Co-owner who adds a member as Owner", async () => {
-    const entityId = await ownedEntity();
+  test.each(["owner", "admin", "coOwner"] as const)(
+    "refuses the Owner role on add from the %s and writes nothing",
+    async (caller) => {
+      const entityId = await ownedEntity();
 
-    await expect(
-      request("add", people.coOwner, entityId, people.newcomer, OWNER),
-    ).rejects.toMatchObject({
-      statusCode: 403,
-    });
+      const refusal = await request("add", people[caller], entityId, people.newcomer, OWNER).catch(
+        (error) => error,
+      );
 
-    expect(await rolesOn(entityId)).toEqual({ [people.owner]: OWNER, [people.coOwner]: CO_OWNER });
-  });
+      expect(refusal).toMatchObject({ statusCode: 400, data: { code: "VALIDATION_ERROR" } });
+      expect(refusal.data.issues).toEqual([
+        { path: `body.${roleKey}`, message: "The Owner role is given by editing a member." },
+      ]);
+      expect(await rolesOn(entityId)).toEqual({
+        [people.owner]: OWNER,
+        [people.coOwner]: CO_OWNER,
+      });
+    },
+  );
 
   test("refuses a Co-owner who adds the Owner again with a lower role", async () => {
     const entityId = await ownedEntity();
@@ -226,16 +234,16 @@ describe.each(kinds)("$kind members", ({ kind, load, loadEdit, membership, creat
     ],
     [
       "the user id as a string",
-      (id) => ({ UserId: String(people.coOwner), [idKey]: id, [roleKey]: OWNER }),
+      (id) => ({ UserId: String(people.coOwner), [idKey]: id, [roleKey]: EDITOR }),
       "UserId",
     ],
     [
       "the entity id as a string",
-      (id) => ({ UserId: people.coOwner, [idKey]: String(id), [roleKey]: OWNER }),
+      (id) => ({ UserId: people.coOwner, [idKey]: String(id), [roleKey]: EDITOR }),
       idKey,
     ],
-    ["no user id", (id) => ({ [idKey]: id, [roleKey]: OWNER }), "UserId"],
-    ["no entity id", () => ({ UserId: people.coOwner, [roleKey]: OWNER }), idKey],
+    ["no user id", (id) => ({ [idKey]: id, [roleKey]: EDITOR }), "UserId"],
+    ["no entity id", () => ({ UserId: people.coOwner, [roleKey]: EDITOR }), idKey],
     ["no role id", (id) => ({ UserId: people.coOwner, [idKey]: id }), roleKey],
     [
       "a fractional role id",
@@ -244,10 +252,10 @@ describe.each(kinds)("$kind members", ({ kind, load, loadEdit, membership, creat
     ],
     ["role id 0", (id) => ({ UserId: people.coOwner, [idKey]: id, [roleKey]: 0 }), roleKey],
     ["role id 5", (id) => ({ UserId: people.coOwner, [idKey]: id, [roleKey]: 5 }), roleKey],
-    ["a negative user id", (id) => ({ UserId: -1, [idKey]: id, [roleKey]: OWNER }), "UserId"],
+    ["a negative user id", (id) => ({ UserId: -1, [idKey]: id, [roleKey]: EDITOR }), "UserId"],
     [
       "an extra field",
-      (id) => ({ UserId: people.coOwner, [idKey]: id, [roleKey]: OWNER, isAdmin: true }),
+      (id) => ({ UserId: people.coOwner, [idKey]: id, [roleKey]: EDITOR, isAdmin: true }),
       "",
     ],
   ];

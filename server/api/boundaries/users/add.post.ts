@@ -1,15 +1,14 @@
 import { UniqueConstraintError } from "sequelize";
 import { z } from "zod";
 import { User, Boundary, BoundaryInterface, Boundary_User } from "../../../../db/models";
-import { assertMayGiveRole } from "~/server/auth/ownerRole";
 import { parseOrThrow } from "~/server/utils/apiValidation";
-import { BodyIdSchema, MemberRoleIdSchema } from "~/server/utils/validation/fields";
+import { BodyIdSchema, NonOwnerMemberRoleIdSchema } from "~/server/utils/validation/fields";
 
 const BodySchema = z
   .object({
     UserId: BodyIdSchema,
     BoundaryId: BodyIdSchema,
-    BoundaryRoleId: MemberRoleIdSchema,
+    BoundaryRoleId: NonOwnerMemberRoleIdSchema,
   })
   .strict();
 
@@ -21,10 +20,6 @@ export default defineEventHandler(async (event) => {
     checkResult.BoundaryRoleId === 2 ||
     checkResult.UserRoleId === 1
   ) {
-    assertMayGiveRole(
-      { UserRoleId: checkResult.UserRoleId, memberRoleId: checkResult.BoundaryRoleId },
-      body.BoundaryRoleId,
-    );
     const user = await User.findByPk(body.UserId);
     const boundary = (await Boundary.findByPk(body.BoundaryId)) as BoundaryInterface;
 

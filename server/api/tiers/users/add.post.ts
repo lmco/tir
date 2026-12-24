@@ -1,15 +1,14 @@
 import { UniqueConstraintError } from "sequelize";
 import { z } from "zod";
 import { User, Tier, TierInterface, Tier_User } from "../../../../db/models";
-import { assertMayGiveRole } from "~/server/auth/ownerRole";
 import { parseOrThrow } from "~/server/utils/apiValidation";
-import { BodyIdSchema, MemberRoleIdSchema } from "~/server/utils/validation/fields";
+import { BodyIdSchema, NonOwnerMemberRoleIdSchema } from "~/server/utils/validation/fields";
 
 const BodySchema = z
   .object({
     UserId: BodyIdSchema,
     TierId: BodyIdSchema,
-    TierRoleId: MemberRoleIdSchema,
+    TierRoleId: NonOwnerMemberRoleIdSchema,
   })
   .strict();
 
@@ -23,10 +22,6 @@ export default defineEventHandler(async (event) => {
     checkResult.TierRoleId === 2 ||
     checkResult.UserRoleId === 1
   ) {
-    assertMayGiveRole(
-      { UserRoleId: checkResult.UserRoleId, memberRoleId: checkResult.TierRoleId },
-      body.TierRoleId,
-    );
     if (!user || !tier) {
       if (!user) {
         logger.error(`Unable to find UserId`);

@@ -31,3 +31,9 @@ export const MemberRoleIdSchema = z
   .number()
   .int()
   .refine((id) => SEEDED_MEMBER_ROLE_IDS.includes(id), { message: "Unknown role." });
+
+const OWNER_ROLE_ID = 1;
+
+export const NonOwnerMemberRoleIdSchema = MemberRoleIdSchema.refine((id) => id !== OWNER_ROLE_ID, {
+  message: "The Owner role is given by editing a member.",
+});
