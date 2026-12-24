@@ -50,3 +50,25 @@ test("the production preload reads .env like the database CLI, with the environm
     rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+test("the production preload keeps NUXT_* values supplied directly and accepts USE_SQLITE", () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), "tir-runtime-env-"));
+  const env = { ...process.env, NUXT_DATABASE_HOST: "direct", DATABASE_HOST: "raw", USE_SQLITE: "true" };
+  delete env.SQLITE;
+  delete env.NUXT_USESQLITE;
+  try {
+    const output = execFileSync(
+      process.execPath,
+      [
+        "--import",
+        path.resolve("db/runtimeEnv.js"),
+        "-e",
+        "console.log(JSON.stringify([process.env.NUXT_DATABASE_HOST, process.env.NUXT_USESQLITE]))",
+      ],
+      { cwd, env, encoding: "utf8" },
+    );
+    expect(JSON.parse(output)).toEqual(["direct", "true"]);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
