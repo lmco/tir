@@ -87,9 +87,40 @@ npm run dev
 ### Start production build server (HTTP)
 
 ```bash
-npm run build;
-node .output/server/index.mjs
+npm run build
+npm start
 ```
+
+`npm start` runs `node --import ./db/runtimeEnv.mjs .output/server/index.mjs`.
+Nitro reads its `NUXT_*` settings while the server module loads, before any
+plugin runs, so `db/runtimeEnv.mjs` copies `SQLITE`, `DATABASE_*` and
+`SECRET_KEY` into those names first. The server and the database CLI
+(`npm run dbinit`) then read the same configuration. The Docker image starts
+the same way.
+
+## Load reference data
+
+Both libraries are shared by every boundary on the instance and are loaded
+from the **Libraries** page.
+
+### STIG Library
+
+Import a quarterly DISA STIG Library compilation (`.zip`). The upload creates
+an import job that runs in the background and reports progress on the page;
+only one library import runs at a time.
+
+### CCI Matrix
+
+Import the DISA CCI list (`U_CCI_List.xml`). The file is validated against
+the CCI schema and imported inside a transaction, so a failure leaves no
+partial list behind. The response ends as soon as the import completes or is
+rejected, and the temporary upload is removed either way.
+
+## API notes
+
+`POST /api/users/create` accepts an optional `TimezoneName`. Without one the
+new user gets `Etc/UTC` or `UTC` when either is seeded, otherwise the first
+seeded time zone. An unknown name answers 400 and creates nothing.
 
 ## Nuxt Modules included:
 
