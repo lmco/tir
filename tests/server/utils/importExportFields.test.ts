@@ -25,6 +25,15 @@ test("CKLB severity and justification are read together", () => {
 
 test("Linux software rows keep package versions separate from metadata", () => {
   expect(linuxPackage("ii  adduser  3.112ubuntu1  all")?.slice(1)).toEqual(["adduser", "3.112ubuntu1"]);
+  expect(linuxPackage("hi  linux-image-generic  6.8.0-45.45  amd64")?.slice(1)).toEqual([
+    "linux-image-generic",
+    "6.8.0-45.45",
+  ]);
+  expect(linuxPackage("rc  old-package  1.0-1  amd64")).toBeNull();
   expect(linuxPackage("test-app-1.2-3|vendor")?.slice(1)).toEqual(["test-app", "1.2-3"]);
+  expect(linuxPackage("java-11-openjdk-11.0.20.0.8-3.el9.x86_64|vendor")?.slice(1)).toEqual([
+    "java-11-openjdk",
+    "11.0.20.0.8-3.el9.x86_64",
+  ]);
   expect(linuxPackage("header|vendor")).toBeNull();
 });
