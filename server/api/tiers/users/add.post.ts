@@ -1,3 +1,4 @@
+import { UniqueConstraintError } from "sequelize";
 import { z } from "zod";
 import { User, Tier, TierInterface, Tier_User } from "../../../../db/models";
 import { assertMayGiveRole } from "~/server/auth/ownerRole";
@@ -43,10 +44,14 @@ export default defineEventHandler(async (event) => {
         };
       }
     }
-    if (await Tier_User.findOne({ where: { TierId: tier.id, UserId: user.id } })) {
+    await Tier_User.create({
+      TierId: tier.id,
+      UserId: user.id,
+      TierRoleId: body.TierRoleId,
+    }).catch((error) => {
+      if (!(error instanceof UniqueConstraintError)) throw error;
       throw createError({ statusCode: 409, statusMessage: "Already a member of this company." });
-    }
-    await tier.addUser(user, { through: { TierRoleId: body.TierRoleId } });
+    });
     logger.info({
       service: "Tiers",
       message: `${user?.email} Successfully Added to: ${tier.name}`,

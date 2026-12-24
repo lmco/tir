@@ -169,6 +169,20 @@ describe.each(kinds)("$kind members", ({ kind, load, loadEdit, membership, creat
     expect(await rolesOn(entityId)).toEqual({ [people.owner]: OWNER, [people.coOwner]: CO_OWNER });
   });
 
+  test("refuses one of two adds of the same user sent at once", async () => {
+    const entityId = await ownedEntity();
+
+    const roles = [EDITOR, REVIEWER];
+    const outcomes = await Promise.allSettled(
+      roles.map((role) => request("add", people.owner, entityId, people.newcomer, role)),
+    );
+
+    const won = outcomes.findIndex((outcome) => outcome.status === "fulfilled");
+    expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(1);
+    expect(outcomes[1 - won]).toMatchObject({ status: "rejected", reason: { statusCode: 409 } });
+    expect((await rolesOn(entityId))[people.newcomer]).toBe(roles[won]);
+  });
+
   test("lets a Co-owner add a member and change their role below Owner", async () => {
     const entityId = await ownedEntity();
 

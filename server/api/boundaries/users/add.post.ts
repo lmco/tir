@@ -1,3 +1,4 @@
+import { UniqueConstraintError } from "sequelize";
 import { z } from "zod";
 import { User, Boundary, BoundaryInterface, Boundary_User } from "../../../../db/models";
 import { assertMayGiveRole } from "~/server/auth/ownerRole";
@@ -44,10 +45,14 @@ export default defineEventHandler(async (event) => {
         };
       }
     }
-    if (await Boundary_User.findOne({ where: { BoundaryId: boundary.id, UserId: user.id } })) {
+    await Boundary_User.create({
+      BoundaryId: boundary.id,
+      UserId: user.id,
+      BoundaryRoleId: body.BoundaryRoleId,
+    }).catch((error) => {
+      if (!(error instanceof UniqueConstraintError)) throw error;
       throw createError({ statusCode: 409, statusMessage: "Already a member of this boundary." });
-    }
-    await boundary.addUser(user, { through: { BoundaryRoleId: body.BoundaryRoleId } });
+    });
     logger.info({
       service: "Boundary",
       message: `${user?.email} Successfully Added to: ${boundary.name}`,
