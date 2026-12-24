@@ -1009,7 +1009,8 @@
                         <button
                           v-if="edit != true"
                           type="submit"
-                          class="ml-4 inline-flex justify-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                          :disabled="!base"
+                          class="ml-4 inline-flex justify-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
                           @click="[updateDetails(), (addBoundary = false)]"
                         >
                           Save
@@ -1759,6 +1760,12 @@ function updateBoundaryEditDetails() {
   };
 }
 async function createBoundary(boundaryData) {
+  if (!boundaryData.StigLibraryId) {
+    useAlertsStore().reportError("Could not create the boundary", {
+      message: "Load a STIG Library before creating a boundary.",
+    });
+    return;
+  }
   try {
     await $fetch("/api/boundaries/create", {
       method: "POST",
