@@ -11,8 +11,17 @@ import { SessionService } from "../auth/sessionService";
 import { assertAdminRole } from "../auth/adminRole";
 import { setAuditActor, setTokenAuditActor } from "../audit/audit";
 import { readBearerToken, requestContext, resolveToken } from "./token";
+import { createApiError } from "./apiValidation";
 
 export type RequestCredential = "session" | "token";
+
+export const BOUNDARY_ROLE = { owner: 1, coOwner: 2, editor: 3, reviewer: 4 } as const;
+export type BoundaryRoleId = (typeof BOUNDARY_ROLE)[keyof typeof BOUNDARY_ROLE];
+export const BOUNDARY_MEMBERS: readonly BoundaryRoleId[] = Object.values(BOUNDARY_ROLE);
+export const BOUNDARY_MANAGERS: readonly BoundaryRoleId[] = [
+  BOUNDARY_ROLE.owner,
+  BOUNDARY_ROLE.coOwner,
+];
 
 interface Requester {
   userId: number;
@@ -178,6 +187,24 @@ export async function requireSessionUser(
     throw createError({
       statusCode: 403,
       statusMessage: "This action requires an interactive login. API tokens are not accepted.",
+    });
+  }
+  return checkResult;
+}
+
+export async function requireBoundaryRole(
+  event: any,
+  boundaryId: number,
+  allowedRoles: readonly BoundaryRoleId[],
+  refusal: string,
+) {
+  const checkResult = await userCheck(event, undefined, boundaryId);
+  if (!allowedRoles.includes(checkResult.BoundaryRoleId)) {
+    throw createApiError({
+      statusCode: 403,
+      code: "FORBIDDEN",
+      message: refusal,
+      requestId: event.context?.requestId,
     });
   }
   return checkResult;
