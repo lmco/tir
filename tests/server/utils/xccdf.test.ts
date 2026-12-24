@@ -3,15 +3,15 @@ import { importXccdf } from "../../../server/utils/xccdf";
 
 const item = vi.hoisted(() => ({ setDataValue: vi.fn(), save: vi.fn() }));
 vi.mock("../../../db/models", () => ({
-  System: { findByPk: async () => ({ dataValues: { Boundary: { StigLibraryId: 1 } }, hasStig: () => true }) },
+  System: { findByPk: () => Promise.resolve({ dataValues: { Boundary: { StigLibraryId: 1 } }, hasStig: () => true }) },
   Boundary: {},
   Stig: {},
-  Assessment: { findOne: async () => ({ dataValues: { id: 2 } }) },
-  StigData: { findAll: async () => [{ dataValues: { id: 3, rule_id: "SV-1" } }] },
-  AssessmentItem: { findOne: async () => item },
+  Assessment: { findOne: () => Promise.resolve({ dataValues: { id: 2 } }) },
+  StigData: { findAll: () => Promise.resolve([{ dataValues: { id: 3, rule_id: "SV-1" } }]) },
+  AssessmentItem: { findOne: () => Promise.resolve(item) },
 }));
 vi.mock("../../../server/utils/stigLibrary", () => ({
-  findStigByStigId: async () => ({ dataValues: { id: 4 } }),
+  findStigByStigId: () => Promise.resolve({ dataValues: { id: 4 } }),
 }));
 
 test.each(["", "cdf:"])("saves a single %srule-result", async (ns) => {

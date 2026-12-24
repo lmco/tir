@@ -1,6 +1,6 @@
-import { asList } from "../../lib/checklistFields";
 import { parseStringPromise } from "xml2js";
 import { Transaction, Op } from "sequelize";
+import { asList } from "../../lib/checklistFields";
 import { CciList, CciItem, CciReference, PolicyDocument } from "../../db/models";
 import {
   MalformedXmlError,

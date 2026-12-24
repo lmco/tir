@@ -13,7 +13,7 @@ test("single-rule checklists and repeated elements use the same iteration path",
 });
 
 test("XML 1.0 preserves Unicode and whitespace but removes forbidden characters", async () => {
-  const xml = cleanXml("<r>\u0000\u0007\u000b\u001f\ud800\uffff🌊\n\t&amp;</r>");
+  const xml = cleanXml("<r>\u0000\u0007\u000B\u001F\uD800\uFFFF🌊\n\t&amp;</r>");
   expect((await parseStringPromise(xml)).r).toBe("🌊\n\t&");
 });
 

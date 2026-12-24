@@ -6,10 +6,10 @@ import { join } from "node:path";
 import { createApp, defineEventHandler, toNodeListener } from "h3";
 import { expect, test, vi } from "vitest";
 
-vi.mock("~/server/utils/permissionCheck", () => ({ userCheck: async () => ({}) }));
+vi.mock("~/server/utils/permissionCheck", () => ({ userCheck: () => Promise.resolve({}) }));
 vi.mock("~/server/utils/cci", () => ({
   verifyCciList: (bytes: Buffer) => ({ error: bytes.toString() !== "<cci_list/>" }),
-  importCciList: async () => ({ success: true }),
+  importCciList: () => Promise.resolve({ success: true }),
 }));
 
 test("CCI uploads end the HTTP stream and clean up on success and refusal", async () => {

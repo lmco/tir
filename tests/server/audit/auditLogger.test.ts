@@ -1,10 +1,10 @@
-import { denyLogWrites } from "../denyLogWrites";
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import DailyRotateFile from "winston-daily-rotate-file";
 import { Syslog } from "winston-syslog";
+import { denyLogWrites } from "../denyLogWrites";
 import { auditLogger, syncAuditOutputs } from "../../../server/audit/auditLogger";
 import type { LogConfig } from "../../../types/log";
 

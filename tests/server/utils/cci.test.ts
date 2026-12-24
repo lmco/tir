@@ -46,7 +46,7 @@ function buildCciList() {
     await new Promise((resolve) => setTimeout(resolve, 5));
     list.id = 42;
   });
-  list.update = vi.fn(async (values: Record<string, unknown>) => Object.assign(list, values));
+  list.update = vi.fn((values: Record<string, unknown>) => Promise.resolve(Object.assign(list, values)));
   return list;
 }
 

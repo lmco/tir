@@ -1,5 +1,5 @@
-import { asList } from "../../lib/checklistFields";
 import { parseStringPromise } from "xml2js";
+import { asList } from "../../lib/checklistFields";
 import {
   Assessment,
   AssessmentItem,
@@ -10,6 +10,18 @@ import {
   SystemInterface,
 } from "../../db/models";
 import { findStigByStigId } from "./stigLibrary";
+
+type resultElement = {
+  $: {
+    idref: string;
+    role: string;
+    severity: string;
+    time: string;
+    version: string;
+    weight: string;
+  };
+  [key: string]: any;
+};
 
 export async function importXccdf(xmlContent: string, systemId: number) {
   const jsonObj = await parseStringPromise(xmlContent, { explicitArray: false });
@@ -89,18 +101,6 @@ export async function importXccdf(xmlContent: string, systemId: number) {
     }
   }
 }
-
-type resultElement = {
-  $: {
-    idref: string;
-    role: string;
-    severity: string;
-    time: string;
-    version: string;
-    weight: string;
-  };
-  [key: string]: any;
-};
 
 function findVulnElementBySV(array: resultElement[], SVNum: string): resultElement | undefined {
   return array.find((obj) => obj.$ && obj.$.idref === `xccdf_mil.disa.stig_rule_${SVNum}`);

@@ -1,4 +1,3 @@
-import { denyLogWrites } from "../denyLogWrites";
 import { once } from "node:events";
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import DailyRotateFile from "winston-daily-rotate-file";
 import { Syslog } from "winston-syslog";
+import { denyLogWrites } from "../denyLogWrites";
 import type { LogConfig } from "~/types/log";
 
 const saved = vi.hoisted(() => ({ config: {} as LogConfig }));

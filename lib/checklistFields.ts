@@ -4,6 +4,7 @@ export function asList<T>(value: T | T[] | undefined): T[] {
 
 // XML 1.0 Char production, including supplementary Unicode characters.
 export function cleanXml(xml: string): string {
+  // eslint-disable-next-line no-control-regex
   return xml.replace(/[^\x09\x0A\x0D\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "");
 }
 

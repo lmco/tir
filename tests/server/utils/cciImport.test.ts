@@ -11,11 +11,11 @@ test("a single CCI item and its reference are persisted before completion", asyn
     row.dataValues.lastUpdate ??= new Date().toISOString();
   });
   try {
-    const { CciList, CciItem, CciReference, PolicyDocument, CciItem_CciReference } = await import(
+    const { CciList, CciItem, CciReference, PolicyDocument, CciItem_CciReference: cciItemReferences } = await import(
       "../../../db/models"
     );
     const { importCciList } = await import("../../../server/utils/cci");
-    for (const model of [CciList, PolicyDocument, CciItem, CciReference, CciItem_CciReference]) {
+    for (const model of [CciList, PolicyDocument, CciItem, CciReference, cciItemReferences]) {
       await model.sync();
     }
     const xml = `<cci_list>
@@ -30,7 +30,7 @@ test("a single CCI item and its reference are persisted before completion", asyn
     const list = await CciList.findOne();
     expect(list?.importComplete).toBe(true);
     expect(await CciItem.count({ where: { CciListId: list?.id } })).toBe(1);
-    expect(await CciItem_CciReference.count()).toBe(1);
+    expect(await cciItemReferences.count()).toBe(1);
     expect(stream.progress).toHaveBeenLastCalledWith(100);
   } finally {
     await db.close();
