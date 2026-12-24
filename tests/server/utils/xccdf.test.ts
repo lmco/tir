@@ -14,6 +14,19 @@ vi.mock("../../../server/utils/stigLibrary", () => ({
   findStigByStigId: () => Promise.resolve({ dataValues: { id: 4 } }),
 }));
 
+vi.stubGlobal("createError", (error: { statusMessage: string }) => Object.assign(new Error(error.statusMessage), error));
+
+test("refuses a result file without rule results before touching the system", async () => {
+  vi.clearAllMocks();
+  await expect(
+    importXccdf(
+      `<Benchmark id="xccdf_mil.disa.stig_benchmark_Test"><TestResult></TestResult></Benchmark>`,
+      1,
+    ),
+  ).rejects.toMatchObject({ statusCode: 415 });
+  expect(item.save).not.toHaveBeenCalled();
+});
+
 test.each(["", "cdf:"])("saves a single %srule-result", async (ns) => {
   vi.clearAllMocks();
   await importXccdf(

@@ -47,6 +47,14 @@ export async function importXccdf(xmlContent: string, systemId: number) {
     });
   }
 
+  const results = asList<resultElement>(jsonObj[`${ns}Benchmark`][`${ns}TestResult`]?.[`${ns}rule-result`]);
+  if (results.length === 0) {
+    throw createError({
+      statusCode: 415,
+      statusMessage: `The XCCDF result file for "${stigId}" contains no rule results`,
+    });
+  }
+
   const alreadyHasStig = await system.hasStig(stigMatch.dataValues.id);
   if (!alreadyHasStig) {
     await system.addStig(stigMatch.dataValues.id);
@@ -81,7 +89,6 @@ export async function importXccdf(xmlContent: string, systemId: number) {
     ],
   });
 
-  const results = asList<resultElement>(jsonObj[`${ns}Benchmark`][`${ns}TestResult`][`${ns}rule-result`]);
   for (const check of stigChecks) {
     const elementMatched = findVulnElementBySV(results, check.dataValues.rule_id);
 
