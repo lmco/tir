@@ -9,16 +9,16 @@ export async function loadSiteBannerConfig(
   const notificationStore = useNotificationStore();
 
   try {
-    const banner = await $fetch<{
+    const { data } = await useFetch<{
       visible: boolean;
       html: string;
       color: string;
     }>("/api/config/siteBanner");
 
-    if (banner) {
-      visible.value = banner.visible;
-      html.value = banner.html;
-      color.value = banner.color;
+    if (data.value) {
+      visible.value = data.value.visible;
+      html.value = data.value.html;
+      color.value = data.value.color;
     }
   } catch (error) {
     clientLogger.error({
