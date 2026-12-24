@@ -403,6 +403,7 @@ const { data: controlRecord, error: queryError } = await useFetch("/api/control/
   method: "GET",
   query: controlBoundary,
   key: "controlRecordAPI",
+  deep: true,
 });
 if (queryError.value) {
   const error = queryError.value;

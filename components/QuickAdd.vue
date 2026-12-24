@@ -473,6 +473,7 @@ const filteredStigs = computed(() =>
 const { data: summary } = await useFetch("/api/boundaries/summary", {
   method: "GET",
   query: { BoundaryId: boundaryId },
+  deep: true,
 });
 
 const emit = defineEmits(["openClose"]);
