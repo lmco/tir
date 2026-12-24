@@ -20,16 +20,17 @@ export const importCciList = async (
 
   const cciListDate = jsonObj.cci_list.metadata.publishdate;
 
-  const [, initialized] = await CciList.findOrBuild({
-    where: { publishdate: { [Op.gte]: cciListDate } },
+  const completeNewerList = await CciList.findOne({
+    where: { publishdate: { [Op.gte]: cciListDate }, importComplete: true },
   });
-  if (!initialized) {
+  if (completeNewerList) {
     return { success: false, error: "Newer CCIList already imported." };
   }
 
-  const [newCciList] = await CciList.findOrBuild({
-    where: { publishdate: { [Op.lt]: cciListDate } },
-  });
+  const incompleteList = await CciList.findOne({ where: { importComplete: false } });
+  const newCciList =
+    incompleteList ??
+    (await CciList.findOrBuild({ where: { publishdate: { [Op.lt]: cciListDate } } }))[0];
 
   newCciList.publishdate = cciListDate;
   newCciList.version = jsonObj.cci_list.metadata.version;

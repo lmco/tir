@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { importCciList } from "../../../server/utils/cci";
 
 const models = vi.hoisted(() => ({
-  CciList: { findOrBuild: vi.fn() },
+  CciList: { findOne: vi.fn(), findOrBuild: vi.fn() },
   CciItem: { findAll: vi.fn(), upsert: vi.fn() },
   CciReference: { findAll: vi.fn(), create: vi.fn() },
   PolicyDocument: { findAll: vi.fn(), create: vi.fn() },
@@ -64,9 +64,8 @@ describe("importCciList", () => {
     vi.stubGlobal("logger", { error: vi.fn(), info: vi.fn() });
 
     list = buildCciList();
-    models.CciList.findOrBuild
-      .mockResolvedValueOnce([list, true])
-      .mockResolvedValueOnce([list, false]);
+    models.CciList.findOne.mockResolvedValue(null);
+    models.CciList.findOrBuild.mockResolvedValueOnce([list, false]);
     models.CciItem.findAll.mockResolvedValue([]);
     models.PolicyDocument.findAll.mockResolvedValue([]);
     models.CciReference.findAll.mockResolvedValue([]);
@@ -124,12 +123,27 @@ describe("importCciList", () => {
   });
 
   test("refuses an older list than the one already imported", async () => {
-    models.CciList.findOrBuild.mockReset();
-    models.CciList.findOrBuild.mockResolvedValueOnce([list, false]);
+    models.CciList.findOne.mockReset();
+    models.CciList.findOne.mockResolvedValueOnce({ ...list, importComplete: true });
 
     const result = await importCciList(xml, streamer);
 
     expect(result).toEqual({ success: false, error: "Newer CCIList already imported." });
     expect(list.save).not.toHaveBeenCalled();
+    expect(models.CciList.findOrBuild).not.toHaveBeenCalled();
+  });
+
+  test("resumes a list that an earlier import left incomplete", async () => {
+    models.CciList.findOne.mockReset();
+    models.CciList.findOrBuild.mockReset();
+    list.importComplete = false;
+    models.CciList.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(list);
+
+    const result = await importCciList(xml, streamer);
+
+    expect(result).toEqual({ success: true, error: "" });
+    expect(models.CciList.findOrBuild).not.toHaveBeenCalled();
+    expect(list.save).toHaveBeenCalledWith({ transaction });
+    expect(list.update).toHaveBeenCalledWith({ importComplete: true }, { transaction });
   });
 });
