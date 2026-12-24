@@ -22,3 +22,18 @@ export const UserIdSchema = H3String.pipe(digitsOnly)
 export const IdentityIdSchema = H3String.pipe(digitsOnly)
   .transform(Number)
   .pipe(positiveInt.max(MAX_POSTGRES_INTEGER));
+
+export const BodyIdSchema = positiveInt.max(MAX_POSTGRES_INTEGER);
+
+const SEEDED_MEMBER_ROLE_IDS = [1, 2, 3, 4];
+
+export const MemberRoleIdSchema = z
+  .number()
+  .int()
+  .refine((id) => SEEDED_MEMBER_ROLE_IDS.includes(id), { message: "Unknown role." });
+
+const OWNER_ROLE_ID = 1;
+
+export const NonOwnerMemberRoleIdSchema = MemberRoleIdSchema.refine((id) => id !== OWNER_ROLE_ID, {
+  message: "The Owner role is given by editing a member.",
+});
