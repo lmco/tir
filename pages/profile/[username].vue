@@ -424,40 +424,31 @@ const confirmTimeZone = ref(timeZones.at(currentUser.value.TimezoneId - 1));
 /// Change User Theme Preference
 async function setTheme(ThemeId) {
   try {
-    const { error } = await useFetch("/api/users/edit", {
+    await $fetch("/api/users/edit", {
       method: "PUT",
       body: {
         id: currentUser.value.id,
         ThemeId,
       },
     });
-    if (error.value != null) {
-      alertsStore.reportError("Could not save the theme", error.value);
-    }
-  } finally {
-    // location.reload()
+  } catch (error) {
+    alertsStore.reportError("Could not save the theme", error);
   }
 }
 async function setTimeZone() {
   try {
-    const { error } = await useFetch("/api/users/edit", {
+    await $fetch("/api/users/edit", {
       method: "PUT",
       body: {
         id: currentUser.value.id,
-        timezone: confirmTimeZone,
+        timezone: confirmTimeZone.value,
       },
     });
-    if (error.value != null) {
-      alertsStore.reportError("Could not save the time zone", error.value);
-      return;
-    }
-    // else{
-    //     changeSuccessful.value = true
-    setTimeout(() => location.reload(), 2000);
-    // }
-  } finally {
-    // location.reload()
+  } catch (error) {
+    alertsStore.reportError("Could not save the time zone", error);
+    return;
   }
+  setTimeout(() => location.reload(), 2000);
 }
 
 const notificationMethods = [
@@ -470,7 +461,7 @@ const deleteTokensWithPassword = ref(false);
 
 async function setPassword(email, newPassword) {
   try {
-    const { error } = await useFetch("/api/auth/setPW", {
+    await $fetch("/api/auth/setPW", {
       method: "POST",
       body: {
         email: email,
@@ -478,15 +469,12 @@ async function setPassword(email, newPassword) {
         revokeAccess: deleteTokensWithPassword.value,
       },
     });
-    if (error.value != null) {
-      alertsStore.reportError("Password change failed", error.value);
-    } else {
-      changeSuccessful.value = true;
-      setTimeout(() => location.reload(), 2000);
-    }
-  } finally {
-    // location.reload()
+  } catch (error) {
+    alertsStore.reportError("Password change failed", error);
+    return;
   }
+  changeSuccessful.value = true;
+  setTimeout(() => location.reload(), 2000);
 }
 
 const alertsStore = useAlertsStore();

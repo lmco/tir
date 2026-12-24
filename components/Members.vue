@@ -422,11 +422,13 @@ async function addMembers() {
         [`${entityType}Id`]: entityId,
         [`${entityType}RoleId`]: memberType.value.id,
       };
-      await useFetch(`${baseUrl.value}/users/add`, {
+      await $fetch(`${baseUrl.value}/users/add`, {
         method: "POST",
         body: memberData,
       });
     }
+  } catch (error) {
+    useAlertsStore().reportError("Could not add the member", error);
   } finally {
     await refreshNuxtData("memberList");
     entityList.value = data.value[`${entityType}_Users`];

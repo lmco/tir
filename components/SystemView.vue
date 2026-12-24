@@ -549,22 +549,28 @@ const boundaryId = route.params.boundaryId;
 
 // passing the data into the edit v-model to display the current info
 async function editSystemMenu(system) {
-  const { data: aSystemList } = await useFetch("/api/systems/listsystem", {
-    method: "GET",
-    query: { SystemId: system.id },
-    watch: false,
-  });
-  newSystemName.value = aSystemList.value.name;
+  let aSystemList;
+  try {
+    aSystemList = await $fetch("/api/systems/listsystem", {
+      method: "GET",
+      query: { SystemId: system.id },
+    });
+  } catch (error) {
+    open.value = false;
+    useAlertsStore().reportError("Could not load the system", error);
+    return;
+  }
+  newSystemName.value = aSystemList.name;
   systemId.value = system.id;
-  newHost.value = aSystemList.value.hostName;
-  newHostIP.value = aSystemList.value.hostIP;
-  newHostMac.value = aSystemList.value.hostMAC;
-  newHostFqdn.value = aSystemList.value.hostFQDN;
-  newTargetComment.value = aSystemList.value.targetComment;
-  editSelectedRole.value = role[role.findIndex((o) => o.name === aSystemList.value.role)];
-  newCheckbox.value = aSystemList.value.webOrDatabase;
-  newSite.value = aSystemList.value.webDBSite;
-  newInstance.value = aSystemList.value.webDBInstance;
+  newHost.value = aSystemList.hostName;
+  newHostIP.value = aSystemList.hostIP;
+  newHostMac.value = aSystemList.hostMAC;
+  newHostFqdn.value = aSystemList.hostFQDN;
+  newTargetComment.value = aSystemList.targetComment;
+  editSelectedRole.value = role[role.findIndex((o) => o.name === aSystemList.role)];
+  newCheckbox.value = aSystemList.webOrDatabase;
+  newSite.value = aSystemList.webDBSite;
+  newInstance.value = aSystemList.webDBInstance;
 }
 // edit the system info
 async function editASystemList() {
