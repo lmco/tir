@@ -1698,8 +1698,7 @@ function libraryLabel(lib) {
 }
 
 if (libraryError.value) {
-  errorObject.value = libraryError.value;
-  showErrorNotification.value = true;
+  useAlertsStore().reportError("Could not load the STIG Libraries", libraryError.value);
 }
 const sortedStigLibrary = computed(() =>
   [...(stigLibrary.value ?? [])].sort((a, b) => b.libraryDate.localeCompare(a.libraryDate)),
