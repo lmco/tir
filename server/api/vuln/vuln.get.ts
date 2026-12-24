@@ -39,6 +39,14 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  const checkResult = await userCheck(event, undefined, BoundaryId, undefined);
+  if (!checkResult.BoundaryRoleId) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: "Insufficient Permissions.",
+    });
+  }
+
   let results = await NessusPlugin.findOne({
     include: [
       { model: Cve, required: true },
