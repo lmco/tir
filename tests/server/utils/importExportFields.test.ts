@@ -36,4 +36,7 @@ test("Linux software rows keep package versions separate from metadata", () => {
     "11.0.20.0.8-3.el9.x86_64",
   ]);
   expect(linuxPackage("header|vendor")).toBeNull();
+  expect(linuxPackage("NetworkManager-0.7.0-10.el5_5.2|1")?.slice(1)).toEqual(["NetworkManager", "1:0.7.0-10.el5_5.2"]);
+  expect(linuxPackage("bash-4.4.20-4.el8_6|(none)")?.slice(1)).toEqual(["bash", "4.4.20-4.el8_6"]);
+  expect(linuxPackage("bash-4.4.20-4.el8_6|0")?.slice(1)).toEqual(["bash", "4.4.20-4.el8_6"]);
 });
