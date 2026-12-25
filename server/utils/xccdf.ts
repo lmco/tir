@@ -101,8 +101,11 @@ export async function importXccdf(xmlContent: string, systemId: number) {
 
     if (elementMatched && assessmentItemToUpdate) {
       assessmentItemToUpdate.setDataValue("status", resultToStatus(elementMatched[`${ns}result`]));
-      if (elementMatched[`${ns}message`]) {
-        assessmentItemToUpdate.setDataValue("finding_details", elementMatched[`${ns}message`]._);
+      const messages = asList<string | { _?: string }>(elementMatched[`${ns}message`])
+        .map((message) => (typeof message === "string" ? message : message._))
+        .filter(Boolean);
+      if (messages.length > 0) {
+        assessmentItemToUpdate.setDataValue("finding_details", messages.join("\n"));
       }
       await assessmentItemToUpdate.save();
     }
@@ -126,6 +129,7 @@ function resultToStatus(result: string) {
   if (result === "fail") return "Open";
   if (result === "notchecked") return "Not_Reviewed";
   if (result === "error") return "Not_Reviewed";
+  if (result === "notapplicable") return "Not_Applicable";
 
   logger.error(`Unknown status ${result}, set to Not_Reviewed`);
   return "Not_Reviewed";

@@ -42,3 +42,22 @@ test.each(["", "cdf:"])("saves a single %srule-result", async (ns) => {
   expect(item.setDataValue).toHaveBeenCalledWith("status", "NotAFinding");
   expect(item.save).toHaveBeenCalledOnce();
 });
+
+test("maps notapplicable and joins every message of the matching rule-result", async () => {
+  vi.clearAllMocks();
+  await importXccdf(
+    `<Benchmark id="xccdf_mil.disa.stig_benchmark_Test">
+      <TestResult>
+        <rule-result idref="xccdf_mil.disa.stig_rule_SV-1">
+          <result>notapplicable</result>
+          <message severity="info">first</message>
+          <message severity="info">second</message>
+        </rule-result>
+      </TestResult>
+    </Benchmark>`,
+    1,
+  );
+  expect(item.setDataValue).toHaveBeenCalledWith("status", "Not_Applicable");
+  expect(item.setDataValue).toHaveBeenCalledWith("finding_details", "first\nsecond");
+  expect(item.save).toHaveBeenCalledOnce();
+});
