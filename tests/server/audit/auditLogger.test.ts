@@ -1,3 +1,4 @@
+import { denyLogWrites } from "../denyLogWrites";
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,7 +60,7 @@ describe("an audit output that fails", () => {
   test.skipIf(runsAsRoot)(
     "is reported through the operational logger when the log folder is read-only",
     async () => {
-      chmodSync(folder, 0o555);
+      denyLogWrites(folder);
       syncAuditOutputs(outputs({ fileLogEnabled: true, logPath: folder }));
 
       auditLogger.info({ message: "user.role.change success" });
@@ -75,7 +76,7 @@ describe("an audit output that fails", () => {
   test.skipIf(runsAsRoot)(
     "stays attached and is reported once when more entries are written to it",
     async () => {
-      chmodSync(folder, 0o555);
+      denyLogWrites(folder);
       syncAuditOutputs(outputs({ fileLogEnabled: true, logPath: folder }));
       const failed = output(DailyRotateFile);
       await vi.waitFor(() => expect(operationalLogger.alert).toHaveBeenCalledTimes(1));
@@ -91,7 +92,7 @@ describe("an audit output that fails", () => {
   );
 
   test.skipIf(runsAsRoot)("is removed when its settings turn it off", async () => {
-    chmodSync(folder, 0o555);
+    denyLogWrites(folder);
     syncAuditOutputs(outputs({ fileLogEnabled: true, logPath: folder }));
     await vi.waitFor(() => expect(operationalLogger.alert).toHaveBeenCalledTimes(1));
     await afterPendingEvents();
@@ -117,12 +118,12 @@ describe("an audit output that fails", () => {
     "is attached afresh when the same settings are synced again after the failure",
     async () => {
       const settings = outputs({ fileLogEnabled: true, logPath: folder });
-      chmodSync(folder, 0o555);
+      const restoreWrites = denyLogWrites(folder);
       syncAuditOutputs(settings);
       auditLogger.info({ message: "lost while the folder was read-only" });
       await vi.waitFor(() => expect(operationalLogger.alert).toHaveBeenCalledTimes(1));
 
-      chmodSync(folder, 0o755);
+      restoreWrites();
       syncAuditOutputs(settings);
       auditLogger.info({ message: "written after the folder was repaired" });
 
@@ -258,7 +259,7 @@ describe("an audit file output that cannot be set up", () => {
           syslogTarget: "127.0.0.2",
         }),
       ),
-    ).toThrow(/ENOTDIR/);
+    ).toThrow(process.platform === "win32" ? /ENOENT/ : /ENOTDIR/);
 
     expect(output(Syslog)).not.toBe(previous);
     expect((output(Syslog) as any).host).toBe("127.0.0.2");
