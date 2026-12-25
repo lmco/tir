@@ -64,12 +64,12 @@ onMounted(async () => {
   try {
     const currentUser = await $fetch("/api/auth/currentUser");
 
-    const { data } = await useFetch("/api/config/alert", {
+    const alerts = await $fetch("/api/config/alert", {
       method: "GET",
       query: { userId: currentUser.id },
     });
 
-    currentAlert.value = data.value || [];
+    currentAlert.value = alerts || [];
   } catch (error) {
     clientLogger.error({
       service: "auth",
