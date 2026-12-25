@@ -11,7 +11,7 @@
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "dbinit": "node db/migrate.js up && node db/seed.js up",
-    "start": "node .output/server/index.mjs",
+    "start": "node --import ./db/runtimeEnv.js .output/server/index.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test -c tests/e2e"

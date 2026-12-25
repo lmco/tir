@@ -3,7 +3,7 @@
     <div class="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
       <!-- <BoundaryItems/> -->
       <!-- <CompanyList /> -->
-      <CompanyBoundaries v-if="stigLibrary.length != 0 && rmfLibrary.length != 0" />
+      <CompanyBoundaries v-if="stigLibrary?.length && rmfLibrary?.length" />
       <div v-else class="flex h-full items-center justify-center py-12">
         <div
           class="flex w-full max-w-4xl flex-col items-center space-y-6 rounded-xl bg-white px-6 py-10 shadow-lg dark:bg-gray-800 sm:px-8"
@@ -28,6 +28,11 @@
 import { ExclamationTriangleIcon } from "@heroicons/vue/24/outline";
 const { data: currentAlias } = await useFetch("/api/config/alias");
 const boundaryView = currentAlias.value.find((alias) => alias.term === "Boundary");
-const { data: stigLibrary } = await useFetch("/api/stigLibrary");
-const { data: rmfLibrary } = await useFetch("/api/boundaries/listRMFVersions");
+const { data: stigLibrary, error: libraryError } = await useFetch("/api/stigLibrary");
+const { data: rmfLibrary, error: rmfError } = await useFetch("/api/boundaries/listRMFVersions");
+
+onMounted(() => {
+  if (libraryError.value) useAlertsStore().reportError("Could not load the STIG Libraries", libraryError.value);
+  if (rmfError.value) useAlertsStore().reportError("Could not load the RMF versions", rmfError.value);
+});
 </script>

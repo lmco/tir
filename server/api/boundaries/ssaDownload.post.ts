@@ -15,6 +15,7 @@ export default defineEventHandler(async (event) => {
     const stream = new Readable();
     stream.push(buffer);
     stream.push(null);
+    setResponseHeader(event, "Cache-Control", "no-store");
     setResponseHeader(
       event,
       "Content-Disposition",

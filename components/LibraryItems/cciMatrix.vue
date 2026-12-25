@@ -48,13 +48,8 @@ const props = defineProps({
   },
 });
 
-// Watch the prop to trigger a refresh when it changes
 watch(
   () => props.refreshTrigger,
-  (newValue) => {
-    if (newValue) {
-      refresh(); // This will re-fetch the data
-    }
-  },
+  () => refresh(),
 );
 </script>
