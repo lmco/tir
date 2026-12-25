@@ -11,7 +11,26 @@ import {
 
 import type { ProgressStreamer } from "~/server/utils/progressBar";
 
+let runningImport: Promise<{ success: boolean; error?: string }> | null = null;
+
+// One import at a time per server process: two imports of overlapping lists
+// would otherwise share the newest row and could mark each other complete.
 export const importCciList = async (
+  xml: string,
+  streamer: ProgressStreamer,
+): Promise<{ success: boolean; error?: string }> => {
+  if (runningImport) {
+    return { success: false, error: "A CCI import is already running. Try again when it has finished." };
+  }
+  runningImport = runCciImport(xml, streamer);
+  try {
+    return await runningImport;
+  } finally {
+    runningImport = null;
+  }
+};
+
+const runCciImport = async (
   xml: string,
   streamer: ProgressStreamer,
 ): Promise<{ success: boolean; error?: string }> => {
@@ -162,6 +181,10 @@ export const importCciList = async (
       }
     }
 
+    const storedList = await CciList.findByPk(newCciList.id, { transaction: cciImportTransaction });
+    if (storedList?.publishdate !== cciListDate) {
+      throw new Error(`The CCI list row now holds ${storedList?.publishdate ?? "no list"}, not ${cciListDate}`);
+    }
     await newCciList.update({ importComplete: true, lastUpdate: new Date().toISOString() }, { transaction: cciImportTransaction });
     await cciImportTransaction.commit();
 

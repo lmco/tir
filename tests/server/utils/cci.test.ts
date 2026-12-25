@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { importCciList } from "../../../server/utils/cci";
 
 const models = vi.hoisted(() => ({
-  CciList: { findOne: vi.fn(), build: vi.fn() },
+  CciList: { findOne: vi.fn(), findByPk: vi.fn(), build: vi.fn() },
   CciItem: { findAll: vi.fn(), upsert: vi.fn() },
   CciReference: { findAll: vi.fn(), create: vi.fn() },
   PolicyDocument: { findAll: vi.fn(), create: vi.fn() },
@@ -65,6 +65,7 @@ describe("importCciList", () => {
 
     list = buildCciList();
     models.CciList.findOne.mockResolvedValue(null);
+    models.CciList.findByPk.mockImplementation(() => Promise.resolve(list));
     models.CciList.build.mockReturnValue(list);
     models.CciItem.findAll.mockResolvedValue([]);
     models.PolicyDocument.findAll.mockResolvedValue([]);
@@ -137,6 +138,29 @@ describe("importCciList", () => {
     expect(result).toEqual({ success: false, error: "Newer CCIList already imported." });
     expect(list.save).not.toHaveBeenCalled();
     expect(models.CciList.build).not.toHaveBeenCalled();
+  });
+
+  test("does not mark the list complete when another import replaced the row", async () => {
+    models.CciList.findByPk.mockResolvedValue({ ...list, publishdate: "2025-03-01" });
+
+    const result = await importCciList(xml, streamer);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("2025-03-01");
+    expect(list.update).not.toHaveBeenCalled();
+    expect(transaction.rollback).toHaveBeenCalledTimes(1);
+  });
+
+  test("refuses a second import while one is running", async () => {
+    const first = importCciList(xml, streamer);
+    const second = await importCciList(xml, streamer);
+
+    expect(second).toEqual({
+      success: false,
+      error: "A CCI import is already running. Try again when it has finished.",
+    });
+    expect(await first).toEqual({ success: true, error: "" });
+    expect(list.save).toHaveBeenCalledTimes(1);
   });
 
   test.each([

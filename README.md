@@ -97,8 +97,9 @@ plugin runs, so `db/runtimeEnv.js` loads `.env` from the working directory
 when there is one, with variables already in the environment taking
 precedence, and copies `SQLITE` (or `USE_SQLITE`), `DATABASE_*` and
 `SECRET_KEY` into those names first. A `NUXT_*` variable set directly is
-left alone. The server and the database CLI (`npm run dbinit`) then read the
-same configuration. The Docker image starts the same way.
+left alone and applies to the server only: the database CLI (`npm run
+dbinit`) reads the unprefixed names, so keep `SQLITE` and `DATABASE_*` set
+to the values you want both to use. The Docker image starts the same way.
 
 ## Load reference data
 
@@ -117,8 +118,9 @@ Import the DISA CCI list (`U_CCI_List.xml`) from an Admin account. The file
 is validated against the CCI schema and imported inside a transaction. On SQLite the import
 commits once part-way through, so a failure can leave a list marked
 incomplete; importing the file again resumes it instead of being refused as
-an older list. The response ends as soon as the import completes or is
-rejected, and the temporary upload is removed either way.
+an older list. One import runs at a time: a second upload started while one
+is in progress is refused. The response ends as soon as the import completes
+or is rejected, and the temporary upload is removed either way.
 
 ## API notes
 
