@@ -24,26 +24,29 @@ test.each([true, "true", "TRUE"])("uses SQLite with the runtime setting %s", (va
 });
 
 test("the production preload maps documented variables before Nitro reads them", () => {
-  const output = execFileSync(
-    process.execPath,
-    [
-      "--import",
-      preload,
-      "-e",
-      "console.log(JSON.stringify([process.env.NUXT_USESQLITE, process.env.NUXT_DATABASE_HOST, process.env.NUXT_SECRET_KEY]))",
-    ],
-    {
-      env: {
-        ...environmentWithout("NUXT_USESQLITE", "NUXT_DATABASE_HOST", "NUXT_SECRET_KEY"),
-        SQLITE: "false",
-        DATABASE_HOST: "test-db",
-        SECRET_KEY: "123456",
-      },
-      encoding: "utf8",
-    },
-  );
-  const nitroReads = JSON.parse(output).map((value: string) => destr(value));
-  expect(nitroReads).toEqual([false, "test-db", "123456"]);
+  const cwd = mkdtempSync(path.join(tmpdir(), "tir-runtime-env-"));
+  const env = {
+    ...environmentWithout("NUXT_USESQLITE", "NUXT_DATABASE_HOST", "NUXT_SECRET_KEY"),
+    SQLITE: "false",
+    DATABASE_HOST: "test-db",
+    SECRET_KEY: "123456",
+  };
+  try {
+    const output = execFileSync(
+      process.execPath,
+      [
+        "--import",
+        preload,
+        "-e",
+        "console.log(JSON.stringify([process.env.NUXT_USESQLITE, process.env.NUXT_DATABASE_HOST, process.env.NUXT_SECRET_KEY]))",
+      ],
+      { cwd, env, encoding: "utf8" },
+    );
+    const nitroReads = JSON.parse(output).map((value: string) => destr(value));
+    expect(nitroReads).toEqual([false, "test-db", "123456"]);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 test("the production preload reads .env like the database CLI, with the environment winning", () => {
