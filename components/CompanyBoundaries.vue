@@ -1356,11 +1356,11 @@ const OWNER_ROLE_ID = 1;
 const canDelete = (item) => {
   if (!currentUser.value) return false;
   if (currentUser.value.UserRole?.name === "Admin") return true;
-  const owner =
+  const myRoleId =
     item.type === "Company"
-      ? item.Tier_Users.find((o) => o.TierRoleId === OWNER_ROLE_ID)
-      : item.Boundary_Users.find((o) => o.BoundaryRoleId === OWNER_ROLE_ID);
-  return owner?.UserId === currentUser.value.id;
+      ? item.Tier_Users.find((o) => o.UserId === currentUser.value.id)?.TierRoleId
+      : item.Boundary_Users.find((o) => o.UserId === currentUser.value.id)?.BoundaryRoleId;
+  return myRoleId === OWNER_ROLE_ID;
 };
 
 const { data: companyList } = await useFetch("/api/tiers/list", {
