@@ -548,7 +548,9 @@ const editSelectedRole = ref(role[0]);
 const boundaryId = route.params.boundaryId;
 
 // passing the data into the edit v-model to display the current info
+let latestSystemLookup = 0;
 async function editSystemMenu(system) {
+  const lookup = ++latestSystemLookup;
   let aSystemList;
   try {
     aSystemList = await $fetch("/api/systems/listsystem", {
@@ -556,10 +558,12 @@ async function editSystemMenu(system) {
       query: { SystemId: system.id },
     });
   } catch (error) {
+    if (lookup !== latestSystemLookup) return;
     open.value = false;
     useAlertsStore().reportError("Could not load the system", error);
     return;
   }
+  if (lookup !== latestSystemLookup) return;
   newSystemName.value = aSystemList.name;
   systemId.value = system.id;
   newHost.value = aSystemList.hostName;
