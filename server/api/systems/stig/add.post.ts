@@ -1,4 +1,4 @@
-import { Stig, System, SystemInterface, Boundary, Boundary_User } from "../../../../db/models";
+import { Stig, System, SystemInterface, Boundary } from "../../../../db/models";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);

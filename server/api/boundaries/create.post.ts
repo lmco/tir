@@ -1,5 +1,5 @@
 import { DateTime } from "luxon";
-import { Boundary, BoundaryInterface, Tier, Tier_User, User } from "../../../db/models";
+import { Boundary, BoundaryInterface, Tier, User } from "../../../db/models";
 import { createControlRecordsForPolicyDocument } from "../../utils/controls";
 
 export default defineEventHandler(async (event) => {

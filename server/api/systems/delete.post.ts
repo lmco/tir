@@ -1,4 +1,4 @@
-import { System, Boundary, Boundary_User, User } from "../../../db/models";
+import { System, Boundary, User } from "../../../db/models";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -13,14 +13,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const boundary = await Boundary.findByPk(system.BoundaryId, {
-    attributes: ["id", "name"],
-    include: [
-      {
-        model: Boundary_User,
-      },
-    ],
-  });
+  const boundary = await Boundary.findByPk(system.BoundaryId, { attributes: ["id", "name"] });
 
   if (checkResult.BoundaryRoleId) {
     if (checkResult.BoundaryRoleId === 4) {

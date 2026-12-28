@@ -1,7 +1,7 @@
 import { DateTime } from "luxon";
 import { InferAttributes } from "sequelize";
 import { z } from "zod";
-import { Boundary, User, UserRole, Boundary_User } from "../../../db/models";
+import { Boundary, User, UserRole } from "../../../db/models";
 import { createControlRecordsForPolicyDocument } from "../../utils/controls";
 import { requestsCompanyChange } from "../../utils/companyMove";
 import { parseOrThrow } from "~/server/utils/apiValidation";
@@ -25,13 +25,7 @@ export default defineEventHandler(async (event) => {
   const body = parseOrThrow(BodySchema, await readBody(event), { event, root: "body" });
   const checkResult = await userCheck(event, undefined, body.id.toString(), undefined);
 
-  const boundary = await Boundary.findByPk(body.id, {
-    include: [
-      {
-        model: Boundary_User,
-      },
-    ],
-  });
+  const boundary = await Boundary.findByPk(body.id);
   const originalBoundary = boundary?.name;
   if (!boundary) {
     logger.error(`No Boundary found for id: ${body.id}.`);

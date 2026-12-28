@@ -1,5 +1,5 @@
 import { DateTime } from "luxon";
-import { Evaluation, EvaluationItem, Milestone, Boundary, Boundary_User } from "../../../db/models";
+import { Evaluation, EvaluationItem, Milestone, Boundary } from "../../../db/models";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);

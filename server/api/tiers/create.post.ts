@@ -1,4 +1,4 @@
-import { Tier, TierInterface, Tier_User, User } from "../../../db/models";
+import { Tier, TierInterface, User } from "../../../db/models";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);

@@ -4,7 +4,7 @@ import { createReadStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { parseStringPromise } from "xml2js";
 import { buildCklString, getSI_DataByName } from "../../utils/checklist";
-import { Boundary, Boundary_User, System } from "~/db/models";
+import { Boundary, System } from "~/db/models";
 import { zipDirectoryContents } from "~/server/utils/zip";
 
 const safeName = (name: string, fallback: string) =>
@@ -53,9 +53,6 @@ export default defineEventHandler(async (event) => {
 
   const boundary = await Boundary.findOne({
     include: [
-      {
-        model: Boundary_User,
-      },
       {
         model: System,
       },

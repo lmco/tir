@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Tier, Tier_User } from "../../../db/models";
+import { Tier } from "../../../db/models";
 import { requestsCompanyChange } from "../../utils/companyMove";
 import { parseOrThrow } from "~/server/utils/apiValidation";
 
@@ -18,13 +18,7 @@ export default defineEventHandler(async (event) => {
   const body = parseOrThrow(BodySchema, await readBody(event), { event, root: "body" });
   const checkResult = await userCheck(event, undefined, undefined, body.id.toString());
 
-  const tier = await Tier.findByPk(body.id, {
-    include: [
-      {
-        model: Tier_User,
-      },
-    ],
-  });
+  const tier = await Tier.findByPk(body.id);
   if (!tier) {
     logger.error(`Tier Item: ${body.id} not found.`);
     return { error: true, errorMsg: `Tier Item: ${body.id} not found.` };

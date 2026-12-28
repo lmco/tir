@@ -1,4 +1,4 @@
-import { Boundary_User, BoundaryRole, System } from "~/db/models";
+import { System } from "~/db/models";
 import { Boundary } from "~/db/models/boundary";
 import { NessusOverride } from "~/db/models/nessusOverride";
 
@@ -19,12 +19,6 @@ export default defineEventHandler(async (event) => {
         include: [
           {
             model: Boundary,
-            include: [
-              {
-                model: Boundary_User,
-                include: [{ model: BoundaryRole }],
-              },
-            ],
           },
         ],
       },
