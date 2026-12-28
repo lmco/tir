@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
       body.lastUpdate = DateTime.now().toISO();
       let boundary: BoundaryInterface;
       try {
-        boundary = (await Boundary.create(body)) as BoundaryInterface;
+        boundary = (await Boundary.create({ ...body, inheritRoles: false })) as BoundaryInterface;
         await boundary.addUser(checkResult.user, { through: { BoundaryRoleId: 1 } });
       } catch (err) {
         const existingBoundary = await Boundary.findOne({ where: { name: body.name } });
