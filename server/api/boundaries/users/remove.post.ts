@@ -30,7 +30,10 @@ export default defineEventHandler(async (event) => {
     const boundary_user = await Boundary_User.findOne({
       where: { BoundaryId: body.BoundaryId, UserId: body.UserId },
     });
-    if (boundary_user?.dataValues.BoundaryRoleId === 1) {
+    if (!boundary_user) {
+      throw createError({ statusCode: 404, statusMessage: "Not a member of this boundary." });
+    }
+    if (boundary_user.dataValues.BoundaryRoleId === 1) {
       throw createError({
         statusCode: 401,
         statusMessage: "Set another User to Owner First",

@@ -103,6 +103,7 @@ const routes = {
   "delete.post": () => import("~/server/api/boundaries/delete.post"),
   "users/add.post": () => import("~/server/api/boundaries/users/add.post"),
   "users/edit.put": () => import("~/server/api/boundaries/users/edit.put"),
+  "users/remove.post": () => import("~/server/api/boundaries/users/remove.post"),
 };
 
 async function send(route: keyof typeof routes, as: number, body: unknown) {
@@ -248,6 +249,25 @@ describe("Owner-only routes on an inheriting boundary", () => {
       }),
     ).rejects.toMatchObject({ statusCode: 404 });
     expect(await storedRoles(boundary)).toEqual({ [owner]: OWNER });
+  });
+
+  test("the Owner cannot remove a member who is only inherited", async () => {
+    const { company, boundary, owner } = await companyWithBoundary(true);
+    const editor = await companyMember(company, EDITOR);
+
+    await expect(
+      send("users/remove.post", owner, { UserId: editor, BoundaryId: boundary }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(await storedRoles(boundary)).toEqual({ [owner]: OWNER });
+  });
+
+  test("removing a user who is not a member at all answers 404", async () => {
+    const { boundary, owner } = await companyWithBoundary(false);
+    const stranger = await addUser();
+
+    await expect(
+      send("users/remove.post", owner, { UserId: stranger, BoundaryId: boundary }),
+    ).rejects.toMatchObject({ statusCode: 404 });
   });
 
   test("the boundary Owner still deletes", async () => {
