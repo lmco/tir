@@ -75,14 +75,14 @@ export function parseDbUrl(urlStr, fallbackPort) {
  *  - DATABASE_HOST
  *  - DATABASE_PORT
  *
- * @param {Record<string, string | undefined>} env
+ * @param {{SQLITE?: string | boolean, USE_SQLITE?: string, DATABASE_URL?: string, DATABASE_HOST?: string, DATABASE_PORT?: string, DATABASE_USER?: string, DATABASE_PASSWORD?: string, DATABASE_NAME?: string}} env
  * @returns {DbConfig}
  */
 export function buildDbConfigFromEnv(env) {
   const parsedPort = Number.parseInt(env.DATABASE_PORT || "", 10);
   const defaultPort = Number.isNaN(parsedPort) ? 5432 : parsedPort;
 
-  const useSqlite = (env.SQLITE || env.USE_SQLITE || "").toLowerCase() === "true";
+  const useSqlite = String(env.SQLITE === "" ? env.USE_SQLITE : env.SQLITE ?? env.USE_SQLITE).toLowerCase() === "true";
   const databaseUrl = env.DATABASE_URL;
 
   if (useSqlite) {

@@ -168,6 +168,13 @@ describe("creating an account", () => {
   });
   const fry = () => User.findOne({ where: { email: "fry@example.com" } });
 
+  test("an unknown time zone returns a client error without creating an account", async () => {
+    await expect(
+      createUser(await signedInRequestBy(admin, { ...newAccount, TimezoneName: "Invalid/Zone" })),
+    ).rejects.toMatchObject({ statusCode: 400, statusMessage: "Unknown time zone." });
+    expect(await fry()).toBeNull();
+  });
+
   test("with a password writes user.create with the Admin as the actor and no general log line", async () => {
     await createUser(await signedInRequestBy(admin, newAccount));
 

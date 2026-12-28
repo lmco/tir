@@ -74,7 +74,7 @@ type CklStigRuleV3 = {
   legacy_ids: string[];
   mitigation_control: string;
   mitigations: string;
-  overrides: { [property: string]: string };
+  overrides: { severity?: { severity?: string; reason?: string } };
   potential_impacts: string;
   reference_identifier: string;
   responsibility: string;

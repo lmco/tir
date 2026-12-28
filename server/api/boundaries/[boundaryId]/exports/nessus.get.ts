@@ -116,6 +116,7 @@ export default defineEventHandler(async (event) => {
   const safeName = boundary.name.replaceAll(" ", "");
   const fileName = `Boundary_${safeName}_NessusExport.csv`;
 
+  setResponseHeader(event, "Cache-Control", "no-store");
   setResponseHeader(event, "Content-Disposition", `attachment; filename="${fileName}"`);
   setResponseHeader(event, "Content-Type", "application/octet-stream");
 

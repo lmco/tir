@@ -1,4 +1,5 @@
 import { parseStringPromise } from "xml2js";
+import { asList } from "../../lib/checklistFields";
 import {
   Assessment,
   AssessmentItem,
@@ -9,6 +10,18 @@ import {
   SystemInterface,
 } from "../../db/models";
 import { findStigByStigId } from "./stigLibrary";
+
+type resultElement = {
+  $: {
+    idref: string;
+    role: string;
+    severity: string;
+    time: string;
+    version: string;
+    weight: string;
+  };
+  [key: string]: any;
+};
 
 export async function importXccdf(xmlContent: string, systemId: number) {
   const jsonObj = await parseStringPromise(xmlContent, { explicitArray: false });
@@ -31,6 +44,14 @@ export async function importXccdf(xmlContent: string, systemId: number) {
     throw createError({
       statusCode: 415,
       statusMessage: `No STIG matching id "${stigId}" found in system's assigned Library`,
+    });
+  }
+
+  const results = asList<resultElement>(jsonObj[`${ns}Benchmark`][`${ns}TestResult`]?.[`${ns}rule-result`]);
+  if (results.length === 0) {
+    throw createError({
+      statusCode: 415,
+      statusMessage: `The XCCDF result file for "${stigId}" contains no rule results`,
     });
   }
 
@@ -69,10 +90,7 @@ export async function importXccdf(xmlContent: string, systemId: number) {
   });
 
   for (const check of stigChecks) {
-    const elementMatched = findVulnElementBySV(
-      jsonObj[`${ns}Benchmark`][`${ns}TestResult`][`${ns}rule-result`],
-      check.dataValues.rule_id,
-    );
+    const elementMatched = findVulnElementBySV(results, check.dataValues.rule_id);
 
     const assessmentItemToUpdate = await AssessmentItem.findOne({
       where: {
@@ -83,25 +101,16 @@ export async function importXccdf(xmlContent: string, systemId: number) {
 
     if (elementMatched && assessmentItemToUpdate) {
       assessmentItemToUpdate.setDataValue("status", resultToStatus(elementMatched[`${ns}result`]));
-      if (elementMatched[`${ns}message`]) {
-        assessmentItemToUpdate.setDataValue("finding_details", elementMatched[`${ns}message`]._);
+      const messages = asList<string | { _?: string }>(elementMatched[`${ns}message`])
+        .map((message) => (typeof message === "string" ? message : message._))
+        .filter(Boolean);
+      if (messages.length > 0) {
+        assessmentItemToUpdate.setDataValue("finding_details", messages.join("\n"));
       }
       await assessmentItemToUpdate.save();
     }
   }
 }
-
-type resultElement = {
-  $: {
-    idref: string;
-    role: string;
-    severity: string;
-    time: string;
-    version: string;
-    weight: string;
-  };
-  [key: string]: any;
-};
 
 function findVulnElementBySV(array: resultElement[], SVNum: string): resultElement | undefined {
   return array.find((obj) => obj.$ && obj.$.idref === `xccdf_mil.disa.stig_rule_${SVNum}`);
@@ -120,6 +129,7 @@ function resultToStatus(result: string) {
   if (result === "fail") return "Open";
   if (result === "notchecked") return "Not_Reviewed";
   if (result === "error") return "Not_Reviewed";
+  if (result === "notapplicable") return "Not_Applicable";
 
   logger.error(`Unknown status ${result}, set to Not_Reviewed`);
   return "Not_Reviewed";

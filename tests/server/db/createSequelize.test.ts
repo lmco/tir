@@ -12,7 +12,7 @@ describe("createSequelize", () => {
 
   afterEach(async () => {
     await sequelize?.close();
-    fs.rmSync(dir, { recursive: true, force: true });
+    await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5 });
   });
 
   test("opens sqlite in WAL mode with a busy timeout", async () => {

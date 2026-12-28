@@ -27,6 +27,13 @@ test("a token made on the profile page works until it is deleted", async ({
     await userPage.getByLabel("Expiration Date").fill(tomorrow);
     await userPage.getByRole("button", { name: "Generate" }).click();
 
+    const dialog = userPage.getByRole("dialog", { name: "Token Center" });
+    const copy = dialog.getByRole("button", { name: "Copy token" });
+    await expect(copy).toBeFocused();
+    await userPage.keyboard.press("Tab");
+    await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+    await userPage.keyboard.press("Tab");
+    await expect(copy).toBeFocused();
     const shownOnce = userPage.getByRole("cell", { name: /^tir_[\w-]{43}$/ });
     const token = (await shownOnce.innerText()).trim();
     await userPage.getByRole("button", { name: "Close" }).click();

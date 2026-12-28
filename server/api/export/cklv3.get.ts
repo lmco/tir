@@ -68,6 +68,7 @@ export default defineEventHandler(async (event) => {
     event.node.res.setHeader("Content-Type", "application/zip");
     const filename = `${boundary.name}-ChecklistsV3.zip`;
 
+    setResponseHeader(event, "Cache-Control", "no-store");
     event.node.res.setHeader(
       "Content-Disposition",
       `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,

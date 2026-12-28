@@ -1009,7 +1009,8 @@
                         <button
                           v-if="edit != true"
                           type="submit"
-                          class="ml-4 inline-flex justify-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                          :disabled="!base"
+                          class="ml-4 inline-flex justify-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
                           @click="[updateDetails(), (addBoundary = false)]"
                         >
                           Save
@@ -1698,7 +1699,7 @@ const loading = ref(false);
 const openConfirmation = ref(false);
 
 /// Stig Library baseline
-const { data: stigLibrary } = await useFetch("/api/stigLibrary", { key: "stigLibrary" });
+const { data: stigLibrary, error: libraryError } = await useFetch("/api/stigLibrary", { key: "stigLibrary" });
 /// classification API
 const { data: classLibrary } = await useFetch("/api/boundaries/listClassification");
 // RMF Version API
@@ -1710,25 +1711,12 @@ function libraryLabel(lib) {
   return [lib.classification, date, lib.revisionLabel].filter(Boolean).join(" - ");
 }
 
-const sortedStigLibrary = ref({});
-if (stigLibrary.value === null) {
-  refreshNuxtData();
-  location.reload();
-} else {
-  sortedStigLibrary.value = stigLibrary.value.sort((a, b) => {
-    const nameA = a.libraryDate.toUpperCase(); // ignore upper and lowercase
-    const nameB = b.libraryDate.toUpperCase(); // ignore upper and lowercase
-    if (nameA > nameB) {
-      return -1;
-    }
-    if (nameA < nameB) {
-      return 1;
-    }
-
-    // names must be equal
-    return 0;
-  });
-}
+onMounted(() => {
+  if (libraryError.value) useAlertsStore().reportError("Could not load the STIG Libraries", libraryError.value);
+});
+const sortedStigLibrary = computed(() =>
+  [...(stigLibrary.value ?? [])].sort((a, b) => b.libraryDate.localeCompare(a.libraryDate)),
+);
 
 const boundaryData = ref();
 const editData = ref();
@@ -1745,7 +1733,7 @@ const newName = ref("");
 
 boundaryData.value = {
   name: info,
-  StigLibraryId: base.value.id,
+  StigLibraryId: base.value?.id,
   TierId: tierId,
   ClassificationId: classification.value.id,
   caveats: cav.value,
@@ -1755,7 +1743,7 @@ boundaryData.value = {
 function updateDetails() {
   boundaryData.value = {
     name: info,
-    StigLibraryId: base.value.id,
+    StigLibraryId: base.value?.id,
     TierId: tierId,
     ClassificationId: classification.value.id,
     caveats: cav.value,
@@ -1778,13 +1766,19 @@ function updateBoundaryEditDetails() {
     id: editId,
     name: newName,
     TierId: tierId,
-    StigLibraryId: editBase.value.id,
+    StigLibraryId: editBase.value?.id,
     ClassificationId: editClassification.value.id,
     caveats: newCaveat,
     PolicyDocumentId: editPolicyDoc.value?.id,
   };
 }
 async function createBoundary(boundaryData) {
+  if (!boundaryData.StigLibraryId) {
+    useAlertsStore().reportError("Could not create the boundary", {
+      message: "Load a STIG Library before creating a boundary.",
+    });
+    return;
+  }
   try {
     await $fetch("/api/boundaries/create", {
       method: "POST",
@@ -1799,7 +1793,7 @@ async function createBoundary(boundaryData) {
 }
 
 async function confirmSelection() {
-  if (originalStigLibrary.value.id === editData.value.StigLibraryId) {
+  if (originalStigLibrary.value?.id === editData.value.StigLibraryId) {
     await editBoundary(editData.value);
   } else {
     openConfirmation.value = true;
