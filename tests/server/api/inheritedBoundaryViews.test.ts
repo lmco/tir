@@ -155,6 +155,41 @@ describe("the member list", () => {
 });
 
 describe("the explorer", () => {
+  test("gives each listed boundary the caller's effective role", async () => {
+    const { company, boundary, owner } = await db.companyWithBoundary(true);
+    const closed = await db.addBoundary(db.nextName("Boundary"), { TierId: company });
+    const companyOwner = await db.companyMember(company, OWNER);
+    await db.joinBoundary(closed.id, owner, REVIEWER);
+    await db.joinCompany(company, owner, REVIEWER);
+
+    const roleOn = async (as: number) => {
+      const listed = await send("boundaryList", as, { body: { TierId: company } });
+      return Object.fromEntries(
+        JSON.parse(JSON.stringify(listed)).map((row: any) => [row.id, row.myRoleId]),
+      );
+    };
+
+    expect(await roleOn(companyOwner)).toEqual({ [boundary]: CO_OWNER, [closed.id]: null });
+    expect(await roleOn(owner)).toEqual({ [boundary]: OWNER, [closed.id]: REVIEWER });
+  });
+
+  test("carries only the Owner's stored row with each boundary", async () => {
+    const { company, boundary, owner } = await db.companyWithBoundary(true);
+    const editor = await db.companyMember(company, EDITOR);
+    await db.joinBoundary(boundary, editor, REVIEWER);
+
+    const listed = await send("boundaryList", editor, { body: { TierId: company } });
+    const [row] = JSON.parse(JSON.stringify(listed));
+
+    expect(row.Boundary_Users).toEqual([
+      expect.objectContaining({
+        UserId: owner,
+        BoundaryRoleId: OWNER,
+        User: { email: expect.any(String) },
+      }),
+    ]);
+  });
+
   test("lists an inheriting boundary to a company member as it lists any other", async () => {
     const { company, boundary } = await db.companyWithBoundary(true);
     const closed = await db.addBoundary(db.nextName("Boundary"), { TierId: company });
