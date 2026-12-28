@@ -258,7 +258,7 @@
                                 >Edit<span class="sr-only">, </span></a
                               >
                             </MenuItem>
-                            <MenuItem v-slot="{ active }">
+                            <MenuItem v-if="mayOpenMembers(item)" v-slot="{ active }">
                               <a
                                 href="#"
                                 :class="[
@@ -1385,6 +1385,9 @@ const canDelete = (item) => {
       : item.Boundary_Users.find((o) => o.UserId === currentUser.value.id)?.BoundaryRoleId;
   return myRoleId === OWNER_ROLE_ID;
 };
+
+const mayOpenMembers = (item: { type: string; myRoleId?: number | null }) =>
+  item.type === "Company" || currentUser.value?.UserRole?.name === "Admin" || Boolean(item.myRoleId);
 
 const mayChangeInheritance = (boundary: { myRoleId: number | null }) =>
   currentUser.value?.UserRole?.name === "Admin" ||
