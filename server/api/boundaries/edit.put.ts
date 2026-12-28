@@ -5,6 +5,7 @@ import { Boundary, User, UserRole } from "../../../db/models";
 import { createControlRecordsForPolicyDocument } from "../../utils/controls";
 import { requestsCompanyChange } from "../../utils/companyMove";
 import { parseOrThrow } from "~/server/utils/apiValidation";
+import { audit } from "~/server/audit/audit";
 
 const MAX_POSTGRES_INTEGER = 2147483647;
 const RowId = z.number().int().positive().max(MAX_POSTGRES_INTEGER);
@@ -18,8 +19,42 @@ const BodySchema = z
     PolicyDocumentId: RowId.optional(),
     ClassificationId: RowId.optional(),
     caveats: z.string().nullable().optional(),
+    inheritRoles: z.boolean().optional(),
   })
   .strict();
+
+function saveWithInheritanceEntry(event: any, boundary: Boundary, inheritedBefore: boolean) {
+  return sequelize.transaction(async (transaction) => {
+    const [changed] = await Boundary.update(
+      { inheritRoles: boundary.inheritRoles },
+      { where: { id: boundary.id, inheritRoles: inheritedBefore }, transaction },
+    );
+    if (changed === 0) {
+      const otherFields = (boundary.changed() || []).filter((field) => field !== "inheritRoles");
+      await boundary.save({ transaction, fields: otherFields });
+      const stored = await Boundary.findByPk(boundary.id, {
+        attributes: ["inheritRoles"],
+        transaction,
+      });
+      boundary.setDataValue("inheritRoles", Boolean(stored?.inheritRoles));
+      return;
+    }
+    await boundary.save({ transaction });
+    await audit(
+      event,
+      {
+        action: "boundary.inheritance.change",
+        outcome: "success",
+        target: { type: "Boundary", id: boundary.id, label: boundary.name },
+        detail: {
+          from: { inheritRoles: inheritedBefore },
+          to: { inheritRoles: boundary.inheritRoles },
+        },
+      },
+      transaction,
+    );
+  });
+}
 
 export default defineEventHandler(async (event) => {
   const body = parseOrThrow(BodySchema, await readBody(event), { event, root: "body" });
@@ -36,6 +71,7 @@ export default defineEventHandler(async (event) => {
   }
 
   boundary.lastUpdate = DateTime.now().toISO();
+  const inheritedBefore = Boolean(boundary.inheritRoles);
 
   const attributesToUpdate: Array<keyof InferAttributes<Boundary>> = [
     "name",
@@ -43,6 +79,7 @@ export default defineEventHandler(async (event) => {
     "PolicyDocumentId",
     "ClassificationId",
     "caveats",
+    "inheritRoles",
   ];
   let editMsg = "Changed:";
 
@@ -78,7 +115,11 @@ export default defineEventHandler(async (event) => {
       }
     });
 
-    await boundary.save();
+    if (Boolean(boundary.inheritRoles) === inheritedBefore) {
+      await boundary.save();
+    } else {
+      await saveWithInheritanceEntry(event, boundary, inheritedBefore);
+    }
     if (policyDocumentChanged) {
       await createControlRecordsForPolicyDocument(boundary.id, body.PolicyDocumentId);
     }
