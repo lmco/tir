@@ -1,17 +1,28 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { userCheck } from "~/server/utils/permissionCheck";
 
-const { validateSession, userFindByPk, membershipFindAll, notificationCreate, linkFindOne } =
-  vi.hoisted(() => ({
-    validateSession: vi.fn(),
-    userFindByPk: vi.fn(),
-    membershipFindAll: vi.fn(),
-    notificationCreate: vi.fn(),
-    linkFindOne: vi.fn(),
-  }));
+const {
+  validateSession,
+  userFindByPk,
+  boundaryFindAll,
+  membershipFindAll,
+  companyMembershipFindAll,
+  notificationCreate,
+  linkFindOne,
+} = vi.hoisted(() => ({
+  validateSession: vi.fn(),
+  userFindByPk: vi.fn(),
+  boundaryFindAll: vi.fn(),
+  membershipFindAll: vi.fn(),
+  companyMembershipFindAll: vi.fn(),
+  notificationCreate: vi.fn(),
+  linkFindOne: vi.fn(),
+}));
 vi.mock("~/db/models", () => ({
   User: { findByPk: userFindByPk },
+  Boundary: { findAll: boundaryFindAll },
   Boundary_User: { findAll: membershipFindAll },
+  Tier_User: { findAll: companyMembershipFindAll },
   TirNotification: { create: notificationCreate },
   TirNotifications_User: { findOne: linkFindOne },
 }));
@@ -33,6 +44,12 @@ const SHARED_BOUNDARY = 3;
 
 type Request = { cookies: Record<string, string>; body?: unknown };
 type MembershipQuery = { where: { UserId?: number; BoundaryId?: number[] } };
+const EDITOR = 3;
+const membership = (UserId: number) => ({
+  UserId,
+  BoundaryId: SHARED_BOUNDARY,
+  BoundaryRoleId: EDITOR,
+});
 
 const addUser = vi.fn();
 
@@ -46,12 +63,14 @@ beforeEach(() => {
   );
   vi.stubGlobal("userCheck", userCheck);
   membershipFindAll.mockImplementation(({ where }: MembershipQuery) => {
-    if (where.UserId === SENDER) return Promise.resolve([{ BoundaryId: SHARED_BOUNDARY }]);
+    if (where.UserId === SENDER) return Promise.resolve([membership(SENDER)]);
     if (where.BoundaryId?.includes(SHARED_BOUNDARY)) {
-      return Promise.resolve([{ UserId: SENDER }, { UserId: FELLOW_MEMBER }]);
+      return Promise.resolve([membership(SENDER), membership(FELLOW_MEMBER)]);
     }
     return Promise.resolve([]);
   });
+  boundaryFindAll.mockResolvedValue([{ id: SHARED_BOUNDARY, TierId: 1, inheritRoles: false }]);
+  companyMembershipFindAll.mockResolvedValue([]);
   notificationCreate.mockResolvedValue({ id: 1, addUser });
   linkFindOne.mockResolvedValue({ setDataValue: vi.fn(), save: vi.fn() });
 });

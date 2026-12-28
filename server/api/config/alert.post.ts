@@ -1,16 +1,11 @@
 /* eslint-disable camelcase */
-import { Boundary_User, TirNotification, TirNotifications_User } from "../../../db/models";
+import { TirNotification, TirNotifications_User } from "../../../db/models";
+import { effectiveMembersByBoundary, reachableBoundaryRoles } from "~/server/auth/effectiveRole";
 
 async function sharesBoundaryWithEach(senderId: number, recipientIds: number[]) {
-  const ownMemberships = await Boundary_User.findAll({
-    where: { UserId: senderId },
-    attributes: ["BoundaryId"],
-  });
-  const fellowMembers = await Boundary_User.findAll({
-    where: { BoundaryId: ownMemberships.map((membership) => membership.BoundaryId) },
-    attributes: ["UserId"],
-  });
-  const reachable = new Set([senderId, ...fellowMembers.map((member) => member.UserId)]);
+  const senderBoundaries = [...(await reachableBoundaryRoles(senderId)).keys()];
+  const members = [...(await effectiveMembersByBoundary(senderBoundaries)).values()].flat();
+  const reachable = new Set([senderId, ...members.map((member) => member.UserId)]);
   return recipientIds.every((id) => reachable.has(id));
 }
 

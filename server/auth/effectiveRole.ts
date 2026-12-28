@@ -155,41 +155,74 @@ export async function reachableBoundaryRoles(
   return combineRoles(ownRoles, chains, companyRoles);
 }
 
-function groupByUser(rows: CompanyMembership[]) {
-  const byUser = new Map<number, Map<number, MemberRoleId>>();
-  for (const { UserId, TierId, TierRoleId } of rows) {
-    if (!byUser.has(UserId)) byUser.set(UserId, new Map());
-    byUser.get(UserId)!.set(TierId, TierRoleId);
+function groupBy<T>(rows: T[], key: (row: T) => number) {
+  const groups = new Map<number, T[]>();
+  for (const row of rows) {
+    if (!groups.has(key(row))) groups.set(key(row), []);
+    groups.get(key(row))!.push(row);
   }
-  return byUser;
+  return groups;
+}
+
+function membersOf(
+  chain: number[],
+  ownRows: BoundaryMembership[],
+  companyRows: CompanyMembership[],
+): EffectiveBoundaryMember[] {
+  const ownRoles = new Map(ownRows.map((row) => [row.UserId, row.BoundaryRoleId]));
+  const reachingRows = companyRows.filter((row) => chain.includes(row.TierId));
+  const companyRolesByUser = groupBy(reachingRows, (row) => row.UserId);
+  const members: EffectiveBoundaryMember[] = [];
+  for (const UserId of new Set([...ownRoles.keys(), ...companyRolesByUser.keys()])) {
+    const roleOnCompany = new Map(
+      (companyRolesByUser.get(UserId) ?? []).map((row) => [row.TierId, row.TierRoleId]),
+    );
+    const role = effectiveRole(
+      ownRoles.get(UserId) ?? null,
+      strongestInherited(chain, roleOnCompany),
+    );
+    if (role) members.push({ UserId, ...role });
+  }
+  return members.sort((a, b) => a.BoundaryRoleId - b.BoundaryRoleId || a.UserId - b.UserId);
+}
+
+export async function effectiveMembersByBoundary(
+  boundaryIds: number[],
+): Promise<Map<number, EffectiveBoundaryMember[]>> {
+  if (boundaryIds.length === 0) return new Map();
+  const boundaries = await Boundary.findAll({
+    where: { id: boundaryIds },
+    attributes: BOUNDARY_LINK_ATTRIBUTES,
+  });
+  if (boundaries.length === 0) return new Map();
+
+  const ownRows = (await Boundary_User.findAll({
+    where: { BoundaryId: boundaries.map((boundary) => boundary.id) },
+    attributes: ["BoundaryId", "UserId", "BoundaryRoleId"],
+  })) as unknown as BoundaryMembership[];
+  const chains = await inheritedCompanyChains(boundaries);
+  const companyIds = uniqueCompanies(chains);
+  const companyRows =
+    companyIds.length === 0
+      ? []
+      : ((await Tier_User.findAll({
+          where: { TierId: companyIds },
+          attributes: ["UserId", "TierId", "TierRoleId"],
+        })) as unknown as CompanyMembership[]);
+
+  const ownRowsByBoundary = groupBy(ownRows, (row) => row.BoundaryId);
+  return new Map(
+    boundaries.map(({ id }) => [
+      id,
+      membersOf(chains.get(id) ?? [], ownRowsByBoundary.get(id) ?? [], companyRows),
+    ]),
+  );
 }
 
 export async function effectiveBoundaryMembers(
   boundaryId: number | string,
 ): Promise<EffectiveBoundaryMember[]> {
-  const boundary = await Boundary.findByPk(boundaryId, { attributes: BOUNDARY_LINK_ATTRIBUTES });
-  if (!boundary) return [];
-
-  const ownRows = (await Boundary_User.findAll({
-    where: { BoundaryId: boundary.id },
-    attributes: ["UserId", "BoundaryRoleId"],
-  })) as unknown as BoundaryMembership[];
-  const chain = (await inheritedCompanyChains([boundary])).get(boundary.id) ?? [];
-  const companyRows =
-    chain.length === 0
-      ? []
-      : ((await Tier_User.findAll({
-          where: { TierId: chain },
-          attributes: ["UserId", "TierId", "TierRoleId"],
-        })) as unknown as CompanyMembership[]);
-
-  const ownRoles = new Map(ownRows.map((row) => [row.UserId, row.BoundaryRoleId]));
-  const companyRolesByUser = groupByUser(companyRows);
-  const members: EffectiveBoundaryMember[] = [];
-  for (const UserId of new Set([...ownRoles.keys(), ...companyRolesByUser.keys()])) {
-    const inheritedFrom = strongestInherited(chain, companyRolesByUser.get(UserId) ?? new Map());
-    const role = effectiveRole(ownRoles.get(UserId) ?? null, inheritedFrom);
-    if (role) members.push({ UserId, ...role });
-  }
-  return members.sort((a, b) => a.BoundaryRoleId - b.BoundaryRoleId || a.UserId - b.UserId);
+  const id = Number(boundaryId);
+  if (!Number.isSafeInteger(id)) return [];
+  return (await effectiveMembersByBoundary([id])).get(id) ?? [];
 }

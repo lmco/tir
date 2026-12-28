@@ -318,3 +318,26 @@ describe("effectiveBoundaryMembers", () => {
     expect(await roles.effectiveBoundaryMembers(999999)).toEqual([]);
   });
 });
+
+describe("effectiveMembersByBoundary", () => {
+  test("answers for many boundaries in at most three queries", async () => {
+    const company = await addCompany();
+    const inheriting = await addBoundary(company, true);
+    const closed = await addBoundary(company, false);
+    const owner = await addUser();
+    const companyEditor = await addUser();
+    await joinBoundary(inheriting, owner, OWNER);
+    await joinBoundary(closed, owner, OWNER);
+    await joinCompany(company, companyEditor, EDITOR);
+
+    let members = new Map<number, { UserId: number }[]>();
+    const queries = await countQueries(async () => {
+      members = await roles.effectiveMembersByBoundary([inheriting, closed, 999999]);
+    });
+
+    expect(queries).toBeLessThanOrEqual(3);
+    expect([...members.keys()].sort()).toEqual([inheriting, closed].sort());
+    expect(members.get(inheriting)!.map((member) => member.UserId)).toEqual([owner, companyEditor]);
+    expect(members.get(closed)!.map((member) => member.UserId)).toEqual([owner]);
+  });
+});
