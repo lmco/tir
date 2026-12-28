@@ -994,6 +994,28 @@
                                   />
                                 </div>
                               </div>
+                              <div v-if="edit && editMayInherit" class="relative mt-6 flex items-start">
+                                <div class="flex h-6 items-center">
+                                  <input
+                                    id="inherit-roles"
+                                    v-model="editInherit"
+                                    aria-describedby="inherit-roles-description"
+                                    name="inherit-roles"
+                                    type="checkbox"
+                                    class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                                  />
+                                </div>
+                                <div class="ml-3 text-sm leading-6">
+                                  <label for="inherit-roles" class="font-medium text-gray-800 dark:text-white"
+                                    >Inherit roles from its {{ companyTerm.toLowerCase() }}</label
+                                  >
+                                  <p id="inherit-roles-description" class="text-gray-400">
+                                    {{ companyTerm }} members get their {{ companyTerm.toLowerCase() }} role on this
+                                    {{ boundaryTerm.toLowerCase() }}. A {{ companyTerm.toLowerCase() }} Owner gets
+                                    Co-owner.
+                                  </p>
+                                </div>
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -1352,6 +1374,7 @@ const showWarnings = ref(false);
 const { data: currentUser } = await useFetch("/api/auth/currentUser");
 
 const OWNER_ROLE_ID = 1;
+const CO_OWNER_ROLE_ID = 2;
 
 const canDelete = (item) => {
   if (!currentUser.value) return false;
@@ -1362,6 +1385,11 @@ const canDelete = (item) => {
       : item.Boundary_Users.find((o) => o.UserId === currentUser.value.id)?.BoundaryRoleId;
   return myRoleId === OWNER_ROLE_ID;
 };
+
+const mayChangeInheritance = (boundary: { myRoleId: number | null }) =>
+  currentUser.value?.UserRole?.name === "Admin" ||
+  boundary.myRoleId === OWNER_ROLE_ID ||
+  boundary.myRoleId === CO_OWNER_ROLE_ID;
 
 const { data: companyList } = await useFetch("/api/tiers/list", {
   method: "POST",
@@ -1763,8 +1791,15 @@ function updateDetails() {
   };
 }
 
+const editInherit = ref(false);
+const editInheritBefore = ref(false);
+const editMayInherit = ref(false);
+
 function editBoundaryMenu(enclave) {
   editId.value = enclave.id;
+  editInherit.value = Boolean(enclave.inheritRoles);
+  editInheritBefore.value = editInherit.value;
+  editMayInherit.value = mayChangeInheritance(enclave);
   newName.value = enclave.name;
   editBase.value = sortedStigLibrary.value[sortedStigLibrary.value.findIndex((o) => o.id === enclave.StigLibraryId)];
   editClassification.value = classLibrary.value[classLibrary.value.findIndex((o) => o.id === enclave.ClassificationId)];
@@ -1782,6 +1817,7 @@ function updateBoundaryEditDetails() {
     ClassificationId: editClassification.value.id,
     caveats: newCaveat,
     PolicyDocumentId: editPolicyDoc.value?.id,
+    ...(editMayInherit.value && editInherit.value !== editInheritBefore.value && { inheritRoles: editInherit.value }),
   };
 }
 async function createBoundary(boundaryData) {
