@@ -47,7 +47,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  let results = await NessusPlugin.findOne({
+  const results = await NessusPlugin.findOne({
     include: [
       { model: Cve, required: true },
       {
@@ -114,7 +114,14 @@ export default defineEventHandler(async (event) => {
     where: { id: VulnId },
   });
 
-  if (sequelize.getDialect() === "postgres" && results) {
+  if (!results) {
+    throw createError({
+      statusCode: 404,
+      statusMessage: "Vulnerability not found.",
+    });
+  }
+
+  if (sequelize.getDialect() === "postgres") {
     const newResults = results.toJSON();
 
     newResults.NessusPlugin_Boundaries.forEach((item) => {

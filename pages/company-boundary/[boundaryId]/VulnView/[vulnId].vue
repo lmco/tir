@@ -157,11 +157,19 @@ const route = useRoute();
 const showErrorNotification = ref(false);
 const errorObject = ref();
 
-const { data: vulnData } = await useFetch("/api/vuln/vuln", {
+const { data: vulnData, error: queryError } = await useFetch("/api/vuln/vuln", {
   method: "GET",
   query: { BoundaryId: route.params.boundaryId, VulnId: route.params.vulnId },
   key: "VulnDataAPI",
 });
+if (queryError.value) {
+  const error = queryError.value;
+  throw createError({
+    statusCode: error.statusCode ?? 500,
+    statusMessage: error.data?.statusMessage ?? "Unable to load the vulnerability.",
+    fatal: true,
+  });
+}
 
 async function backButton() {
   await navigateTo({ path: "/company-boundary/" + route.params.boundaryId, query: { activeView: "VulnView" } });

@@ -55,6 +55,17 @@ test("passes the 401 through without reading the vulnerability when there is no 
   expect(pluginFindOne).not.toHaveBeenCalled();
 });
 
+test("answers 404 when the vulnerability is not in the boundary", async () => {
+  userCheck.mockResolvedValue({ BoundaryRoleId: 4, user: { id: 42 } });
+  pluginFindOne.mockResolvedValue(null);
+
+  await expect(getVuln()).rejects.toMatchObject({
+    statusCode: 404,
+    statusMessage: "Vulnerability not found.",
+  });
+  expect(pluginFindOne).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 7 } }));
+});
+
 test("returns the vulnerability to a member of the boundary", async () => {
   userCheck.mockResolvedValue({ BoundaryRoleId: 4, user: { id: 42 } });
   pluginFindOne.mockResolvedValue({ id: 7 });
