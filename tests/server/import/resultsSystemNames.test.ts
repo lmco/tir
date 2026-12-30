@@ -320,6 +320,18 @@ test("a later folder failure that may have saved changes sets the refresh flag",
   });
 });
 
+test("a CKLB that is not JSON is rejected by name and the other files still import", async () => {
+  uploadFolder(["run/Web/b.cklb", "run/Mail/c.ckl"]);
+  const { default: upload } = await import("~/server/api/import/results.post");
+
+  await expect(upload(event as never)).rejects.toMatchObject({
+    statusCode: 415,
+    statusMessage: "Checklist import partially completed",
+    message: "Imported:\nrun/Mail/c.ckl\n\nRejected:\nrun/Web/b.cklb: The file is not valid JSON.",
+    data: { refreshRequired: true },
+  });
+});
+
 test("a loose checklist with no folder and no system is refused", async () => {
   uploadFolder(["a.ckl"]);
   const { default: upload } = await import("~/server/api/import/results.post");

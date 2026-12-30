@@ -36,10 +36,10 @@ export async function importChecklistV3(
     const stigLibraryId = system?.Boundary?.StigLibraryId;
 
     if (!stigLibraryId) {
-      throw createError({
-        statusCode: 500,
-        statusMessage: "System does not have an assigned boundary STIG library",
-      });
+      return { error: true, new: false, reason: "The boundary has no STIG library assigned." };
+    }
+    if (!Array.isArray(cklbData?.stigs)) {
+      return { error: true, new: false, reason: "No STIG entries found in the checklist." };
     }
 
     const matchedStigs = [];
@@ -177,7 +177,17 @@ export async function importChecklist(
   xmlData: string,
   systemId: number,
 ): Promise<{ error: boolean; new: boolean; reason?: string }> {
-  const jsonObj = await parseStringPromise(xmlData, { explicitArray: false });
+  const jsonObj = await parseStringPromise(xmlData, { explicitArray: false }).catch(
+    () => undefined,
+  );
+  if (!jsonObj) {
+    return { error: true, new: false, reason: "The file is not valid XML." };
+  }
+
+  let stigArrayFromCkl = jsonObj.CHECKLIST?.STIGS?.iSTIG;
+  if (!stigArrayFromCkl) {
+    return { error: true, new: false, reason: "No STIG entries found in the checklist." };
+  }
 
   const system = (await System.findByPk(systemId, {
     include: {
@@ -186,7 +196,6 @@ export async function importChecklist(
   })) as SystemInterface;
   const stigLibraryId = system?.dataValues.Boundary.StigLibraryId;
 
-  let stigArrayFromCkl = jsonObj.CHECKLIST.STIGS.iSTIG;
   let assetFromCkl = jsonObj.CHECKLIST.ASSET;
   if (!Array.isArray(stigArrayFromCkl)) {
     stigArrayFromCkl = [stigArrayFromCkl];
@@ -196,7 +205,9 @@ export async function importChecklist(
     const matchedStigs = [];
 
     for (const stigFromCkl of stigArrayFromCkl) {
-      const cklStigId = getSI_DataByName(stigFromCkl.STIG_INFO.SI_DATA, "stigid");
+      const cklStigId = stigFromCkl?.STIG_INFO
+        ? getSI_DataByName(stigFromCkl.STIG_INFO.SI_DATA, "stigid")
+        : null;
 
       if (!cklStigId) {
         return {

@@ -133,6 +133,37 @@ test("still imports a STIG with several rules", async () => {
   expect(saveAssessmentItem).toHaveBeenCalledTimes(2);
 });
 
+test("rejects a file that is not XML before reading the system", async () => {
+  expect(await importChecklist("<CHECKLIST><ASSET>", 7)).toEqual({
+    error: true,
+    new: false,
+    reason: "The file is not valid XML.",
+  });
+  expect(findByPk).not.toHaveBeenCalled();
+});
+
+test("rejects a checklist with no STIG entries without saving the system", async () => {
+  const xml = "<CHECKLIST><ASSET><HOST_NAME>empty</HOST_NAME></ASSET><STIGS></STIGS></CHECKLIST>";
+
+  expect(await importChecklist(xml, 7)).toEqual({
+    error: true,
+    new: false,
+    reason: "No STIG entries found in the checklist.",
+  });
+  expect(system.save).not.toHaveBeenCalled();
+});
+
+test("rejects a STIG entry with no STIG_INFO without saving the system", async () => {
+  const xml = "<CHECKLIST><ASSET></ASSET><STIGS><iSTIG><VULN></VULN></iSTIG></STIGS></CHECKLIST>";
+
+  expect(await importChecklist(xml, 7)).toEqual({
+    error: true,
+    new: false,
+    reason: "No STIG ID found in the checklist.",
+  });
+  expect(system.save).not.toHaveBeenCalled();
+});
+
 test("imports a STIG without rules as an empty result", async () => {
   expect(await importChecklist(checklist(""), 7)).toEqual({ error: false, new: true });
   expect(assessmentItemFindOrBuild).not.toHaveBeenCalled();

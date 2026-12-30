@@ -204,10 +204,16 @@ export default defineEventHandler(async (event) => {
                   }
 
                   const checklistText = fileBuffer.toString("utf-8");
-                  const result =
-                    extension === ".ckl"
-                      ? await importChecklist(checklistText, systemId)
-                      : await importChecklistV3(JSON.parse(checklistText) as ChecklistV3, systemId);
+                  const cklb = extension === ".cklb" ? parseCklb(checklistText) : undefined;
+
+                  if (extension === ".cklb" && !cklb) {
+                    rejectedChecklists.push(`${filename}: The file is not valid JSON.`);
+                    continue;
+                  }
+
+                  const result = cklb
+                    ? await importChecklistV3(cklb, systemId)
+                    : await importChecklist(checklistText, systemId);
 
                   if (!result.error) {
                     importedFiles.push(filename);
@@ -308,6 +314,14 @@ export default defineEventHandler(async (event) => {
     }
   }
 });
+
+const parseCklb = (text: string): ChecklistV3 | undefined => {
+  try {
+    return JSON.parse(text) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 const verifyXccdf = (xmlData: Buffer, fileName: string): boolean => {
   try {
