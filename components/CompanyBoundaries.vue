@@ -1711,7 +1711,7 @@ function libraryLabel(lib) {
 }
 
 const sortedStigLibrary = ref({});
-if (stigLibrary.value === null) {
+if (!stigLibrary.value) {
   refreshNuxtData();
   location.reload();
 } else {

@@ -169,6 +169,7 @@ const errorObject = ref();
 const { data: logConfig } = await useFetch<LogConfig>("/api/config/logConfig", {
   method: "GET",
   key: "logConfigApi",
+  deep: true,
 });
 
 async function submitLogConfig() {

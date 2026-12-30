@@ -77,7 +77,7 @@ export default defineNuxtConfig({
   },
   vite: {
     build: {
-      target: "ESNext",
+      target: "esnext",
     },
   },
   compatibilityDate: "2024-08-18",
