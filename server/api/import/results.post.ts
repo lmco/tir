@@ -109,7 +109,7 @@ export default defineEventHandler(async (event) => {
         );
         const namesSystemsFromFolders = !requestedSystemIds.length && !body.SystemName;
         const isCurrentUploadedResult = currentResultFilter(uploadPaths);
-        const failures: unknown[] = [];
+        const deferredFailures: (() => Error)[] = [];
         let resultFileCount = 0;
         const importedFiles: string[] = [];
         const rejectedChecklists: string[] = [];
@@ -224,11 +224,6 @@ export default defineEventHandler(async (event) => {
                 throw createError({
                   statusCode: 500,
                   statusMessage: "Checklist import failed",
-                  message: [
-                    `An unexpected error occurred while importing ${filename}.`,
-                    ...importSummary(),
-                    "Some changes may have been saved. Review the system before retrying.",
-                  ].join("\n\n"),
                   data: { refreshRequired: true },
                 });
               }
@@ -237,29 +232,38 @@ export default defineEventHandler(async (event) => {
             const failure = createError<{ refreshRequired: boolean }>(
               error instanceof Error ? error : { cause: error },
             );
-            if (!failure.data?.refreshRequired) {
+            const mayHaveSaved = failure.data?.refreshRequired === true;
+            const lead =
+              mayHaveSaved || !failure.statusMessage
+                ? `An unexpected error occurred while importing ${filename}.`
+                : failure.statusMessage;
+            const withImportSummary = () => {
               failure.message = [
-                failure.statusMessage ||
-                  `An unexpected error occurred while importing ${filename}.`,
+                lead,
                 ...importSummary(),
+                ...(mayHaveSaved
+                  ? ["Some changes may have been saved. Review the system before retrying."]
+                  : []),
               ].join("\n\n");
               failure.data = {
-                refreshRequired: importedFiles.length > 0 || failure.statusCode >= 500,
+                refreshRequired:
+                  mayHaveSaved || importedFiles.length > 0 || failure.statusCode >= 500,
               };
-            }
-            if (!namesSystemsFromFolders) throw failure;
+              return failure;
+            };
+            if (!namesSystemsFromFolders) throw withImportSummary();
 
             logger.error({
               service: "ResultImport",
               message: `Unable to import ${uploadPaths[i]}: ${failure.statusMessage || error}`,
             });
-            failures.push(failure);
+            deferredFailures.push(withImportSummary);
           } finally {
             if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
           }
         }
 
-        if (failures.length) throw failures[0];
+        if (deferredFailures.length) throw deferredFailures[0]();
         if (rejectedChecklists.length) {
           const rejected = rejectedChecklists.join("\n");
           const partial = importedFiles.length > 0;

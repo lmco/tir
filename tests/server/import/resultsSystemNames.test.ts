@@ -267,6 +267,7 @@ test("a checklist that fails to import does not stop the other systems", async (
   await expect(upload(event as never)).rejects.toMatchObject({
     statusCode: 500,
     statusMessage: "Checklist import failed",
+    message: expect.stringContaining("Previously imported:\nrun/Web/b.ckl\nrun/Mail/c.ckl"),
     data: { refreshRequired: true },
   });
   expect(importChecklist.mock.calls.map(([content]) => content)).toEqual([
@@ -278,6 +279,27 @@ test("a checklist that fails to import does not stop the other systems", async (
   expect(logError).toHaveBeenCalledWith({
     service: "ResultImport",
     message: "Unable to import run/Database/a.ckl: Checklist import failed",
+  });
+});
+
+test("a folder upload failure reports the files imported and rejected after it", async () => {
+  importChecklist.mockImplementation((content: string) => {
+    if (content.includes("Database")) return Promise.reject(new Error("import failed"));
+    if (content.includes("Web")) return Promise.resolve({ error: true, reason: "No STIG found." });
+    return Promise.resolve({ error: false });
+  });
+  uploadFolder(["run/Database/a.ckl", "run/Web/b.ckl", "run/Mail/c.ckl"].reverse());
+  const { default: upload } = await import("~/server/api/import/results.post");
+
+  await expect(upload(event as never)).rejects.toMatchObject({
+    statusCode: 500,
+    message: [
+      "An unexpected error occurred while importing run/Database/a.ckl.",
+      "Previously imported:\nrun/Mail/c.ckl",
+      "Rejected:\nrun/Web/b.ckl: No STIG found.",
+      "Some changes may have been saved. Review the system before retrying.",
+    ].join("\n\n"),
+    data: { refreshRequired: true },
   });
 });
 
