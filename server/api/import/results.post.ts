@@ -204,15 +204,15 @@ export default defineEventHandler(async (event) => {
                   }
 
                   const checklistText = fileBuffer.toString("utf-8");
-                  const cklb = extension === ".cklb" ? parseCklb(checklistText) : undefined;
+                  const cklbJson = extension === ".cklb" ? parseJson(checklistText) : undefined;
 
-                  if (extension === ".cklb" && !cklb) {
+                  if (extension === ".cklb" && !cklbJson) {
                     rejectedChecklists.push(`${filename}: The file is not valid JSON.`);
                     continue;
                   }
 
-                  const result = cklb
-                    ? await importChecklistV3(cklb, systemId)
+                  const result = cklbJson
+                    ? await importChecklistV3(cklbJson.value as ChecklistV3, systemId)
                     : await importChecklist(checklistText, systemId);
 
                   if (!result.error) {
@@ -315,9 +315,9 @@ export default defineEventHandler(async (event) => {
   }
 });
 
-const parseCklb = (text: string): ChecklistV3 | undefined => {
+const parseJson = (text: string): { value: unknown } | undefined => {
   try {
-    return JSON.parse(text) ?? undefined;
+    return { value: JSON.parse(text) };
   } catch {
     return undefined;
   }

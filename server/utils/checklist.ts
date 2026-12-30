@@ -38,7 +38,7 @@ export async function importChecklistV3(
     if (!stigLibraryId) {
       return { error: true, new: false, reason: "The boundary has no STIG library assigned." };
     }
-    if (!Array.isArray(cklbData?.stigs)) {
+    if (!Array.isArray(cklbData?.stigs) || !cklbData.stigs.length) {
       return { error: true, new: false, reason: "No STIG entries found in the checklist." };
     }
 
@@ -195,6 +195,9 @@ export async function importChecklist(
     },
   })) as SystemInterface;
   const stigLibraryId = system?.dataValues.Boundary.StigLibraryId;
+  if (!stigLibraryId) {
+    return { error: true, new: false, reason: "The boundary has no STIG library assigned." };
+  }
 
   let assetFromCkl = jsonObj.CHECKLIST.ASSET;
   if (!Array.isArray(stigArrayFromCkl)) {
@@ -205,9 +208,8 @@ export async function importChecklist(
     const matchedStigs = [];
 
     for (const stigFromCkl of stigArrayFromCkl) {
-      const cklStigId = stigFromCkl?.STIG_INFO
-        ? getSI_DataByName(stigFromCkl.STIG_INFO.SI_DATA, "stigid")
-        : null;
+      const stigInfo = stigFromCkl?.STIG_INFO?.SI_DATA;
+      const cklStigId = stigInfo ? getSI_DataByName(stigInfo, "stigid") : null;
 
       if (!cklStigId) {
         return {

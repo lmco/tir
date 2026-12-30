@@ -35,7 +35,7 @@ vi.mock("~/db/models", () => ({
 vi.mock("~/server/utils/assessments", () => ({ findOrCreateAssessment: vi.fn() }));
 vi.mock("~/server/utils/stigLibrary", () => ({ findStigByStigId }));
 
-const { asCklArray, importChecklist } = await import("~/server/utils/checklist");
+const { asCklArray, importChecklist, importChecklistV3 } = await import("~/server/utils/checklist");
 
 const system = {
   dataValues: { Boundary: { id: 3, StigLibraryId: 5 } },
@@ -160,6 +160,44 @@ test("rejects a STIG entry with no STIG_INFO without saving the system", async (
     error: true,
     new: false,
     reason: "No STIG ID found in the checklist.",
+  });
+  expect(system.save).not.toHaveBeenCalled();
+});
+
+test("rejects a STIG entry whose STIG_INFO is empty without saving the system", async () => {
+  const xml =
+    "<CHECKLIST><ASSET></ASSET><STIGS><iSTIG><STIG_INFO></STIG_INFO></iSTIG></STIGS></CHECKLIST>";
+
+  expect(await importChecklist(xml, 7)).toEqual({
+    error: true,
+    new: false,
+    reason: "No STIG ID found in the checklist.",
+  });
+  expect(system.save).not.toHaveBeenCalled();
+});
+
+test("rejects a CKL when the boundary has no STIG library", async () => {
+  findByPk.mockResolvedValue({ ...system, dataValues: { Boundary: { id: 3 } } });
+
+  expect(await importChecklist(checklist(""), 7)).toEqual({
+    error: true,
+    new: false,
+    reason: "The boundary has no STIG library assigned.",
+  });
+  expect(findStigByStigId).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["an empty stigs list", { stigs: [] }],
+  ["no stigs list", {}],
+  ["a JSON null", null],
+])("rejects a CKLB with %s without saving the system", async (_case, cklb) => {
+  findByPk.mockResolvedValue({ ...system, Boundary: { StigLibraryId: 5 } });
+
+  expect(await importChecklistV3(cklb as never, 7)).toEqual({
+    error: true,
+    new: false,
+    reason: "No STIG entries found in the checklist.",
   });
   expect(system.save).not.toHaveBeenCalled();
 });
