@@ -200,41 +200,52 @@ watch([refusal, () => props.consentPending], () => {
 });
 
 async function loginUser() {
-  let data, error;
+  let answer:
+    | {
+        success?: boolean;
+        message?: string;
+        connectPending?: boolean;
+        connect?: string;
+        data?: { connect?: string };
+      }
+    | undefined;
 
-  if (props.authMethod.type === "local") {
-    ({ data, error } = await useFetch("/api/auth/login/local", {
-      method: "POST",
-      body: {
-        email: userInput.value.username.toLowerCase(),
-        password: userInput.value.passwordField,
-      },
-    }));
-  } else if (props.authMethod.type === "ldap") {
-    const url = props.authMethod.providerId
-      ? `/api/auth/login/ldap?provider=${encodeURIComponent(props.authMethod.providerId)}`
-      : "/api/auth/login/ldap";
-    ({ data, error } = await useFetch(url, {
-      method: "POST",
-      body: {
-        credentials: {
-          username: userInput.value.username.toLowerCase(),
+  try {
+    if (props.authMethod.type === "local") {
+      answer = await $fetch("/api/auth/login/local", {
+        method: "POST",
+        body: {
+          email: userInput.value.username.toLowerCase(),
           password: userInput.value.passwordField,
         },
-      },
-    }));
+      });
+    } else if (props.authMethod.type === "ldap") {
+      const url = props.authMethod.providerId
+        ? `/api/auth/login/ldap?provider=${encodeURIComponent(props.authMethod.providerId)}`
+        : "/api/auth/login/ldap";
+      answer = await $fetch(url, {
+        method: "POST",
+        body: {
+          credentials: {
+            username: userInput.value.username.toLowerCase(),
+            password: userInput.value.passwordField,
+          },
+        },
+      });
+    }
+  } catch {
+    errorMessage.value = "Login failed. Please try again.";
+    dialogOpen.value = true;
+    return;
   }
 
-  const answer = data?.value as
-    | { success?: boolean; connectPending?: boolean; connect?: string; data?: { connect?: string } }
-    | undefined;
   if (answer?.connectPending) {
     emit("connect-pending");
     return;
   }
 
-  if (error?.value || data?.value?.success === false) {
-    errorMessage.value = data?.value?.message || "Login failed. Please try again.";
+  if (answer?.success === false) {
+    errorMessage.value = answer.message || "Login failed. Please try again.";
     dialogOpen.value = true;
     return;
   }

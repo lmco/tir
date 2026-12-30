@@ -519,12 +519,11 @@ async function quickAddSystems() {
   setTimeout(() => emit("openClose", false), 2000);
 }
 async function getSystemId(systemName) {
-  const { data: SystemList } = await useFetch("/api/systems/list", {
-    key: "list",
+  const SystemList = await $fetch("/api/systems/list", {
     method: "POST",
     body: { boundary: boundaryId },
   });
-  const systemId = SystemList.value[SystemList.value.findIndex((o) => o.name === systemName)].id;
+  const systemId = SystemList[SystemList.findIndex((o) => o.name === systemName)].id;
   return systemId;
 }
 

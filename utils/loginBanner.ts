@@ -9,17 +9,17 @@ export async function loadLoginBannerConfig(
   const notificationStore = useNotificationStore();
 
   try {
-    const { data } = await useFetch<{
+    const banner = await $fetch<{
       mode: string;
       title: string;
       html: string;
     }>("/api/config/loginBanner", { method: "GET" });
 
-    if (data.value) {
-      enable.value = data.value.mode !== "none";
-      mode.value = data.value.mode === "checkbox" ? "checkbox" : "modal";
-      html.value = data.value.html || "";
-      title.value = data.value.title || "";
+    if (banner) {
+      enable.value = banner.mode !== "none";
+      mode.value = banner.mode === "checkbox" ? "checkbox" : "modal";
+      html.value = banner.html || "";
+      title.value = banner.title || "";
     }
   } catch (error) {
     clientLogger.error({
