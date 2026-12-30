@@ -109,12 +109,13 @@ export default defineEventHandler(async (event) => {
         );
         const namesSystemsFromFolders = !requestedSystemIds.length && !body.SystemName;
         const isCurrentUploadedResult = currentResultFilter(uploadPaths);
-        const deferredFailures: (() => Error)[] = [];
+        const deferredFailures: ((afterAllFiles: boolean) => Error)[] = [];
+        let deferredFailureMayHaveSaved = false;
         let resultFileCount = 0;
         const importedFiles: string[] = [];
         const rejectedChecklists: string[] = [];
-        const importSummary = () => [
-          ...(importedFiles.length ? [`Previously imported:\n${importedFiles.join("\n")}`] : []),
+        const importSummary = (importedLabel = "Previously imported") => [
+          ...(importedFiles.length ? [`${importedLabel}:\n${importedFiles.join("\n")}`] : []),
           ...(rejectedChecklists.length ? [`Rejected:\n${rejectedChecklists.join("\n")}`] : []),
         ];
 
@@ -237,21 +238,24 @@ export default defineEventHandler(async (event) => {
               mayHaveSaved || !failure.statusMessage
                 ? `An unexpected error occurred while importing ${filename}.`
                 : failure.statusMessage;
-            const withImportSummary = () => {
+            const withImportSummary = (afterAllFiles = false) => {
+              const changesMayBeSaved =
+                mayHaveSaved || (afterAllFiles && deferredFailureMayHaveSaved);
               failure.message = [
                 lead,
-                ...importSummary(),
-                ...(mayHaveSaved
+                ...importSummary(afterAllFiles ? "Imported" : "Previously imported"),
+                ...(changesMayBeSaved
                   ? ["Some changes may have been saved. Review the system before retrying."]
                   : []),
               ].join("\n\n");
               failure.data = {
                 refreshRequired:
-                  mayHaveSaved || importedFiles.length > 0 || failure.statusCode >= 500,
+                  changesMayBeSaved || importedFiles.length > 0 || failure.statusCode >= 500,
               };
               return failure;
             };
             if (!namesSystemsFromFolders) throw withImportSummary();
+            deferredFailureMayHaveSaved ||= mayHaveSaved;
 
             logger.error({
               service: "ResultImport",
@@ -263,7 +267,7 @@ export default defineEventHandler(async (event) => {
           }
         }
 
-        if (deferredFailures.length) throw deferredFailures[0]();
+        if (deferredFailures.length) throw deferredFailures[0](true);
         if (rejectedChecklists.length) {
           const rejected = rejectedChecklists.join("\n");
           const partial = importedFiles.length > 0;
