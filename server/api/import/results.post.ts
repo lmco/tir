@@ -9,13 +9,17 @@ import { open } from "yauzl";
 import { MalformedXmlError, validateXml, XmlTooLargeError } from "../../utils/validateXml";
 import { importChecklist, importChecklistV3 } from "../../utils/checklist";
 import { logCklSchemaFindings } from "../../utils/cklSchema";
+import { currentResultFilter, isEvaluateStigLog, systemFolder } from "../../utils/importLayout";
+import { MAX_UPLOAD_BYTES, uploadError } from "../../utils/uploadError";
 import { importXccdf } from "../../utils/xccdf";
 import { System, Boundary, Boundary_User } from "../../../db/models";
 import { ChecklistV3 } from "../../utils/checklist_v3";
 import { importNessus, NessusMatch } from "~/server/utils/nessus";
 
 export default defineEventHandler(async (event) => {
-  const body = await proccessNodeRequest(event.node.req);
+  const body = await proccessNodeRequest(event.node.req).catch((error) => {
+    throw uploadError(error);
+  });
   if (!body.BoundaryId) {
     throw createError({
       statusCode: 401,
@@ -99,25 +103,41 @@ export default defineEventHandler(async (event) => {
       });
 
       const uploadedFiles = body.files;
+      const uploadPaths: string[] = uploadedFiles.map(
+        (file: { originalFilename: string }) => file.originalFilename,
+      );
+      const namesSystemsFromFolders = !requestedSystemIds.length && !body.SystemName;
+      const isCurrentUploadedResult = currentResultFilter(uploadPaths);
+      const failures: unknown[] = [];
+      let resultFileCount = 0;
 
       for (let i = 0; i < uploadedFiles.length; i++) {
         const tempDir = fs.mkdtempSync(path.join(config.temp_folder, "results-"));
 
         try {
-          let fileList: string[];
-
           const newFileName = path.join(tempDir, path.basename(uploadedFiles[i].originalFilename));
+          const isZip = path.extname(newFileName).toLowerCase() === ".zip";
 
           fs.renameSync(uploadedFiles[i].filepath, newFileName);
 
-          if (path.extname(newFileName).toLowerCase() === ".zip") {
-            fileList = await processZip(newFileName, tempDir);
-          } else {
-            fileList = [newFileName];
-          }
+          const savedFiles = isZip ? await processZip(newFileName, tempDir) : [newFileName];
+          const resultFiles = savedFiles
+            .filter((file) => !isEvaluateStigLog(file))
+            .map((file) => ({
+              path: file,
+              relativePath: isZip ? path.relative(tempDir, file) : uploadPaths[i],
+            }));
+          const isCurrentResult = isZip
+            ? currentResultFilter(savedFiles.map((file) => path.relative(tempDir, file)))
+            : isCurrentUploadedResult;
+          const fileList = namesSystemsFromFolders
+            ? resultFiles.filter((file) => isCurrentResult(file.relativePath))
+            : resultFiles;
+          resultFileCount += fileList.length;
 
           for (let j = 0; j < fileList.length; j++) {
-            const baseFilename = path.basename(fileList[j]);
+            const baseFilename = path.basename(fileList[j].path);
+            const extension = path.extname(baseFilename).toLowerCase();
             let systemId;
 
             if (requestedSystemIds.length) {
@@ -127,12 +147,10 @@ export default defineEventHandler(async (event) => {
                 body.SystemName[i] || body.SystemName[0],
                 boundaryId,
               );
-            } else if (path.extname(baseFilename) !== ".nessus") {
-              const parentDir = path.dirname(fileList[j]);
+            } else if (extension !== ".nessus") {
               const systemName =
-                parentDir === tempDir
-                  ? uploadFolderName(uploadedFiles[i].originalFilename)
-                  : path.basename(parentDir);
+                systemFolder(fileList[j].relativePath).name ??
+                (isZip ? path.basename(newFileName, path.extname(newFileName)) : undefined);
 
               if (!systemName) {
                 throw createError({
@@ -144,16 +162,16 @@ export default defineEventHandler(async (event) => {
               systemId = await createOrFindSystem(systemName, boundaryId);
             }
 
-            const fileBuffer = fs.readFileSync(fileList[j]);
+            const fileBuffer = fs.readFileSync(fileList[j].path);
 
-            if (path.extname(baseFilename) === ".xml") {
+            if (extension === ".xml") {
               if (verifyXccdf(fileBuffer, baseFilename)) {
                 await importXccdf(fileBuffer.toString("utf-8"), systemId);
                 await updateSystemLastUpdate([systemId]);
               }
             }
 
-            if (path.extname(baseFilename) === ".nessus") {
+            if (extension === ".nessus") {
               if (!nessusMatches[i]?.length) {
                 throw createError({
                   statusCode: 400,
@@ -165,19 +183,34 @@ export default defineEventHandler(async (event) => {
               await updateSystemLastUpdate(nessusMatches[i].map((match) => match.SystemId));
             }
 
-            if (path.extname(baseFilename) === ".ckl") {
+            if (extension === ".ckl") {
               logCklSchemaFindings(fileBuffer, baseFilename);
               await importChecklist(fileBuffer.toString("utf-8"), systemId);
             }
 
-            if (path.extname(baseFilename) === ".cklb") {
+            if (extension === ".cklb") {
               const checklistData: ChecklistV3 = JSON.parse(fileBuffer.toString("utf-8"));
               await importChecklistV3(checklistData, systemId);
             }
           }
+        } catch (error) {
+          if (!namesSystemsFromFolders) throw error;
+          logger.error({
+            service: "ResultImport",
+            message: `Unable to import ${uploadPaths[i]}: ${error}`,
+          });
+          failures.push(error);
         } finally {
           fs.rmSync(tempDir, { recursive: true, force: true });
         }
+      }
+
+      if (failures.length) throw failures[0];
+      if (namesSystemsFromFolders && resultFileCount === 0) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: "No result files found in the upload.",
+        });
       }
 
       return { success: true };
@@ -231,6 +264,7 @@ const processZip = async (zipFile: string, outputPath: string): Promise<string[]
   }
 };
 
+const RESULT_EXTENSIONS = new Set([".ckl", ".cklb", ".xml", ".nessus"]);
 const MAX_ZIP_ENTRIES = 5000;
 const MAX_EXTRACTED_BYTES = 1024 * 1024 * 1024;
 
@@ -265,10 +299,8 @@ const extractZip = (sourceZip: string, outputDirectory: string): Promise<string[
           }
 
           if (
-            path.extname(entry.fileName) === ".ckl" ||
-            path.extname(entry.fileName) === ".cklb" ||
-            path.extname(entry.fileName) === ".xml" ||
-            path.extname(entry.fileName) === ".nessus"
+            RESULT_EXTENSIONS.has(path.extname(entry.fileName).toLowerCase()) ||
+            isEvaluateStigLog(entry.fileName)
           ) {
             declaredBytes += entry.uncompressedSize;
 
@@ -343,12 +375,6 @@ const extractZip = (sourceZip: string, outputDirectory: string): Promise<string[
   });
 };
 
-// A folder upload sends each file's relative path as its name, and the folder holding it names the system.
-const uploadFolderName = (originalFilename: string): string => {
-  const folder = path.posix.basename(path.posix.dirname(originalFilename));
-  return folder === "." || folder === ".." ? "" : folder;
-};
-
 const createOrFindSystem = async (SystemName: string, BoundaryId: number): Promise<number> => {
   const [system] = await System.findOrBuild({
     where: {
@@ -357,7 +383,7 @@ const createOrFindSystem = async (SystemName: string, BoundaryId: number): Promi
     },
   });
 
-  system.dataValues.lastUpdate = DateTime.now().toISO();
+  system.set("lastUpdate", DateTime.now().toISO());
   await system.save();
 
   return system.dataValues.id;
@@ -371,7 +397,7 @@ function proccessNodeRequest(req: IncomingMessage): Promise<Record<string, any>>
     /** @see https://github.com/node-formidable/formidable/ */
     const form = formidable({
       multiples: true,
-      maxFileSize: 350 * 1024 * 1024,
+      maxFileSize: MAX_UPLOAD_BYTES,
     });
 
     form.parse(req, (error, fields: Record<string, any>, files: Record<string, any>) => {
