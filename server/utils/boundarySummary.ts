@@ -30,7 +30,7 @@ import type {
   SystemEntry,
   VulnEntry,
 } from "../../types/boundarySummary";
-import type { ControlFindingCounts } from "../../types/controlFindings";
+import type { ControlFindingCounts, ControlStatus } from "../../types/controlFindings";
 import type { FindingCounts } from "../../types/findings";
 import type { VulnCounts } from "../../types/nessus";
 import type { SeverityCounts } from "../../types/severity";
@@ -43,7 +43,7 @@ import {
   uniqueTransformSeverityCounts,
 } from "./findings";
 
-type SummaryBoundary = Boundary & { StigLibrary: StigLibrary };
+export type SummaryBoundary = Boundary & { StigLibrary: StigLibrary };
 
 const NESSUS_SEVERITY_BY_RISK_FACTOR: { [riskFactor: string]: number } = {
   None: 0,
@@ -54,7 +54,7 @@ const NESSUS_SEVERITY_BY_RISK_FACTOR: { [riskFactor: string]: number } = {
 };
 export const RISK_FACTOR_BY_NESSUS_SEVERITY = ["None", "Low", "Medium", "High", "Critical"];
 
-export const CONTROL_STATUS_BY_ID: { [id: number]: keyof ControlFindingCounts } = {
+export const CONTROL_STATUS_BY_ID: { [id: number]: ControlStatus } = {
   1: "Compliant",
   2: "Non_Compliant",
   3: "Not_Applicable",
@@ -94,6 +94,13 @@ export async function findBoundaryForSummary(
     ],
     where: { id: boundaryId },
   });
+  return requireBoundaryWithLibrary(boundary, requestedId);
+}
+
+export function requireBoundaryWithLibrary(
+  boundary: Boundary | null,
+  requestedId: string,
+): SummaryBoundary {
   if (!boundary) {
     throw createError({
       statusCode: 404,
@@ -219,7 +226,7 @@ function findPluginsWithCves(boundaryId: number) {
   });
 }
 
-async function findControlRecords(boundary: SummaryBoundary) {
+export async function findControlRevision(boundary: Boundary) {
   if (!boundary.PolicyDocument) {
     throw createError({
       statusCode: 422,
@@ -235,7 +242,11 @@ async function findControlRecords(boundary: SummaryBoundary) {
       statusMessage: `Control Revision ${revisionName} not found.`,
     });
   }
+  return revision;
+}
 
+async function findControlRecords(boundary: SummaryBoundary) {
+  const revision = await findControlRevision(boundary);
   return ControlRecord.findAll({
     where: { BoundaryId: boundary.id, ControlRevisionId: revision.id },
     include: [

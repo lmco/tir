@@ -1,0 +1,372 @@
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import {
+  COMPLIANT,
+  NON_COMPLIANT,
+  NOT_APPLICABLE,
+  openSummaryDb,
+  type SummaryDb,
+} from "../helpers/summaryDb";
+import type { BoundaryComparison } from "../../../types/boundaryCompare";
+
+const stamps = {
+  creationDate: "2026-12-01T00:00:00.000Z",
+  lastUpdate: "2026-12-01T00:00:00.000Z",
+};
+
+let db: SummaryDb;
+let compareBoundaries: (referenceId: number, targetId: number) => Promise<BoundaryComparison>;
+let createControlRecords: (boundaryId: number, controlRev: string) => Promise<void>;
+let ids: Record<string, number>;
+
+const controlIds: Record<string, { ControlId: number; ControlEnhancementId: number | null }> = {};
+
+async function setStatus(boundaryId: number, number: string, ComplianceStatusId: number) {
+  const item = await db.ControlRecordItem.findOne({
+    where: controlIds[number],
+    include: [{ model: db.ControlRecord, where: { BoundaryId: boundaryId }, attributes: [] }],
+  });
+  await item!.update({ ComplianceStatusId });
+}
+
+async function addControl(revisionId: number, familyName: string, number: string, enhanced = 0) {
+  const { control } = await db.addControl(revisionId, familyName, number, enhanced);
+  controlIds[number] = { ControlId: control.id, ControlEnhancementId: null };
+  if (!enhanced) return;
+  const enhancement = await db.ControlEnhancement.findOne({ where: { ControlId: control.id } });
+  controlIds[`${number}(1)`] = { ControlId: control.id, ControlEnhancementId: enhancement!.id };
+}
+
+async function rowCounts() {
+  const counts: Record<string, number> = {};
+  for (const [name, model] of Object.entries(db.sequelize.models)) {
+    counts[name] = await model.count();
+  }
+  return counts;
+}
+
+const libraryNamed = (filename: string) =>
+  db.StigLibrary.create({ filename, hash: filename, ...stamps } as never);
+
+beforeAll(async () => {
+  db = await openSummaryDb();
+  ({ compareBoundaries } = await import("../../../server/utils/boundaryCompare"));
+  ({ createControlRecords } = await import("../../../server/utils/controls"));
+
+  const rev5 = await db.addRevision("rev5");
+  await addControl(rev5.id, "Access Control", "AC-1", 1);
+  await addControl(rev5.id, "Access Control", "AC-10");
+  await addControl(rev5.id, "Access Control", "AC-2");
+  await addControl(rev5.id, "Audit and Accountability", "AU-2");
+
+  const newerLibrary = await libraryNamed("newer.zip");
+  const os = await db.addStig("Operating System", { stigid: "OS_STIG", version: "2" });
+  const osNewer = await db.addStig(
+    "Operating System",
+    { stigid: "OS_STIG", version: "3", stigRelease: 1 },
+    newerLibrary,
+  );
+  const webServer = await db.addStig("Web Server", { stigid: "WEB_STIG" });
+  const database = await db.addStig("Database", { stigid: "DB_STIG" }, newerLibrary);
+  const firefoxOld = await db.addStig("Firefox for Windows", { stigid: "MOZ_Firefox_Windows" });
+  const firefox = await db.addStig("Firefox", { stigid: "MOZ_Firefox_STIG" }, newerLibrary);
+  const outsideLibrary = await db.addStig("Outside the library", { stigid: "OUTSIDE_STIG" });
+  await db.StigAlias.bulkCreate([
+    { id: 1, alias: "MOZ_Firefox_Windows", identifier: "MOZ_Firefox_STIG", ...stamps },
+    { id: 2, alias: "MOZ_Firefox_Linux", identifier: "MOZ_Firefox_STIG", ...stamps },
+  ]);
+
+  const reference = await db.addBoundary("Reference");
+  const referenceWeb = await db.addSystem(reference.id, "web1");
+  const referenceApp = await db.addSystem(reference.id, "app1");
+  await db.applyStig(referenceWeb, os);
+  await db.applyStig(referenceApp, os);
+  await db.applyStig(referenceWeb, webServer);
+  await db.applyStig(referenceWeb, firefoxOld);
+
+  const target = await db.addBoundary("Target", { StigLibraryId: newerLibrary.id });
+  const targetDb = await db.addSystem(target.id, "db1");
+  await db.applyStig(targetDb, osNewer);
+  await db.applyStig(targetDb, database);
+  await db.applyStig(targetDb, firefox);
+  await db.applyStig(targetDb, outsideLibrary);
+
+  await createControlRecords(reference.id, "5");
+  await createControlRecords(target.id, "5");
+  await setStatus(reference.id, "AC-1", COMPLIANT);
+  await setStatus(target.id, "AC-1", NON_COMPLIANT);
+  await setStatus(reference.id, "AC-1(1)", NOT_APPLICABLE);
+  await setStatus(target.id, "AC-1(1)", NOT_APPLICABLE);
+  await setStatus(target.id, "AU-2", COMPLIANT);
+
+  const disjoint = await db.addBoundary("Disjoint");
+  await db.applyStig(await db.addSystem(disjoint.id, "mail1"), webServer);
+  const noControlRecords = await db.addBoundary("No control records");
+
+  const rev4Document = await db.PolicyDocument.create({
+    title: "NIST SP 800-53 Revision 4",
+    version: "4",
+    ...stamps,
+  });
+  const onRev4 = await db.addBoundary("On revision 4", { PolicyDocumentId: rev4Document.id });
+
+  ids = {
+    reference: reference.id,
+    target: target.id,
+    disjoint: disjoint.id,
+    noControlRecords: noControlRecords.id,
+    onRev4: onRev4.id,
+    newerLibrary: newerLibrary.id,
+    os: os.id,
+    osNewer: osNewer.id,
+    webServer: webServer.id,
+    database: database.id,
+    firefoxOld: firefoxOld.id,
+    firefox: firefox.id,
+  };
+}, 60000);
+
+afterAll(() => db?.close());
+
+describe("compareBoundaries control posture", () => {
+  let comparison: BoundaryComparison;
+  beforeAll(async () => {
+    comparison = await compareBoundaries(ids.reference, ids.target);
+  });
+
+  test("describes both boundaries and their shared policy document", () => {
+    expect(comparison.reference).toEqual({
+      id: ids.reference,
+      name: "Reference",
+      StigLibraryId: db.library.id,
+      stigLibrary: "library.zip",
+    });
+    expect(comparison.target).toEqual({
+      id: ids.target,
+      name: "Target",
+      StigLibraryId: ids.newerLibrary,
+      stigLibrary: "newer.zip",
+    });
+    expect(comparison.PolicyDocument).toMatchObject({
+      id: db.rev5Document.id,
+      title: "NIST SP 800-53 Revision 5",
+      version: "5",
+    });
+  });
+
+  test("gives each control and enhancement a status on each side, in number order", () => {
+    const [accessControl, audit] = comparison.controlPosture;
+    expect(accessControl.name).toBe("Access Control");
+    expect(
+      accessControl.controls.map(({ number, reference, target }) => [number, reference, target]),
+    ).toEqual([
+      ["AC-1", "Compliant", "Non_Compliant"],
+      ["AC-1(1)", "Not_Applicable", "Not_Applicable"],
+      ["AC-2", "Not_Reviewed", "Not_Reviewed"],
+      ["AC-10", "Not_Reviewed", "Not_Reviewed"],
+    ]);
+    expect(audit.name).toBe("Audit and Accountability");
+    expect(audit.controls).toEqual([
+      expect.objectContaining({
+        number: "AU-2",
+        title: "AU-2",
+        ControlEnhancementId: null,
+        reference: "Not_Reviewed",
+        target: "Compliant",
+      }),
+    ]);
+  });
+
+  test("counts the statuses of each family on each side", () => {
+    const [accessControl, audit] = comparison.controlPosture;
+    expect(accessControl.reference).toEqual({
+      Compliant: 1,
+      Non_Compliant: 0,
+      Not_Applicable: 1,
+      Not_Reviewed: 2,
+    });
+    expect(accessControl.target).toEqual({
+      Compliant: 0,
+      Non_Compliant: 1,
+      Not_Applicable: 1,
+      Not_Reviewed: 2,
+    });
+    expect(audit.target).toEqual({
+      Compliant: 1,
+      Non_Compliant: 0,
+      Not_Applicable: 0,
+      Not_Reviewed: 0,
+    });
+  });
+
+  test("leaves a side empty when that boundary has no control records", async () => {
+    const { controlPosture } = await compareBoundaries(ids.reference, ids.noControlRecords);
+    const ac1 = controlPosture[0].controls[0];
+    expect(ac1).toMatchObject({ number: "AC-1", reference: "Compliant", target: null });
+    expect(controlPosture[0].target).toEqual({
+      Compliant: 0,
+      Non_Compliant: 0,
+      Not_Applicable: 0,
+      Not_Reviewed: 0,
+    });
+  });
+});
+
+describe("compareBoundaries STIG coverage", () => {
+  test("matches a STIG across libraries by benchmark id and shows both versions", async () => {
+    const { stigCoverage } = await compareBoundaries(ids.reference, ids.target);
+    expect(stigCoverage.both).toContainEqual({
+      reference: {
+        id: ids.os,
+        stigid: "OS_STIG",
+        title: "Operating System",
+        version: "2",
+        release: 3,
+        date: "01 Dec 2026",
+      },
+      target: {
+        id: ids.osNewer,
+        stigid: "OS_STIG",
+        title: "Operating System",
+        version: "3",
+        release: 1,
+        date: "01 Dec 2026",
+      },
+    });
+  });
+
+  test("matches a STIG through its alias whichever side has the old benchmark id", async () => {
+    const forward = await compareBoundaries(ids.reference, ids.target);
+    const backward = await compareBoundaries(ids.target, ids.reference);
+    const pairOf = (comparison: BoundaryComparison, stigid: string) =>
+      comparison.stigCoverage.both.find(
+        ({ reference, target }) => reference.stigid === stigid || target.stigid === stigid,
+      );
+    expect(pairOf(forward, "MOZ_Firefox_STIG")).toMatchObject({
+      reference: { id: ids.firefoxOld },
+      target: { id: ids.firefox },
+    });
+    expect(pairOf(backward, "MOZ_Firefox_STIG")).toMatchObject({
+      reference: { id: ids.firefox },
+      target: { id: ids.firefoxOld },
+    });
+  });
+
+  test("lists STIGs on one side only and leaves out STIGs outside the boundary's library", async () => {
+    const { stigCoverage } = await compareBoundaries(ids.reference, ids.target);
+    expect(stigCoverage.onlyReference.map((stig) => stig.id)).toEqual([ids.webServer]);
+    expect(stigCoverage.onlyTarget.map((stig) => stig.id)).toEqual([ids.database]);
+    expect(stigCoverage.both.map((pair) => pair.reference.title)).toEqual([
+      "Firefox for Windows",
+      "Operating System",
+    ]);
+  });
+
+  test("returns no matches and still the control posture when no STIG is shared", async () => {
+    const comparison = await compareBoundaries(ids.target, ids.disjoint);
+    expect(comparison.stigCoverage.both).toEqual([]);
+    expect(comparison.stigCoverage.onlyReference).toHaveLength(3);
+    expect(comparison.stigCoverage.onlyTarget.map((stig) => stig.id)).toEqual([ids.webServer]);
+    expect(comparison.controlPosture.map((family) => family.name)).toEqual([
+      "Access Control",
+      "Audit and Accountability",
+    ]);
+  });
+});
+
+describe("compareBoundaries STIG coverage with old and new benchmarks in one library", () => {
+  const firefoxIds: Record<string, number> = {};
+  beforeAll(async () => {
+    const library = await libraryNamed("firefox.zip");
+    const windows = await db.addStig(
+      "Firefox for Windows",
+      { stigid: "MOZ_Firefox_Windows" },
+      library,
+    );
+    const linux = await db.addStig("Firefox for Linux", { stigid: "MOZ_Firefox_Linux" }, library);
+    const unified = await db.addStig("Firefox", { stigid: "MOZ_Firefox_STIG" }, library);
+    const boundaryApplying = async (name: string, ...stigs: (typeof windows)[]) => {
+      const boundary = await db.addBoundary(name, { StigLibraryId: library.id });
+      const system = await db.addSystem(boundary.id, `${name} system`);
+      for (const stig of stigs) await db.applyStig(system, stig);
+      return boundary.id;
+    };
+    Object.assign(firefoxIds, {
+      windows: windows.id,
+      linux: linux.id,
+      unified: unified.id,
+      unifiedOnly: await boundaryApplying("Unified Firefox", unified),
+      windowsAndUnified: await boundaryApplying("Windows and unified Firefox", windows, unified),
+      linuxOnly: await boundaryApplying("Linux Firefox", linux),
+      windowsAndLinux: await boundaryApplying("Windows and Linux Firefox", windows, linux),
+    });
+  });
+
+  const pairs = (comparison: BoundaryComparison) =>
+    comparison.stigCoverage.both.map(({ reference, target }) => [reference.id, target.id]);
+
+  test("pairs the old benchmark with the applied new one when the library also holds the old", async () => {
+    const comparison = await compareBoundaries(ids.reference, firefoxIds.unifiedOnly);
+    expect(pairs(comparison)).toEqual([[ids.firefoxOld, firefoxIds.unified]]);
+  });
+
+  test("prefers the same benchmark id over an alias", async () => {
+    const comparison = await compareBoundaries(ids.reference, firefoxIds.windowsAndUnified);
+    expect(pairs(comparison)).toEqual([[ids.firefoxOld, firefoxIds.windows]]);
+    expect(comparison.stigCoverage.onlyTarget.map((stig) => stig.id)).toEqual([firefoxIds.unified]);
+  });
+
+  test("leaves Firefox for Windows and Firefox for Linux unpaired though both alias to Firefox", async () => {
+    const comparison = await compareBoundaries(ids.reference, firefoxIds.linuxOnly);
+    expect(comparison.stigCoverage.both).toEqual([]);
+    expect(comparison.stigCoverage.onlyReference.map((stig) => stig.id)).toContain(ids.firefoxOld);
+    expect(comparison.stigCoverage.onlyTarget.map((stig) => stig.id)).toEqual([firefoxIds.linux]);
+  });
+
+  test("leaves Firefox unpaired when the reference has both Firefox for Windows and for Linux", async () => {
+    const { stigCoverage } = await compareBoundaries(
+      firefoxIds.windowsAndLinux,
+      firefoxIds.unifiedOnly,
+    );
+    expect(stigCoverage.both).toEqual([]);
+    expect(stigCoverage.onlyReference.map((stig) => stig.id).sort()).toEqual(
+      [firefoxIds.windows, firefoxIds.linux].sort(),
+    );
+    expect(stigCoverage.onlyTarget.map((stig) => stig.id)).toEqual([firefoxIds.unified]);
+  });
+
+  test("leaves Firefox unpaired when the target has both Firefox for Windows and for Linux", async () => {
+    const { stigCoverage } = await compareBoundaries(
+      firefoxIds.unifiedOnly,
+      firefoxIds.windowsAndLinux,
+    );
+    expect(stigCoverage.both).toEqual([]);
+    expect(stigCoverage.onlyReference.map((stig) => stig.id)).toEqual([firefoxIds.unified]);
+    expect(stigCoverage.onlyTarget.map((stig) => stig.id).sort()).toEqual(
+      [firefoxIds.windows, firefoxIds.linux].sort(),
+    );
+  });
+});
+
+describe("compareBoundaries refuses", () => {
+  test("boundaries on different policy documents, naming both documents", async () => {
+    await expect(compareBoundaries(ids.reference, ids.onRev4)).rejects.toMatchObject({
+      statusCode: 422,
+      statusMessage:
+        "Boundaries on different policy documents cannot be compared: Reference uses " +
+        "NIST SP 800-53 Revision 5, On revision 4 uses NIST SP 800-53 Revision 4.",
+    });
+  });
+
+  test("a boundary that does not exist", async () => {
+    await expect(compareBoundaries(ids.reference, 9999)).rejects.toMatchObject({
+      statusCode: 404,
+    });
+  });
+});
+
+test("compareBoundaries writes nothing", async () => {
+  const before = await rowCounts();
+  await compareBoundaries(ids.reference, ids.noControlRecords);
+  await compareBoundaries(ids.reference, ids.target);
+  expect(await rowCounts()).toEqual(before);
+});

@@ -1,3 +1,5 @@
+export type ControlStatus = "Compliant" | "Non_Compliant" | "Not_Applicable" | "Not_Reviewed";
+
 export type ControlFindingCounts = {
   [key: string]: number;
   Compliant: number;
