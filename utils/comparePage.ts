@@ -51,6 +51,10 @@ export function isSameBoundary({ reference, target }: CompareSelection) {
   return reference !== null && reference === target;
 }
 
+export function isComparable({ reference, target }: CompareSelection) {
+  return reference !== null && target !== null && reference !== target;
+}
+
 export function swapSides(selection: CompareSelection): CompareSelection {
   return { ...selection, reference: selection.target, target: selection.reference };
 }

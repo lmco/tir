@@ -180,6 +180,7 @@ import type { BoundaryComparison, BoundaryWithRole } from "~/types/boundaryCompa
 import {
   compareProblem,
   compareQuery,
+  isComparable,
   isSameBoundary,
   readCompareQuery,
   swapSides,
@@ -219,7 +220,7 @@ const loadingBoundaries = ref(true);
 const boundariesProblem = ref<string | null>(null);
 
 const comparison = ref<BoundaryComparison | null>(null);
-const loading = ref(false);
+const loading = ref(isComparable(selection.value));
 const problem = ref<{ kind: CompareProblem; message: string | null } | null>(null);
 
 const boundaryGroups = computed(() => {
@@ -275,9 +276,9 @@ async function loadComparison() {
   const request = ++latestRequest;
   comparison.value = null;
   problem.value = null;
-  if (!reference || !target || isSameBoundary(selection.value)) return;
+  loading.value = isComparable(selection.value);
+  if (!loading.value) return;
 
-  loading.value = true;
   try {
     const result = await $fetch<BoundaryComparison>(`/api/boundaries/${reference}/compare/${target}`);
     if (request === latestRequest) comparison.value = result;

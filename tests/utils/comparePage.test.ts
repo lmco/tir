@@ -6,6 +6,7 @@ import {
   differingStatuses,
   familyRows,
   hasAssessedRules,
+  isComparable,
   isSameBoundary,
   readCompareQuery,
   statusLabel,
@@ -114,6 +115,16 @@ test.each([
   [4, null, false],
 ])("reference %s and target %s are the same boundary: %s", (reference, target, same) => {
   expect(isSameBoundary({ reference, target, differencesOnly: false })).toBe(same);
+});
+
+test.each([
+  [4, 5, true],
+  [4, 4, false],
+  [4, null, false],
+  [null, 5, false],
+  [null, null, false],
+])("reference %s and target %s can be compared: %s", (reference, target, comparable) => {
+  expect(isComparable({ reference, target, differencesOnly: false })).toBe(comparable);
 });
 
 describe("the control posture rows", () => {
