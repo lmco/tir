@@ -250,9 +250,7 @@
                                   'block rounded-t-md px-3 py-1 text-sm leading-6 text-gray-500 dark:text-gray-100',
                                 ]"
                                 @click.stop="
-                                  item.type === 'Boundary'
-                                    ? editBoundaryMenu(item)
-                                    : editCompanyMenu(item.name, item.id),
+                                  item.type === 'Boundary' ? editBoundaryMenu(item) : editCompanyMenu(item),
                                     (edit = true)
                                 "
                                 >Edit<span class="sr-only">, </span></a
@@ -469,6 +467,27 @@
                                     name="project-name"
                                     class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"
                                   />
+                                </div>
+                              </div>
+                              <div v-if="edit && editCompanyMayInherit" class="relative flex items-start">
+                                <div class="flex h-6 items-center">
+                                  <input
+                                    id="company-inherit-roles"
+                                    v-model="editCompanyInherit"
+                                    aria-describedby="company-inherit-roles-description"
+                                    name="company-inherit-roles"
+                                    type="checkbox"
+                                    class="size-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
+                                  />
+                                </div>
+                                <div class="ml-3 text-sm leading-6">
+                                  <label for="company-inherit-roles" class="font-medium text-gray-800 dark:text-white"
+                                    >Inherit roles from its parent {{ companyTerm.toLowerCase() }}</label
+                                  >
+                                  <p id="company-inherit-roles-description" class="text-gray-400">
+                                    Members of the parent {{ companyTerm.toLowerCase() }} get their role on this
+                                    {{ companyTerm.toLowerCase() }}. A parent Owner gets Co-owner.
+                                  </p>
                                 </div>
                               </div>
                               <!-- Current Member List -->
@@ -1386,13 +1405,13 @@ const canDelete = (item) => {
   return myRoleId === OWNER_ROLE_ID;
 };
 
-const mayOpenMembers = (item: { type: string; myRoleId?: number | null }) =>
-  item.type === "Company" || currentUser.value?.UserRole?.name === "Admin" || Boolean(item.myRoleId);
+const mayOpenMembers = (item: { myRoleId?: number | null }) =>
+  currentUser.value?.UserRole?.name === "Admin" || Boolean(item.myRoleId);
 
-const mayChangeInheritance = (boundary: { myRoleId: number | null }) =>
+const mayChangeInheritance = (item: { myRoleId: number | null }) =>
   currentUser.value?.UserRole?.name === "Admin" ||
-  boundary.myRoleId === OWNER_ROLE_ID ||
-  boundary.myRoleId === CO_OWNER_ROLE_ID;
+  item.myRoleId === OWNER_ROLE_ID ||
+  item.myRoleId === CO_OWNER_ROLE_ID;
 
 const { data: companyList } = await useFetch("/api/tiers/list", {
   method: "POST",
@@ -1605,9 +1624,16 @@ async function createCompany() {
   }
 }
 
-function editCompanyMenu(name, id) {
-  editCompanyName.value = name;
-  editId.value = id;
+const editCompanyInherit = ref(false);
+const editCompanyInheritBefore = ref(false);
+const editCompanyMayInherit = ref(false);
+
+function editCompanyMenu(company) {
+  editCompanyName.value = company.name;
+  editId.value = company.id;
+  editCompanyInherit.value = Boolean(company.inheritRoles);
+  editCompanyInheritBefore.value = editCompanyInherit.value;
+  editCompanyMayInherit.value = company.parentId !== null && mayChangeInheritance(company);
   addCompany.value = true;
 }
 
@@ -1615,6 +1641,8 @@ async function updateEditDetails() {
   const editCompanyPkg = {
     id: editId.value,
     name: editCompanyName.value,
+    ...(editCompanyMayInherit.value &&
+      editCompanyInherit.value !== editCompanyInheritBefore.value && { inheritRoles: editCompanyInherit.value }),
   };
   addCompany.value = false;
   try {

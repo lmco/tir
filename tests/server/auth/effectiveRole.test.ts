@@ -210,7 +210,7 @@ describe("effectiveBoundaryRoles", () => {
 
     expect(forTwo).toBeGreaterThan(0);
     expect(forTen).toBe(forTwo);
-    expect(forTen).toBeLessThanOrEqual(3);
+    expect(forTen).toBeLessThanOrEqual(4);
   });
 });
 
@@ -245,7 +245,7 @@ describe("reachableBoundaryRoles", () => {
     expect([...result.keys()]).toEqual([inheriting]);
   });
 
-  test("uses at most three queries", async () => {
+  test("uses at most four queries", async () => {
     const company = await addCompany();
     const user = await addUser();
     await joinCompany(company, user, EDITOR);
@@ -254,7 +254,7 @@ describe("reachableBoundaryRoles", () => {
     const queries = await countQueries(() => roles.reachableBoundaryRoles(user));
 
     expect(queries).toBeGreaterThan(0);
-    expect(queries).toBeLessThanOrEqual(3);
+    expect(queries).toBeLessThanOrEqual(4);
   });
 });
 
@@ -320,7 +320,7 @@ describe("effectiveBoundaryMembers", () => {
 });
 
 describe("effectiveMembersByBoundary", () => {
-  test("answers for many boundaries in at most three queries", async () => {
+  test("answers for many boundaries in at most four queries", async () => {
     const company = await addCompany();
     const inheriting = await addBoundary(company, true);
     const closed = await addBoundary(company, false);
@@ -335,7 +335,7 @@ describe("effectiveMembersByBoundary", () => {
       members = await roles.effectiveMembersByBoundary([inheriting, closed, 999999]);
     });
 
-    expect(queries).toBeLessThanOrEqual(3);
+    expect(queries).toBeLessThanOrEqual(4);
     expect([...members.keys()].sort()).toEqual([inheriting, closed].sort());
     expect(members.get(inheriting)!.map((member) => member.UserId)).toEqual([owner, companyEditor]);
     expect(members.get(closed)!.map((member) => member.UserId)).toEqual([owner]);

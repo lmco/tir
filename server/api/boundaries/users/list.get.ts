@@ -1,13 +1,6 @@
-import { Boundary, BoundaryRole, Tier, User } from "../../../../db/models";
-import { effectiveBoundaryMembers } from "~/server/auth/effectiveRole";
+import { Boundary, BoundaryRole, User } from "../../../../db/models";
+import { effectiveBoundaryMembers, inheritedCompanyNames } from "~/server/auth/effectiveRole";
 import type { EffectiveBoundaryMember } from "~/types/effectiveRole";
-
-async function companyNames(members: EffectiveBoundaryMember[]) {
-  const ids = [...new Set(members.flatMap((member) => member.inheritedFrom?.TierId ?? []))];
-  if (ids.length === 0) return new Map<number, string>();
-  const companies = await Tier.findAll({ where: { id: ids }, attributes: ["id", "name"] });
-  return new Map(companies.map((company) => [company.id, company.name]));
-}
 
 async function memberRows(BoundaryId: number, members: EffectiveBoundaryMember[]) {
   const users = await User.findAll({
@@ -16,7 +9,7 @@ async function memberRows(BoundaryId: number, members: EffectiveBoundaryMember[]
   });
   const usersById = new Map(users.map((user) => [user.id, user.toJSON()]));
   const roles = new Map((await BoundaryRole.findAll()).map((role) => [role.id, role.toJSON()]));
-  const companies = await companyNames(members);
+  const companies = await inheritedCompanyNames(members);
   return members.map(({ UserId, BoundaryRoleId, ownRoleId, inheritedFrom }) => ({
     UserId,
     BoundaryId,

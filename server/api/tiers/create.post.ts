@@ -1,4 +1,4 @@
-import { Tier, TierInterface, User } from "../../../db/models";
+import { Tier, TierInterface } from "../../../db/models";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
       });
     } else {
       try {
-        const tier = (await Tier.create(body)) as TierInterface;
+        const tier = (await Tier.create({ ...body, inheritRoles: false })) as TierInterface;
         await tier.addUser(checkResult.user, { through: { TierRoleId: 1 } });
         return tier;
       } catch (err) {
@@ -33,7 +33,7 @@ export default defineEventHandler(async (event) => {
     }
   } else if (body.parentId === null) {
     try {
-      const tier = (await Tier.create(body)) as TierInterface;
+      const tier = (await Tier.create({ ...body, inheritRoles: false })) as TierInterface;
       await tier.addUser(checkResult.user, { through: { TierRoleId: 1 } });
       return tier;
     } catch (err) {

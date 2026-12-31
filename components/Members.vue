@@ -1,6 +1,6 @@
 <template>
   <TransitionRoot as="template" :show="openMembers">
-    <Dialog as="div" class="relative z-10" @close="[$emit('openClose', false), reloadNuxtApp({ ttl: 100 })]">
+    <Dialog as="div" class="relative z-10" @close="closeMembers">
       <TransitionChild
         as="template"
         enter="ease-out duration-300"
@@ -328,7 +328,7 @@
                 <button
                   type="button"
                   class="inline-flex justify-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-                  @click="[$emit('openClose', false), reloadNuxtApp({ ttl: 100 })]"
+                  @click="closeMembers"
                 >
                   Back to {{ pluralCommon }}
                 </button>
@@ -363,6 +363,7 @@ import inflection from "inflection";
 import {
   holdsOwnMembership,
   managesMembers,
+  latestMemberReload,
   ownsByOwnMembership,
   roleComesFromCompany,
   storedRoleId,
@@ -407,6 +408,29 @@ const { data } = await useFetch(`${baseUrl.value}/users/list`, {
 
 const entityList = ref(data.value[`${entityType}_Users`]);
 const entityRole = `${entityType}Role`;
+const emit = defineEmits(["openClose"]);
+
+function closeMembers() {
+  emit("openClose", false);
+  reloadNuxtApp({ ttl: 100 });
+}
+
+const reloadLatestMembers = latestMemberReload();
+
+async function reloadMembers() {
+  let reload;
+  try {
+    reload = await reloadLatestMembers(
+      () => $fetch(`${baseUrl.value}/users/list`, { query: { [`${entityType}Id`]: entityId } }),
+      `${entityType}_Users`,
+    );
+  } catch (error) {
+    useAlertsStore().reportError("Could not reload the members", error);
+    return;
+  }
+  if (reload.kind === "lost") closeMembers();
+  if (reload.kind === "rows") entityList.value = reload.rows;
+}
 
 /// /////////// Add Users
 
@@ -451,8 +475,7 @@ async function addMembers() {
   } catch (error) {
     useAlertsStore().reportError("Could not add the member", error);
   } finally {
-    await refreshNuxtData("memberList");
-    entityList.value = data.value[`${entityType}_Users`];
+    await reloadMembers();
   }
 }
 /// ///////////////// Remove users
@@ -467,13 +490,12 @@ async function removeMembers(userId) {
       method: "POST",
       body: removeData,
     });
-    await refreshNuxtData("memberList");
-    entityList.value = data.value[`${entityType}_Users`];
   } catch {
     roleError.value = true;
     setTimeout(() => (roleError.value = false), 3000);
-    // await refreshNuxtData(count)
+    return;
   }
+  await reloadMembers();
 }
 
 /// //////// Edit Users
@@ -492,8 +514,7 @@ async function editMembers(userId) {
     roleError.value = true;
     setTimeout(() => (roleError.value = false), 3000);
   } finally {
-    await refreshNuxtData("memberList");
-    entityList.value = data.value[`${entityType}_Users`];
+    await reloadMembers();
   }
 }
 const edit = ref(false);
@@ -511,7 +532,7 @@ function setAlertTimeout() {
 
 function hideNotification() {
   userError.value = false;
-  refreshNuxtData("memberList");
+  reloadMembers();
 }
 
 // Check Member Permissions

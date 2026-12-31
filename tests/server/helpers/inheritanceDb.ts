@@ -41,6 +41,17 @@ export async function openInheritanceDb() {
     db.Boundary_User.create({ BoundaryId, UserId, BoundaryRoleId } as never);
   const joinCompany = (TierId: number, UserId: number, TierRoleId: number) =>
     db.Tier_User.create({ TierId, UserId, TierRoleId } as never);
+  const addCompany = async (parentId: number | null = null, inheritRoles = false) =>
+    (
+      await db.Tier.create({
+        name: `Company ${++created}`,
+        parentId,
+        inheritRoles,
+        ...stamps,
+      } as never)
+    ).id as number;
+  const addBoundaryTo = async (TierId: number, inheritRoles: boolean) =>
+    (await db.addBoundary(`Boundary ${++created}`, { TierId, inheritRoles })).id as number;
   const companyWithBoundary = async (inheritRoles: boolean) => {
     const company = (await db.Tier.create({ name: `Company ${++created}`, ...stamps } as never))
       .id as number;
@@ -63,12 +74,26 @@ export async function openInheritanceDb() {
   return {
     ...db,
     addUser,
+    addCompany,
+    addBoundaryTo,
     joinBoundary,
     joinCompany,
     leaveCompany,
     companyWithBoundary,
     companyMember,
     nextName: (prefix: string) => `${prefix} ${++created}`,
+    countQueries: async (run: () => Promise<unknown>) => {
+      const options = db.sequelize.options as { logging: unknown };
+      const before = options.logging;
+      let queries = 0;
+      options.logging = () => queries++;
+      try {
+        await run();
+      } finally {
+        options.logging = before;
+      }
+      return queries;
+    },
   };
 }
 

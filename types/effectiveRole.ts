@@ -14,3 +14,13 @@ export interface EffectiveBoundaryRole {
 export interface EffectiveBoundaryMember extends EffectiveBoundaryRole {
   UserId: number;
 }
+
+export interface EffectiveCompanyRole {
+  TierRoleId: MemberRoleId;
+  ownRoleId: MemberRoleId | null;
+  inheritedFrom: InheritedRole | null;
+}
+
+export interface EffectiveCompanyMember extends EffectiveCompanyRole {
+  UserId: number;
+}

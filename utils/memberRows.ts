@@ -30,3 +30,42 @@ export function ownsByOwnMembership(rows: MemberRow[], userId: number, roleIdKey
   const row = rows.find((candidate) => candidate.UserId === userId);
   return Boolean(row) && storedRoleId(row!, roleIdKey) === OWNER_ROLE_ID;
 }
+
+const ACCESS_LOST = [401, 403];
+
+/** Resolves to null when the caller can no longer read the member list. */
+export async function reloadMemberRows(
+  load: () => Promise<Record<string, unknown> | null>,
+  listKey: string,
+): Promise<MemberRow[] | null> {
+  try {
+    const list = await load();
+    return list ? (list[listKey] as MemberRow[]) : null;
+  } catch (error) {
+    if (ACCESS_LOST.includes((error as { statusCode?: number })?.statusCode ?? 0)) return null;
+    throw error;
+  }
+}
+
+export type MemberReload =
+  | { kind: "rows"; rows: MemberRow[] }
+  | { kind: "lost" }
+  | { kind: "superseded" };
+
+export function latestMemberReload() {
+  let latest = 0;
+  return async (
+    load: () => Promise<Record<string, unknown> | null>,
+    listKey: string,
+  ): Promise<MemberReload> => {
+    const request = ++latest;
+    try {
+      const rows = await reloadMemberRows(load, listKey);
+      if (request !== latest) return { kind: "superseded" };
+      return rows === null ? { kind: "lost" } : { kind: "rows", rows };
+    } catch (error) {
+      if (request !== latest) return { kind: "superseded" };
+      throw error;
+    }
+  };
+}
