@@ -3,6 +3,7 @@ import {
   holdsOwnMembership,
   managesMembers,
   ownsByOwnMembership,
+  reloadMemberRows,
   roleComesFromCompany,
   storedRoleId,
   type MemberRow,
@@ -97,5 +98,31 @@ describe("ownsByOwnMembership", () => {
     expect(ownsByOwnMembership([own(1, 1)], 1, KEY)).toBe(true);
     expect(ownsByOwnMembership([inheritedOnly(2, 2)], 2, KEY)).toBe(false);
     expect(ownsByOwnMembership([companyRow(3, 1)], 3, "TierRoleId")).toBe(true);
+  });
+});
+
+describe("reloadMemberRows", () => {
+  const rows = [own(1, 1), inheritedOnly(2, 3)];
+  const failing = (statusCode: number) => () =>
+    Promise.reject(Object.assign(new Error("refused"), { statusCode }));
+
+  test("gives the rows of a list the caller can still read", async () => {
+    expect(await reloadMemberRows(() => Promise.resolve({ Tier_Users: rows }), "Tier_Users")).toBe(
+      rows,
+    );
+  });
+
+  test.each([401, 403])("gives null when the list answers %i", async (code) => {
+    expect(await reloadMemberRows(failing(code), "Boundary_Users")).toBeNull();
+  });
+
+  test("gives null when the list is gone", async () => {
+    expect(await reloadMemberRows(() => Promise.resolve(null), "Boundary_Users")).toBeNull();
+  });
+
+  test("passes any other failure on", async () => {
+    await expect(reloadMemberRows(failing(500), "Tier_Users")).rejects.toMatchObject({
+      statusCode: 500,
+    });
   });
 });
