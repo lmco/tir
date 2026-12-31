@@ -327,13 +327,20 @@ describe("reachableBoundaryRoles below a chain of companies", () => {
 });
 
 describe("effectiveCompanyMembers", () => {
-  test("with the option off lists the stored members only", async () => {
+  test("with the option off lists the stored members only, in one query", async () => {
     const parent = await db.addCompany();
     const child = await db.addCompany(parent, false);
     const owner = await db.companyMember(child, OWNER);
     await db.companyMember(parent, EDITOR);
+    const company = (await db.Tier.findByPk(child))!;
 
-    expect(await roles.effectiveCompanyMembers(child)).toEqual([
+    let members: unknown[] = [];
+    const queries = await db.countQueries(async () => {
+      members = await roles.effectiveCompanyMembers(company);
+    });
+
+    expect(queries).toBe(1);
+    expect(members).toEqual([
       { UserId: owner, TierRoleId: OWNER, ownRoleId: OWNER, inheritedFrom: null },
     ]);
   });
@@ -346,9 +353,10 @@ describe("effectiveCompanyMembers", () => {
     const raised = await db.companyMember(bottom, REVIEWER);
     await db.joinCompany(middle, raised, EDITOR);
 
+    const company = (await db.Tier.findByPk(bottom))!;
     let members: unknown[] = [];
     const queries = await db.countQueries(async () => {
-      members = await roles.effectiveCompanyMembers(bottom);
+      members = await roles.effectiveCompanyMembers(company);
     });
 
     expect(queries).toBe(2);
@@ -373,9 +381,5 @@ describe("effectiveCompanyMembers", () => {
         inheritedFrom: { TierId: middle, TierRoleId: REVIEWER },
       },
     ]);
-  });
-
-  test("lists nobody for a company that does not exist", async () => {
-    expect(await roles.effectiveCompanyMembers(999999)).toEqual([]);
   });
 });

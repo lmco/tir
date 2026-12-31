@@ -374,13 +374,10 @@ export async function effectiveBoundaryMembers(
 }
 
 export async function effectiveCompanyMembers(
-  companyId: number | string,
+  company: Pick<Tier, "id" | "inheritRoles">,
 ): Promise<EffectiveCompanyMember[]> {
-  const id = Number(companyId);
-  if (!Number.isSafeInteger(id)) return [];
-  const tree = await loadCompanyTree();
-  if (!tree.has(id)) return [];
-  const chain = companiesAbove(tree, id);
+  const { id } = company;
+  const chain = company.inheritRoles ? companiesAbove(await loadCompanyTree(), id) : [];
   const rows = (await Tier_User.findAll({
     where: { TierId: [id, ...chain] },
     attributes: ["UserId", "TierId", "TierRoleId"],

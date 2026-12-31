@@ -43,6 +43,6 @@ export default defineEventHandler<{ query: { TierId: string } }>(async (event) =
 
   const tier = await Tier.findByPk(query.TierId);
   if (!tier) return null;
-  const members = await effectiveCompanyMembers(tier.id);
+  const members = await effectiveCompanyMembers(tier);
   return { ...tier.toJSON(), Tier_Users: await memberRows(tier.id, members) };
 });
