@@ -122,4 +122,22 @@ describe("GET /api/boundaries/:boundaryId/compare/:targetBoundaryId", () => {
     });
     expect(userCheck).not.toHaveBeenCalled();
   });
+
+  test("refuses the same boundary on both sides before checking roles", async () => {
+    roles.set(ids.reference, OWNER);
+
+    await expect(compareOf(ids.reference, ids.reference)).rejects.toMatchObject({
+      statusCode: 400,
+      data: {
+        code: "VALIDATION_ERROR",
+        issues: [
+          {
+            path: "params.targetBoundaryId",
+            message: "The reference and the target must be different boundaries.",
+          },
+        ],
+      },
+    });
+    expect(userCheck).not.toHaveBeenCalled();
+  });
 });

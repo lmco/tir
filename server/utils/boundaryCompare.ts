@@ -1,4 +1,7 @@
+import { Op } from "sequelize";
 import {
+  Assessment,
+  AssessmentItem,
   Boundary,
   Control,
   ControlEnhancement,
@@ -7,6 +10,7 @@ import {
   ControlRecord,
   ControlRecordItem,
   Stig,
+  StigData,
   StigAlias,
   PolicyDocument,
   StigLibrary,
@@ -18,17 +22,32 @@ import type {
   ComparedStig,
   ControlFamilyPosture,
   ControlPosture,
-  StigCoverage,
+  FindingStatus,
+  StigPair,
 } from "../../types/boundaryCompare";
 import type { ControlFindingCounts } from "../../types/controlFindings";
+import type { FindingCounts } from "../../types/findings";
 import {
   CONTROL_STATUS_BY_ID,
+  countsForStatus,
   findControlRevision,
   requireBoundaryWithLibrary,
   type SummaryBoundary,
 } from "./boundarySummary";
+import { addFindings, initializeCounts, uniqueTransformCounts } from "./findings";
 
 type Side = "reference" | "target";
+
+type UncountedPair = Record<Side, ComparedStig>;
+
+type RuleStatuses = Map<string, FindingStatus>;
+
+type AssessedItem = {
+  status: string;
+  statusOverride: string | null;
+  "StigDatum.rule_id": string;
+  "StigDatum.Stigs.id": number;
+};
 
 const byNumber = new Intl.Collator("en", { numeric: true });
 
@@ -45,10 +64,14 @@ export async function compareBoundaries(
     reference: await findControlItems(reference.id, revision.id),
     target: await findControlItems(target.id, revision.id),
   });
-  const stigCoverage = await matchStigs(
+  const { both, ...unpaired } = await matchStigs(
     await findAppliedStigs(reference),
     await findAppliedStigs(target),
   );
+  const stigCoverage = {
+    ...unpaired,
+    both: await countPairFindings(both, { reference, target }),
+  };
 
   const { id, title, version } = reference.PolicyDocument!;
   return {
@@ -218,7 +241,7 @@ async function findAliasIdentifiers(stigs: Stig[]) {
   return identifiers;
 }
 
-async function matchStigs(referenceStigs: Stig[], targetStigs: Stig[]): Promise<StigCoverage> {
+async function matchStigs(referenceStigs: Stig[], targetStigs: Stig[]) {
   const identifiers = await findAliasIdentifiers([...referenceStigs, ...targetStigs]);
   const isAliasOf = (a: Stig, b: Stig) => identifiers.get(a.stigid)?.includes(b.stigid) ?? false;
   const sameBenchmark = (a: Stig, b: Stig) => a.stigid === b.stigid;
@@ -226,7 +249,7 @@ async function matchStigs(referenceStigs: Stig[], targetStigs: Stig[]): Promise<
 
   const unmatchedReference = new Map(referenceStigs.map((stig) => [stig.id, stig]));
   const unmatchedTarget = new Map(targetStigs.map((stig) => [stig.id, stig]));
-  const both: StigCoverage["both"] = [];
+  const both: UncountedPair[] = [];
 
   for (const matches of [sameBenchmark, throughAlias]) {
     const onlyMatch = (stig: Stig, others: Map<number, Stig>) => {
@@ -251,4 +274,101 @@ async function matchStigs(referenceStigs: Stig[], targetStigs: Stig[]): Promise<
     onlyTarget: [...unmatchedTarget.values()].map(describeStig).sort(byTitle),
     both: both.sort((a, b) => byTitle(a.reference, b.reference)),
   };
+}
+
+async function countPairFindings(
+  pairs: UncountedPair[],
+  boundaries: Record<Side, SummaryBoundary>,
+): Promise<StigPair[]> {
+  const statuses = {
+    reference: await findRuleStatuses(
+      boundaries.reference,
+      pairs.map((pair) => pair.reference.id),
+    ),
+    target: await findRuleStatuses(
+      boundaries.target,
+      pairs.map((pair) => pair.target.id),
+    ),
+  };
+  const withFindings = (side: Side, stig: ComparedStig) => ({
+    ...stig,
+    findings: countStatuses(statuses[side].get(stig.id)),
+  });
+  return pairs.map((pair) => ({
+    reference: withFindings("reference", pair.reference),
+    target: withFindings("target", pair.target),
+  }));
+}
+
+async function findAssessedItems(boundary: SummaryBoundary, stigIds: number[]) {
+  const items = await AssessmentItem.findAll({
+    attributes: ["status", "statusOverride"],
+    include: [
+      {
+        model: Assessment,
+        attributes: [],
+        required: true,
+        where: { succeededByAssessmentId: { [Op.is]: null } },
+        include: [
+          { model: System, attributes: [], required: true, where: { BoundaryId: boundary.id } },
+        ],
+      },
+      {
+        model: StigData,
+        attributes: ["rule_id"],
+        required: true,
+        include: [
+          {
+            model: Stig,
+            attributes: ["id"],
+            required: true,
+            where: { id: stigIds },
+            through: { attributes: [] },
+            include: [
+              {
+                model: StigLibrary,
+                attributes: [],
+                required: true,
+                where: { id: boundary.StigLibrary.id },
+                through: { attributes: [] },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    raw: true,
+  });
+  return items as unknown as AssessedItem[];
+}
+
+async function findRuleStatuses(boundary: SummaryBoundary, stigIds: number[]) {
+  const byStig = new Map<number, RuleStatuses>();
+  if (stigIds.length === 0) return byStig;
+  const ruleCounts = new Map<number, Map<string, FindingCounts>>();
+  for (const item of await findAssessedItems(boundary, stigIds)) {
+    const stigId = item["StigDatum.Stigs.id"];
+    const ruleId = item["StigDatum.rule_id"];
+    const rules = ruleCounts.get(stigId) ?? new Map<string, FindingCounts>();
+    const counts = rules.get(ruleId) ?? initializeCounts();
+    addFindings(counts, countsForStatus(item.statusOverride || item.status));
+    rules.set(ruleId, counts);
+    ruleCounts.set(stigId, rules);
+  }
+  for (const [stigId, rules] of ruleCounts) {
+    const statuses: RuleStatuses = new Map();
+    for (const [ruleId, counts] of rules) {
+      const collapsed = uniqueTransformCounts(counts);
+      const status = (Object.keys(collapsed) as FindingStatus[]).find((key) => collapsed[key]);
+      if (status) statuses.set(ruleId, status);
+    }
+    byStig.set(stigId, statuses);
+  }
+  return byStig;
+}
+
+function countStatuses(statuses: RuleStatuses | undefined): FindingCounts {
+  const counts = initializeCounts();
+  for (const status of statuses?.values() ?? []) counts[status]++;
+  return counts;
 }

@@ -263,7 +263,7 @@ async function findControlRecords(boundary: SummaryBoundary) {
   });
 }
 
-function countsForStatus(status: string): FindingCounts {
+export function countsForStatus(status: string): FindingCounts {
   return {
     Open: status === "Open" ? 1 : 0,
     NotAFinding: status === "NotAFinding" ? 1 : 0,

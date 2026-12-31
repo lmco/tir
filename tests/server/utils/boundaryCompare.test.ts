@@ -90,6 +90,30 @@ beforeAll(async () => {
   await db.applyStig(targetDb, firefox);
   await db.applyStig(targetDb, outsideLibrary);
 
+  const [os1, os2, os3] = [
+    await db.addRule(os, "high"),
+    await db.addRule(os, "medium"),
+    await db.addRule(os, "low"),
+  ];
+  await db.addAssessment(referenceWeb, os, [
+    { rule: os1, status: "Open" },
+    { rule: os2, status: "Not_Applicable" },
+    { rule: os3, status: "NotAFinding" },
+  ]);
+  await db.addAssessment(referenceApp, os, [
+    { rule: os1, status: "NotAFinding" },
+    { rule: os2, status: "Not_Reviewed" },
+    { rule: os3, status: "Open", statusOverride: "NotAFinding" },
+  ]);
+  const [newer1, newer2] = [await db.addRule(osNewer, "high"), await db.addRule(osNewer, "low")];
+  await db.addAssessment(targetDb, osNewer, [
+    { rule: newer1, status: "Open" },
+    { rule: newer2, status: "Not_Applicable" },
+  ]);
+  await db.addAssessment(referenceWeb, webServer, [
+    { rule: await db.addRule(webServer, "medium"), status: "Open" },
+  ]);
+
   await createControlRecords(reference.id, "5");
   await createControlRecords(target.id, "5");
   await setStatus(reference.id, "AC-1", COMPLIANT);
@@ -212,7 +236,7 @@ describe("compareBoundaries control posture", () => {
 });
 
 describe("compareBoundaries STIG coverage", () => {
-  test("matches a STIG across libraries by benchmark id and shows both versions", async () => {
+  test("matches a STIG across libraries by benchmark id with both versions and their counts", async () => {
     const { stigCoverage } = await compareBoundaries(ids.reference, ids.target);
     expect(stigCoverage.both).toContainEqual({
       reference: {
@@ -222,6 +246,7 @@ describe("compareBoundaries STIG coverage", () => {
         version: "2",
         release: 3,
         date: "01 Dec 2026",
+        findings: { Open: 1, NotAFinding: 1, Not_Reviewed: 1, Not_Applicable: 0 },
       },
       target: {
         id: ids.osNewer,
@@ -230,8 +255,34 @@ describe("compareBoundaries STIG coverage", () => {
         version: "3",
         release: 1,
         date: "01 Dec 2026",
+        findings: { Open: 1, NotAFinding: 0, Not_Reviewed: 0, Not_Applicable: 1 },
       },
     });
+  });
+
+  test("counts each paired STIG the way the boundary STIG view does, overrides included", async () => {
+    const { findBoundaryForSummary, summarizeBoundary } = await import(
+      "../../../server/utils/boundarySummary"
+    );
+    const comparison = await compareBoundaries(ids.reference, ids.target);
+    const os = comparison.stigCoverage.both.find((pair) => pair.reference.id === ids.os)!;
+    const summary = await summarizeBoundary(await findBoundaryForSummary(ids.reference));
+    const stigViewRow = summary.boundaryView.find((stig) => stig.id === ids.os)!;
+    expect(os.reference.findings).toEqual(stigViewRow.findings);
+  });
+
+  test("gives zeros to a paired STIG that has no assessed rules", async () => {
+    const { stigCoverage } = await compareBoundaries(ids.reference, ids.target);
+    const firefox = stigCoverage.both.find((pair) => pair.target.id === ids.firefox)!;
+    const zeros = { Open: 0, NotAFinding: 0, Not_Reviewed: 0, Not_Applicable: 0 };
+    expect(firefox.reference.findings).toEqual(zeros);
+    expect(firefox.target.findings).toEqual(zeros);
+  });
+
+  test("gives no counts to a STIG on one side only", async () => {
+    const { stigCoverage } = await compareBoundaries(ids.reference, ids.target);
+    expect(stigCoverage.onlyReference).toHaveLength(1);
+    expect(stigCoverage.onlyReference[0]).not.toHaveProperty("findings");
   });
 
   test("matches a STIG through its alias whichever side has the old benchmark id", async () => {

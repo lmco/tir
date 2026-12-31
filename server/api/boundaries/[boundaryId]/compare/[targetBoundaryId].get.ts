@@ -9,7 +9,11 @@ const ParamsSchema = z
     boundaryId: BoundaryIdSchema,
     targetBoundaryId: BoundaryIdSchema,
   })
-  .strict();
+  .strict()
+  .refine(({ boundaryId, targetBoundaryId }) => boundaryId !== targetBoundaryId, {
+    message: "The reference and the target must be different boundaries.",
+    path: ["targetBoundaryId"],
+  });
 
 export default defineEventHandler(async (event) => {
   const { boundaryId, targetBoundaryId } = parseOrThrow(ParamsSchema, event.context.params ?? {}, {
