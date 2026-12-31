@@ -254,7 +254,7 @@ function emptyUniqueCounts(): UniqueCounts {
   };
 }
 
-function emptyBoundaryCounts(): BoundaryCounts {
+export function emptyBoundaryCounts(): BoundaryCounts {
   return {
     systemCount: 0,
     totalCounts: initializeCounts(),
