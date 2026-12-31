@@ -37,6 +37,7 @@ export const AUDIT_EVENTS = {
   "provider.create": { success: CHANGED, failure: STOPPED },
   "provider.update": { success: CHANGED, denied: REFUSED, failure: STOPPED },
   "provider.delete": { success: CHANGED, failure: STOPPED },
+  "boundary.inheritance.change": { success: CHANGED, failure: STOPPED },
 } as const satisfies Record<string, Partial<Record<AuditOutcome, OutcomeRule>>>;
 
 type Events = typeof AUDIT_EVENTS;

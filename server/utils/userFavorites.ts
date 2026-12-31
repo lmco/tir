@@ -1,4 +1,5 @@
 import { Boundary, Tier, User } from "../../db/models";
+import { effectiveBoundaryRole } from "../auth/effectiveRole";
 
 type FavoriteType = "tier" | "boundary";
 type FavoriteAction = "add" | "remove";
@@ -68,20 +69,9 @@ export async function updateUserFavorite(
     let boundary;
 
     if (action === "add") {
-      boundary = await Boundary.findOne({
-        where: { id },
-        include: [
-          {
-            model: User,
-            where: { id: user.id },
-            attributes: [],
-            through: { attributes: [] },
-            required: true,
-          },
-        ],
-      });
+      boundary = await Boundary.findByPk(id);
 
-      if (!boundary) {
+      if (!boundary || !(await effectiveBoundaryRole(user.id, id))) {
         throw createError({
           statusCode: 403,
           statusMessage: "You do not have access to this boundary.",

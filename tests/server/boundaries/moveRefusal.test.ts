@@ -16,6 +16,7 @@ vi.mock("~/db/models", () => ({
   UserRole: {},
 }));
 vi.mock("~/server/utils/controls", () => ({ createControlRecordsForPolicyDocument: vi.fn() }));
+vi.mock("~/server/audit/audit", () => ({ audit: vi.fn() }));
 
 const OWNER = { BoundaryRoleId: 1, TierRoleId: 1, UserRoleId: 2, user: { email: "a@tir.local" } };
 const ADMIN = { UserRoleId: 1, user: { email: "admin@tir.local" } };

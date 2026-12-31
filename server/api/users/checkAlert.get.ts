@@ -2,7 +2,6 @@ import { Op } from "sequelize";
 import { DateTime } from "luxon";
 import {
   Boundary,
-  Boundary_User,
   Evaluation,
   EvaluationItem,
   Milestone,
@@ -12,28 +11,15 @@ import {
   EvalDates_User,
   MilestoneDates_User,
 } from "../../../db/models";
+import { effectiveMembersByBoundary, reachableBoundaryRoles } from "~/server/auth/effectiveRole";
 
 export default defineEventHandler(async (event) => {
   const checkResult = await userCheck(event, undefined, undefined, undefined);
   if (checkResult) {
     const now = DateTime.now().toISODate();
-    const boundaryIds = [];
-
-    const user = await User.findAll({
-      where: [{ id: checkResult.user.id }],
-      include: [
-        {
-          model: Boundary,
-        },
-      ],
-    });
-    if (user) {
-      for (let i = 0; i < user.length; i++) {
-        for (let j = 0; j < user[i].dataValues.Boundaries.length; j++) {
-          boundaryIds.push(user[i].dataValues.Boundaries[j].id);
-        }
-      }
-    }
+    const boundaryIds = [...(await reachableBoundaryRoles(checkResult.user.id)).keys()];
+    const membersByBoundary = await effectiveMembersByBoundary(boundaryIds);
+    const membersOf = (BoundaryId: number) => membersByBoundary.get(BoundaryId) ?? [];
 
     const evaluationDates = await EvaluationItem.findAll({
       where: [{ Scheduled_Completion_Date: { [Op.ne]: null } }],
@@ -78,11 +64,9 @@ export default defineEventHandler(async (event) => {
             ],
           });
           if (currentAlerts.length === 0) {
-            const boundaryUsers = await Boundary_User.findAll({
-              where: {
-                BoundaryId: evaluationDates[i].dataValues.Evaluation.dataValues.Boundary.id,
-              },
-            });
+            const boundaryUsers = membersOf(
+              evaluationDates[i].dataValues.Evaluation.dataValues.Boundary.id,
+            );
             const evalDatesUser = await EvalDates_User.findOne({
               where: { EvaluationItemId: evaluationDates[i].dataValues.id },
             });
@@ -177,12 +161,9 @@ export default defineEventHandler(async (event) => {
             ],
           });
           if (currentAlerts.length === 0 && milestoneDates[i].EvaluationItem) {
-            const boundaryUsers = await Boundary_User.findAll({
-              where: {
-                BoundaryId:
-                  milestoneDates[i].dataValues.EvaluationItem.Evaluation.dataValues.Boundary.id,
-              },
-            });
+            const boundaryUsers = membersOf(
+              milestoneDates[i].dataValues.EvaluationItem.Evaluation.dataValues.Boundary.id,
+            );
             const milestoneDatesUser = await MilestoneDates_User.findOne({
               where: { MilestoneId: milestoneDates[i].dataValues.id },
             });

@@ -23,6 +23,7 @@ export class Boundary extends Model<InferAttributes<Boundary>, InferCreationAttr
   declare id: CreationOptional<number>;
   declare name: string;
   declare caveats: string;
+  declare inheritRoles: CreationOptional<boolean>;
   declare lastUpdate: CreationOptional<string>;
   declare creationDate: CreationOptional<string>;
 
@@ -67,6 +68,11 @@ Boundary.init(
     caveats: {
       type: DataTypes.TEXT,
       allowNull: true,
+    },
+    inheritRoles: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
     },
     lastUpdate: {
       type: DataTypes.TEXT,

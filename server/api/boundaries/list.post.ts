@@ -1,4 +1,5 @@
 import { Boundary, Boundary_User, StigLibrary, System, User } from "../../../db/models";
+import { effectiveBoundaryRoles } from "~/server/auth/effectiveRole";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -9,15 +10,8 @@ export default defineEventHandler(async (event) => {
       include: [
         {
           model: Boundary_User,
-          include: [
-            {
-              model: User,
-              attributes: ["email"],
-            },
-          ],
-        },
-        {
-          model: Boundary_User,
+          where: { BoundaryRoleId: 1 },
+          required: false,
           include: [
             {
               model: User,
@@ -32,6 +26,10 @@ export default defineEventHandler(async (event) => {
       ],
     });
 
+    const myRoles = await effectiveBoundaryRoles(
+      checkResult.user.id,
+      boundary.map((row) => row.id),
+    );
     for (let index = 0; index < boundary.length; ++index) {
       const count = await System.findAndCountAll({
         where: { BoundaryId: boundary[index].dataValues["id"] },
@@ -39,7 +37,10 @@ export default defineEventHandler(async (event) => {
       boundary[index].dataValues["systemCount"] = count.count;
     }
 
-    return boundary;
+    return boundary.map((row) => ({
+      ...row.toJSON(),
+      myRoleId: myRoles.get(row.id)?.BoundaryRoleId ?? null,
+    }));
   } else {
     throw createError({
       statusCode: 401,

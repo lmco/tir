@@ -1,5 +1,19 @@
 import { DateTime } from "luxon";
-import { DataTypes } from "sequelize";
+import { DataTypes, QueryTypes } from "sequelize";
+const REBUILT_BOUNDARY_COLUMNS = ["id", "name", "lastUpdate", "creationDate", "TierId", "StigLibraryId", "PolicyDocumentId", "ClassificationId", "caveats"];
+const REBUILT_TIER_COLUMNS = ["id", "name", "parentId", "lastUpdate", "creationDate"];
+async function columnsAddedLater(sequelize, table, rebuiltColumns) {
+    const columns = await sequelize.query(`PRAGMA table_info("${table}")`, { type: QueryTypes.SELECT });
+    return columns.filter(({ name }) => name !== "ownerId" && !rebuiltColumns.includes(name));
+}
+async function addColumns(sequelize, table, columns) {
+    for (const { name, type, notnull, dflt_value: defaultValue } of columns) {
+        const notNull = notnull ? " NOT NULL" : "";
+        const fallback = defaultValue === null ? "" : ` DEFAULT ${defaultValue}`;
+        await sequelize.query(`ALTER TABLE "${table}" ADD COLUMN "${name}" ${type}${notNull}${fallback}`);
+    }
+}
+const columnList = (columns) => columns.map(({ name }) => `, "${name}"`).join("");
 export const up = async ({ context: sequelize }) => {
     const now = DateTime.now().toISO();
     const schemaPrefix = sequelize.getDialect() === "postgres" ? "public." : "";
@@ -83,6 +97,8 @@ export const up = async ({ context: sequelize }) => {
         }
         if (sequelize.getDialect() === "sqlite") {
             await sequelize.query(`PRAGMA foreign_keys = OFF;`);
+            const laterBoundaryColumns = await columnsAddedLater(sequelize, "Boundaries", REBUILT_BOUNDARY_COLUMNS);
+            const laterTierColumns = await columnsAddedLater(sequelize, "Tiers", REBUILT_TIER_COLUMNS);
             await sequelize.query(`
         CREATE TABLE IF NOT EXISTS "Boundaries_backup" (
           "id" INTEGER PRIMARY KEY AUTOINCREMENT, 
@@ -95,9 +111,10 @@ export const up = async ({ context: sequelize }) => {
           "ClassificationId" INTEGER REFERENCES "Classifications" ("id") ON DELETE RESTRICT ON UPDATE CASCADE, 
           "caveats" TEXT
         );`);
+            await addColumns(sequelize, "Boundaries_backup", laterBoundaryColumns);
             await sequelize.query(`
         INSERT INTO "Boundaries_backup" 
-        SELECT "id", "name", "lastUpdate", "creationDate", "TierId", "StigLibraryId", "PolicyDocumentId", "ClassificationId", "caveats" 
+        SELECT "id", "name", "lastUpdate", "creationDate", "TierId", "StigLibraryId", "PolicyDocumentId", "ClassificationId", "caveats"${columnList(laterBoundaryColumns)} 
         FROM "Boundaries";
         `);
             await sequelize.query(`DROP TABLE "Boundaries";`);
@@ -113,9 +130,10 @@ export const up = async ({ context: sequelize }) => {
           "ClassificationId" INTEGER REFERENCES "Classifications" ("id") ON DELETE RESTRICT ON UPDATE CASCADE, 
           "caveats" TEXT
         );`);
+            await addColumns(sequelize, "Boundaries", laterBoundaryColumns);
             await sequelize.query(`
         INSERT INTO "Boundaries" 
-        SELECT "id", "name", "lastUpdate", "creationDate", "TierId", "StigLibraryId", "PolicyDocumentId", "ClassificationId", "caveats" 
+        SELECT "id", "name", "lastUpdate", "creationDate", "TierId", "StigLibraryId", "PolicyDocumentId", "ClassificationId", "caveats"${columnList(laterBoundaryColumns)} 
         FROM "Boundaries_backup";
         `);
             await sequelize.query(`DROP TABLE "Boundaries_backup";`);
@@ -127,9 +145,10 @@ export const up = async ({ context: sequelize }) => {
           "lastUpdate" TEXT NOT NULL, 
           "creationDate" TEXT NOT NULL
         );`);
+            await addColumns(sequelize, "Tiers_backup", laterTierColumns);
             await sequelize.query(`
         INSERT INTO "Tiers_backup" 
-        SELECT "id", "name", "parentId", "lastUpdate", "creationDate"
+        SELECT "id", "name", "parentId", "lastUpdate", "creationDate"${columnList(laterTierColumns)}
         FROM "Tiers"
         ORDER BY "id" ASC;
         `);
@@ -142,9 +161,10 @@ export const up = async ({ context: sequelize }) => {
           "lastUpdate" TEXT NOT NULL, 
           "creationDate" TEXT NOT NULL
         );`);
+            await addColumns(sequelize, "Tiers", laterTierColumns);
             await sequelize.query(`
         INSERT INTO "Tiers" 
-        SELECT "id", "name", "parentId", "lastUpdate", "creationDate"
+        SELECT "id", "name", "parentId", "lastUpdate", "creationDate"${columnList(laterTierColumns)}
         FROM "Tiers_backup"
         ORDER BY "id" ASC;
         `);

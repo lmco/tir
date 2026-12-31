@@ -209,7 +209,7 @@
                           </tr>
                         </thead>
                         <tbody class="max-h-16 divide-y divide-gray-800">
-                          <tr v-for="(entityUser, index) in entityList" :key="entityUser.UserId">
+                          <tr v-for="entityUser in entityList" :key="entityUser.UserId">
                             <td
                               class="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-medium text-gray-800 dark:text-white sm:pl-0"
                             >
@@ -220,7 +220,7 @@
                               {{ entityUser.User.email }}
                             </td>
                             <td
-                              v-if="edit && index === editIndex"
+                              v-if="edit && entityUser.UserId === editUserId"
                               class="whitespace-nowrap px-0 py-4 text-sm text-gray-600 dark:text-gray-300"
                             >
                               <Listbox v-model="selected" as="div">
@@ -278,26 +278,39 @@
                             </td>
                             <td v-else class="whitespace-nowrap px-3 py-4 text-sm text-gray-600 dark:text-gray-300">
                               {{ entityUser[entityRole].name }}
+                              <p v-if="roleComesFromCompany(entityUser, roleIdKey)" class="text-xs text-gray-400">
+                                from {{ companyTerm.toLowerCase() }} {{ entityUser.inheritedFrom.companyName
+                                }}<span v-if="entityUser.ownRoleId"
+                                  >, own role {{ roleName(entityUser.ownRoleId) }}</span
+                                >
+                              </p>
                             </td>
                             <td
                               v-show="editMemberList"
                               class="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-0"
                             >
                               <a
-                                v-if="edit && index === editIndex"
+                                v-if="edit && entityUser.UserId === editUserId"
                                 href="#"
                                 class="text-indigo-400 hover:text-indigo-300"
                                 @click="[editMembers(entityUser.User.id), (edit = false)]"
                                 >Save</a
                               >
                               <a
-                                v-else-if="mayGiveOwner || entityUser[entityRole].id !== 1"
+                                v-else-if="mayEditRole(entityUser)"
                                 href="#"
                                 class="text-indigo-400 hover:text-indigo-300"
-                                @click="[updateSelected(entityUser[entityRole].id), (editIndex = index), (edit = true)]"
+                                @click="
+                                  [
+                                    updateSelected(storedRoleId(entityUser, roleIdKey)),
+                                    (editUserId = entityUser.UserId),
+                                    (edit = true),
+                                  ]
+                                "
                                 >Edit</a
                               >
                               <a
+                                v-if="!entityUser.readOnly"
                                 href="#"
                                 class="pl-4 text-red-500 hover:text-red-400"
                                 @click="removeMembers(entityUser.User.id)"
@@ -347,6 +360,13 @@ import {
 import { CheckIcon, ChevronUpDownIcon, ExclamationTriangleIcon } from "@heroicons/vue/24/outline";
 import { ChevronDownIcon, UsersIcon, UserPlusIcon } from "@heroicons/vue/20/solid";
 import inflection from "inflection";
+import {
+  holdsOwnMembership,
+  managesMembers,
+  ownsByOwnMembership,
+  roleComesFromCompany,
+  storedRoleId,
+} from "~/utils/memberRows";
 
 const props = defineProps({
   openMembers: {
@@ -376,6 +396,7 @@ const { openMembers, entityId, nameProp, entityType, commonName } = props;
 const pluarlEntity = inflection.pluralize(inflection.camelize(props.entityType, true));
 const baseUrl = computed(() => `/api/${pluarlEntity}`);
 const pluralCommon = inflection.pluralize(props.commonName);
+const companyTerm = useAliasStore().CompanyAlias;
 
 const { data } = await useFetch(`${baseUrl.value}/users/list`, {
   key: "memberList",
@@ -413,7 +434,7 @@ const filteredPeople = computed(() =>
 
 async function addMembers() {
   try {
-    if (entityList.value.findIndex((o) => o.User.id === selectedPerson.value.id) !== -1) {
+    if (holdsOwnMembership(entityList.value, selectedPerson.value.id)) {
       userError.value = true;
       setTimeout(() => (userError.value = false), 3000);
     } else {
@@ -476,10 +497,12 @@ async function editMembers(userId) {
   }
 }
 const edit = ref(false);
+const editUserId = ref(null);
 let selected = ref();
 function updateSelected(userId) {
   selected = Roles.value[Roles.value.findIndex((o) => o.id === userId)];
 }
+const roleName = (roleId) => Roles.value.find((role) => role.id === roleId)?.name;
 
 /// /// Alert
 function setAlertTimeout() {
@@ -492,18 +515,19 @@ function hideNotification() {
 }
 
 // Check Member Permissions
-const editMemberList = ref(false);
 const { data: user } = await useFetch("/api/auth/currentUser", { method: "GET" });
-// Role ids, as the member endpoints check them: 1 Owner, 2 Co-owner
 const roleIdKey = `${entityType}RoleId`;
-const currentMember = data.value[`${entityType}_Users`].find((o) => o.UserId === user.value.id);
-editMemberList.value =
-  user.value.UserRole.name === "Admin" || [1, 2].includes(currentMember?.[roleIdKey]);
-const mayGiveOwner = computed(
-  () =>
-    user.value.UserRole.name === "Admin" ||
-    entityList.value.find((o) => o.UserId === user.value.id)?.[roleIdKey] === 1,
+const editMemberList = computed(
+  () => user.value.UserRole.name === "Admin" || managesMembers(entityList.value, user.value.id, roleIdKey),
 );
+const mayGiveOwner = computed(
+  () => user.value.UserRole.name === "Admin" || ownsByOwnMembership(entityList.value, user.value.id, roleIdKey),
+);
+const mayEditRole = (row) => !row.readOnly && (mayGiveOwner.value || storedRoleId(row, roleIdKey) !== 1);
+watch(entityList, (rows) => {
+  const row = rows.find((member) => member.UserId === editUserId.value);
+  if (!row || !mayEditRole(row)) edit.value = false;
+});
 const rolesToGive = computed(() =>
   mayGiveOwner.value ? Roles.value : Roles.value.filter((role) => role.id !== 1),
 );

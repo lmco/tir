@@ -19,7 +19,6 @@ import {
   StigIdent,
   StigLibrary,
   Tier,
-  Tier_User,
   User,
 } from "../../../db/models";
 import { System } from "../../../db/models/system";

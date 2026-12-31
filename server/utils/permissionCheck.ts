@@ -1,13 +1,7 @@
 /* eslint-disable camelcase */
-import {
-  System,
-  Boundary,
-  User,
-  Boundary_User,
-  Tier,
-  Tier_User,
-} from "../../db/models";
+import { System, User, Tier, Tier_User } from "../../db/models";
 import { SessionService } from "../auth/sessionService";
+import { effectiveBoundaryRole } from "../auth/effectiveRole";
 import { assertAdminRole } from "../auth/adminRole";
 import { setAuditActor, setTokenAuditActor } from "../audit/audit";
 import { readBearerToken, requestContext, resolveToken } from "./token";
@@ -65,15 +59,26 @@ async function resolveRequester(event: any): Promise<Requester> {
   });
 }
 
+async function boundaryToCheck(systemId?: string, boundaryId?: string | number) {
+  if (boundaryId) return boundaryId;
+  if (!systemId) return undefined;
+  const system = await System.findByPk(systemId, { attributes: ["BoundaryId"] });
+  if (!system) {
+    throw createError({
+      statusCode: 401,
+      statusMessage: "Unknown System.",
+    });
+  }
+  return system.BoundaryId;
+}
+
 export async function userCheck(
   event: any,
   systemId?: string,
   boundaryId?: string | number,
   tierId?: string,
 ) {
-  let BoundaryRoleId = null;
   let TierRoleId = null;
-  let boundary = null;
   const { userId, credential, registerAuditActor } = await resolveRequester(event);
 
   const user = await User.findByPk(userId);
@@ -86,33 +91,7 @@ export async function userCheck(
   }
   registerAuditActor(user);
 
-  if (boundaryId) {
-    boundary = await Boundary.findByPk(boundaryId, {
-      attributes: ["id", "name"],
-      include: [
-        {
-          model: Boundary_User,
-        },
-      ],
-    });
-  } else if (systemId) {
-    const system = await System.findByPk(systemId);
-    if (system) {
-      boundary = await Boundary.findByPk(system.BoundaryId, {
-        attributes: ["id", "name"],
-        include: [
-          {
-            model: Boundary_User,
-          },
-        ],
-      });
-    } else {
-      throw createError({
-        statusCode: 401,
-        statusMessage: "Unknown System.",
-      });
-    }
-  }
+  const checkedBoundaryId = await boundaryToCheck(systemId, boundaryId);
   if (tierId) {
     const tier = await Tier.findByPk(tierId, {
       include: [
@@ -131,14 +110,9 @@ export async function userCheck(
     }
   }
 
-  if (boundary) {
-    const boundaryMember = boundary?.dataValues.Boundary_Users.find(
-      (o: { UserId: number }) => o.UserId === userId,
-    );
-    if (boundaryMember) {
-      BoundaryRoleId = boundaryMember.BoundaryRoleId;
-    }
-  }
+  const BoundaryRoleId = checkedBoundaryId
+    ? (await effectiveBoundaryRole(userId, checkedBoundaryId))?.BoundaryRoleId ?? null
+    : null;
 
   const checkResults = {
     user,

@@ -1,4 +1,4 @@
-import { System, User, UserRole, Boundary, Boundary_User } from "../../../db/models";
+import { System, User, UserRole, Boundary } from "../../../db/models";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);

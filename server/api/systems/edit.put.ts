@@ -1,18 +1,11 @@
-import { System, Boundary, Boundary_User } from "../../../db/models";
+import { System, Boundary } from "../../../db/models";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
   const checkResult = await userCheck(event, undefined, body.BoundaryId, undefined);
 
   const system = await System.findByPk(body.SystemId);
-  const boundary = await Boundary.findByPk(body.BoundaryId, {
-    attributes: ["id", "name"],
-    include: [
-      {
-        model: Boundary_User,
-      },
-    ],
-  });
+  const boundary = await Boundary.findByPk(body.BoundaryId, { attributes: ["id", "name"] });
   if (!system) {
     logger.error(`No System found for id: ${body.SystemId}.`);
     throw createError({

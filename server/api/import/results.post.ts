@@ -12,7 +12,7 @@ import { logCklSchemaFindings } from "../../utils/cklSchema";
 import { currentResultFilter, isEvaluateStigLog, systemFolder } from "../../utils/importLayout";
 import { MAX_UPLOAD_BYTES, uploadError } from "../../utils/uploadError";
 import { importXccdf } from "../../utils/xccdf";
-import { System, Boundary, Boundary_User } from "../../../db/models";
+import { System, Boundary } from "../../../db/models";
 import { ChecklistV3 } from "../../utils/checklist_v3";
 import { importNessus, NessusMatch } from "~/server/utils/nessus";
 
