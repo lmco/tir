@@ -1,5 +1,5 @@
 import { Boundary, Tier, User } from "../../../db/models";
-import { effectiveBoundaryRoles } from "~/server/auth/effectiveRole";
+import { effectiveBoundaryRoles, effectiveCompanyRoles } from "~/server/auth/effectiveRole";
 
 export default defineEventHandler(async (event) => {
   const checkResult = await userCheck(event);
@@ -13,15 +13,6 @@ export default defineEventHandler(async (event) => {
         through: {
           attributes: [],
         },
-        include: [
-          {
-            model: User,
-            where: { id: checkResult.user.id },
-            attributes: [],
-            through: { attributes: [] },
-            required: true,
-          },
-        ],
       },
       {
         model: Boundary,
@@ -40,13 +31,18 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  const favoriteTiers = user.FavoriteTiers ?? [];
   const favoriteBoundaries = user.FavoriteBoundaries ?? [];
-  const roles = await effectiveBoundaryRoles(
+  const companyRoles = await effectiveCompanyRoles(
+    user.id,
+    favoriteTiers.map((tier) => tier.id),
+  );
+  const boundaryRoles = await effectiveBoundaryRoles(
     user.id,
     favoriteBoundaries.map((boundary) => boundary.id),
   );
   return {
-    FavoriteTiers: user.FavoriteTiers ?? [],
-    FavoriteBoundaries: favoriteBoundaries.filter((boundary) => roles.has(boundary.id)),
+    FavoriteTiers: favoriteTiers.filter((tier) => companyRoles.has(tier.id)),
+    FavoriteBoundaries: favoriteBoundaries.filter((boundary) => boundaryRoles.has(boundary.id)),
   };
 });

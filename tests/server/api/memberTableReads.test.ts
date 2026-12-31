@@ -5,7 +5,6 @@ import { describe, expect, test } from "vitest";
 const ROOT = join(__dirname, "../../..");
 const SCANNED = ["server/api", "server/utils"];
 
-const COMPANY_INHERITANCE = "company inheritance is lmco/tir#224";
 const READS_THAT_STAY: Record<string, string> = {
   "server/api/boundaries/users/add.post.ts": "adds a member, so it writes the member table",
   "server/api/boundaries/users/edit.put.ts":
@@ -19,11 +18,8 @@ const READS_THAT_STAY: Record<string, string> = {
   "server/api/tiers/users/edit.put.ts": "changes a stored company role and applies the Owner rules",
   "server/api/tiers/users/remove.post.ts": "removes a stored company membership",
   "server/api/tiers/create.post.ts": "makes the creator the first company Owner",
-  "server/api/tiers/list.post.ts": `reads the company Owner for the Owner column and the Delete menu, and ${COMPANY_INHERITANCE}`,
-  "server/api/tiers/users/list.get.ts": `lists company members, ${COMPANY_INHERITANCE}`,
-  "server/api/favorites/list.get.ts": `lists favourite companies by company membership, ${COMPANY_INHERITANCE}`,
-  "server/utils/userFavorites.ts": `favouriting a company needs a company membership, ${COMPANY_INHERITANCE}`,
-  "server/utils/permissionCheck.ts": `gives userCheck the company role, ${COMPANY_INHERITANCE}`,
+  "server/api/tiers/list.post.ts":
+    "reads only the company Owner, for the Owner column and the Owner-only Delete menu, and no Owner is inherited",
   "server/api/vuln/lock.put.ts":
     "loads members for a console.log and decides nothing, its access check is lmco/tir#51",
   "server/api/vuln/override.post.ts":

@@ -1,5 +1,5 @@
 import { Boundary, Tier, User } from "../../db/models";
-import { effectiveBoundaryRole } from "../auth/effectiveRole";
+import { effectiveBoundaryRole, effectiveCompanyRole } from "../auth/effectiveRole";
 
 type FavoriteType = "tier" | "boundary";
 type FavoriteAction = "add" | "remove";
@@ -32,20 +32,9 @@ export async function updateUserFavorite(
     let tier;
 
     if (action === "add") {
-      tier = await Tier.findOne({
-        where: { id },
-        include: [
-          {
-            model: User,
-            where: { id: user.id },
-            attributes: [],
-            through: { attributes: [] },
-            required: true,
-          },
-        ],
-      });
+      tier = await Tier.findByPk(id);
 
-      if (!tier) {
+      if (!tier || !(await effectiveCompanyRole(user.id, id))) {
         throw createError({
           statusCode: 403,
           statusMessage: "You do not have access to this company.",

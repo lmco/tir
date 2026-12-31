@@ -30,7 +30,10 @@ export default defineEventHandler(async (event) => {
     const tier_user = await Tier_User.findOne({
       where: { TierId: body.TierId, UserId: body.UserId },
     });
-    if (tier_user?.dataValues.TierRoleId === 1) {
+    if (!tier_user) {
+      throw createError({ statusCode: 404, statusMessage: "Not a member of this company." });
+    }
+    if (tier_user.dataValues.TierRoleId === 1) {
       throw createError({
         statusCode: 401,
         statusMessage: "Set another User to Owner First",

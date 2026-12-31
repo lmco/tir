@@ -1,7 +1,6 @@
-/* eslint-disable camelcase */
-import { System, User, Tier, Tier_User } from "../../db/models";
+import { System, User } from "../../db/models";
 import { SessionService } from "../auth/sessionService";
-import { effectiveBoundaryRole } from "../auth/effectiveRole";
+import { effectiveBoundaryRole, effectiveCompanyRole } from "../auth/effectiveRole";
 import { assertAdminRole } from "../auth/adminRole";
 import { setAuditActor, setTokenAuditActor } from "../audit/audit";
 import { readBearerToken, requestContext, resolveToken } from "./token";
@@ -78,7 +77,6 @@ export async function userCheck(
   boundaryId?: string | number,
   tierId?: string,
 ) {
-  let TierRoleId = null;
   const { userId, credential, registerAuditActor } = await resolveRequester(event);
 
   const user = await User.findByPk(userId);
@@ -92,24 +90,7 @@ export async function userCheck(
   registerAuditActor(user);
 
   const checkedBoundaryId = await boundaryToCheck(systemId, boundaryId);
-  if (tierId) {
-    const tier = await Tier.findByPk(tierId, {
-      include: [
-        {
-          model: Tier_User,
-        },
-      ],
-    });
-    if (tier) {
-      const tierMember = tier?.dataValues.Tier_Users.find(
-        (o: { UserId: number }) => o.UserId === userId,
-      );
-      if (tierMember) {
-        TierRoleId = tierMember.TierRoleId;
-      }
-    }
-  }
-
+  const TierRoleId = (await effectiveCompanyRole(userId, tierId))?.TierRoleId ?? null;
   const BoundaryRoleId = checkedBoundaryId
     ? (await effectiveBoundaryRole(userId, checkedBoundaryId))?.BoundaryRoleId ?? null
     : null;
