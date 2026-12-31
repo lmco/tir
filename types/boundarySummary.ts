@@ -94,3 +94,19 @@ export type BoundarySumary = {
   uniqueSeverityCounts: SeverityCounts;
   totalSeverityCounts: SeverityCounts;
 };
+
+export type UniqueCounts = Pick<
+  BoundarySumary,
+  "uniqueCounts" | "uniqueSeverityCounts" | "vulnUniqueCounts"
+>;
+
+export type BoundaryCounts = UniqueCounts &
+  Pick<
+    BoundarySumary,
+    "totalCounts" | "totalSeverityCounts" | "vulnTotalCounts" | "auditCounts" | "assessorCounts"
+  > & { systemCount: number };
+
+export type BoundaryCountsRollup = {
+  byBoundary: Map<number, BoundaryCounts>;
+  uniqueAcrossBoundaries: UniqueCounts;
+};
