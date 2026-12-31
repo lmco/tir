@@ -416,10 +416,16 @@ function closeMembers() {
 }
 
 async function reloadMembers() {
-  const rows = await reloadMemberRows(
-    () => $fetch(`${baseUrl.value}/users/list`, { query: { [`${entityType}Id`]: entityId } }),
-    `${entityType}_Users`,
-  );
+  let rows;
+  try {
+    rows = await reloadMemberRows(
+      () => $fetch(`${baseUrl.value}/users/list`, { query: { [`${entityType}Id`]: entityId } }),
+      `${entityType}_Users`,
+    );
+  } catch (error) {
+    useAlertsStore().reportError("Could not reload the members", error);
+    return;
+  }
   if (rows === null) {
     closeMembers();
     return;
