@@ -20,6 +20,8 @@ const READS_THAT_STAY: Record<string, string> = {
   "server/api/tiers/create.post.ts": "makes the creator the first company Owner",
   "server/api/tiers/list.post.ts":
     "reads only the company Owner, for the Owner column and the Owner-only Delete menu, and no Owner is inherited",
+  "server/utils/memberPropagation.ts":
+    "writes the memberships of Propagate and reads the member's stored roles so it never lowers one, the actor's rights come from the effective role module",
   "server/api/vuln/lock.put.ts":
     "loads members for a console.log and decides nothing, its access check is lmco/tir#51",
   "server/api/vuln/override.post.ts":

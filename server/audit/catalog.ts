@@ -39,6 +39,7 @@ export const AUDIT_EVENTS = {
   "provider.delete": { success: CHANGED, failure: STOPPED },
   "boundary.inheritance.change": { success: CHANGED, failure: STOPPED },
   "company.inheritance.change": { success: CHANGED, failure: STOPPED },
+  "company.member.propagate": { success: CHANGED, failure: STOPPED },
 } as const satisfies Record<string, Partial<Record<AuditOutcome, OutcomeRule>>>;
 
 type Events = typeof AUDIT_EVENTS;

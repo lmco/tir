@@ -1,4 +1,5 @@
 /* eslint-disable camelcase */
+import type { Transaction } from "sequelize";
 import { Boundary, Boundary_User, Tier, Tier_User } from "../../db/models";
 import type {
   EffectiveBoundaryMember,
@@ -16,12 +17,12 @@ const BOUNDARY_LINK_ATTRIBUTES = ["id", "TierId", "inheritRoles"];
 type BoundaryLink = Pick<Boundary, "id" | "TierId" | "inheritRoles">;
 type CompanyChains = Map<number, number[]>;
 
-interface CompanyLink {
+export interface CompanyLink {
   id: number;
   parentId: number | null;
   inheritRoles: boolean;
 }
-type CompanyTree = Map<number, CompanyLink>;
+export type CompanyTree = Map<number, CompanyLink>;
 
 interface CompanyMembership {
   UserId: number;
@@ -42,20 +43,25 @@ interface ResolvedRole {
 }
 
 /** Role ids are ordered by strength: Owner 1, Co-owner 2, Editor 3, Reviewer 4. */
-function strongerRole(a: MemberRoleId | null, b: MemberRoleId | null) {
+export function strongerRole(a: MemberRoleId | null, b: MemberRoleId | null) {
   if (a === null) return b;
   if (b === null) return a;
   return Math.min(a, b);
 }
 
-function roleArrivingFromCompany(roleId: MemberRoleId) {
+export function mayManageMembers(roleId: MemberRoleId | null | undefined) {
+  return typeof roleId === "number" && strongerRole(roleId, CO_OWNER_ROLE_ID) === roleId;
+}
+
+export function roleArrivingFromCompany(roleId: MemberRoleId) {
   return roleId === OWNER_ROLE_ID ? CO_OWNER_ROLE_ID : roleId;
 }
 
-async function loadCompanyTree(): Promise<CompanyTree> {
+export async function loadCompanyTree(transaction?: Transaction): Promise<CompanyTree> {
   const rows = (await Tier.findAll({
     attributes: ["id", "parentId", "inheritRoles"],
     raw: true,
+    transaction,
   })) as unknown as CompanyLink[];
   return new Map(
     rows.map(({ id, parentId, inheritRoles }) => [
@@ -90,30 +96,52 @@ function inheritedCompanyChains(boundaries: BoundaryLink[], tree: CompanyTree): 
   );
 }
 
-function companiesWhoseBoundariesInheritFrom(companyIds: number[], tree: CompanyTree): number[] {
-  const inheritingChildren = new Map<number, number[]>();
-  for (const { id, parentId, inheritRoles } of tree.values()) {
-    if (!inheritRoles || parentId === null) continue;
-    if (!inheritingChildren.has(parentId)) inheritingChildren.set(parentId, []);
-    inheritingChildren.get(parentId)!.push(id);
-  }
-  const reached = new Set(companyIds);
-  const toVisit = [...companyIds];
-  while (toVisit.length > 0) {
-    for (const child of inheritingChildren.get(toVisit.pop()!) ?? []) {
-      if (reached.has(child)) continue;
-      reached.add(child);
-      toVisit.push(child);
-    }
-  }
-  return [...reached];
+export interface CompanyBelow {
+  id: number;
+  parentId: number;
+  depth: number;
 }
 
-async function boundaryChains(boundaries: BoundaryLink[]): Promise<CompanyChains> {
+/** Companies under the given ones in depth-first order, each once even when parentId loops. */
+export function companiesBelow(
+  tree: CompanyTree,
+  companyIds: number[],
+  followsLink: (child: CompanyLink) => boolean = () => true,
+): CompanyBelow[] {
+  const children = new Map<number, number[]>();
+  for (const link of tree.values()) {
+    if (link.parentId === null || !followsLink(link)) continue;
+    if (!children.has(link.parentId)) children.set(link.parentId, []);
+    children.get(link.parentId)!.push(link.id);
+  }
+  const reached = new Set(companyIds);
+  const below: CompanyBelow[] = [];
+  const toVisit = companyIds.map((id) => ({ id, parentId: id, depth: 0 })).reverse();
+  while (toVisit.length > 0) {
+    const company = toVisit.pop()!;
+    if (company.depth > 0) below.push(company);
+    const next = (children.get(company.id) ?? []).filter((id) => !reached.has(id));
+    next.forEach((id) => reached.add(id));
+    toVisit.push(
+      ...next.map((id) => ({ id, parentId: company.id, depth: company.depth + 1 })).reverse(),
+    );
+  }
+  return below;
+}
+
+function companiesWhoseBoundariesInheritFrom(companyIds: number[], tree: CompanyTree): number[] {
+  const inheriting = companiesBelow(tree, companyIds, (link) => link.inheritRoles);
+  return [...companyIds, ...inheriting.map((company) => company.id)];
+}
+
+async function boundaryChains(
+  boundaries: BoundaryLink[],
+  transaction?: Transaction,
+): Promise<CompanyChains> {
   if (!boundaries.some((boundary) => boundary.inheritRoles)) {
     return new Map(boundaries.map((boundary) => [boundary.id, []]));
   }
-  return inheritedCompanyChains(boundaries, await loadCompanyTree());
+  return inheritedCompanyChains(boundaries, await loadCompanyTree(transaction));
 }
 
 function strongestInherited(chain: number[], roleOnCompany: Map<number, MemberRoleId>) {
@@ -157,20 +185,22 @@ function uniqueCompanies(chains: CompanyChains) {
   return [...new Set([...chains.values()].flat())];
 }
 
-async function companyRolesOfUser(userId: number, companyIds: number[]) {
+async function companyRolesOfUser(userId: number, companyIds: number[], transaction?: Transaction) {
   if (companyIds.length === 0) return new Map<number, MemberRoleId>();
   const rows = (await Tier_User.findAll({
     where: { UserId: userId, TierId: companyIds },
     attributes: ["TierId", "TierRoleId"],
+    transaction,
   })) as unknown as CompanyMembership[];
   return new Map(rows.map((row) => [row.TierId, row.TierRoleId]));
 }
 
-async function ownRolesOfUser(userId: number, boundaryIds?: number[]) {
+async function ownRolesOfUser(userId: number, boundaryIds?: number[], transaction?: Transaction) {
   const where = boundaryIds ? { UserId: userId, BoundaryId: boundaryIds } : { UserId: userId };
   const rows = (await Boundary_User.findAll({
     where,
     attributes: ["BoundaryId", "BoundaryRoleId"],
+    transaction,
   })) as unknown as BoundaryMembership[];
   return new Map(rows.map((row) => [row.BoundaryId, row.BoundaryRoleId]));
 }
@@ -192,18 +222,21 @@ function combineRoles(
 export async function effectiveBoundaryRoles(
   userId: number,
   boundaryIds: number[],
+  transaction?: Transaction,
 ): Promise<Map<number, EffectiveBoundaryRole>> {
   if (boundaryIds.length === 0) return new Map();
   const boundaries = await Boundary.findAll({
     where: { id: boundaryIds },
     attributes: BOUNDARY_LINK_ATTRIBUTES,
+    transaction,
   });
   const ownRoles = await ownRolesOfUser(
     userId,
     boundaries.map((boundary) => boundary.id),
+    transaction,
   );
-  const chains = await boundaryChains(boundaries);
-  const companyRoles = await companyRolesOfUser(userId, uniqueCompanies(chains));
+  const chains = await boundaryChains(boundaries, transaction);
+  const companyRoles = await companyRolesOfUser(userId, uniqueCompanies(chains), transaction);
   return mapValues(combineRoles(ownRoles, chains, companyRoles), asBoundaryRole);
 }
 
@@ -248,8 +281,13 @@ interface CompanyWithOwnRole {
   Tier_Users: { TierRoleId: MemberRoleId }[];
 }
 
-async function companiesWithOwnRole(userId: number, companyIds: number[]) {
+async function companiesWithOwnRole(
+  userId: number,
+  companyIds: number[],
+  transaction?: Transaction,
+) {
   return (await Tier.findAll({
+    transaction,
     where: { id: companyIds },
     attributes: ["id", "inheritRoles"],
     include: [
@@ -258,26 +296,30 @@ async function companiesWithOwnRole(userId: number, companyIds: number[]) {
   })) as unknown as CompanyWithOwnRole[];
 }
 
-async function companyChains(companies: CompanyWithOwnRole[]): Promise<CompanyChains> {
+async function companyChains(
+  companies: CompanyWithOwnRole[],
+  transaction?: Transaction,
+): Promise<CompanyChains> {
   if (!companies.some((company) => company.inheritRoles)) {
     return new Map(companies.map((company) => [company.id, []]));
   }
-  const tree = await loadCompanyTree();
+  const tree = await loadCompanyTree(transaction);
   return new Map(companies.map((company) => [company.id, companiesAbove(tree, company.id)]));
 }
 
 export async function effectiveCompanyRoles(
   userId: number,
   companyIds: number[],
+  transaction?: Transaction,
 ): Promise<Map<number, EffectiveCompanyRole>> {
   if (companyIds.length === 0) return new Map();
-  const companies = await companiesWithOwnRole(userId, [...new Set(companyIds)]);
+  const companies = await companiesWithOwnRole(userId, [...new Set(companyIds)], transaction);
   const ownRoles = new Map<number, MemberRoleId>();
   for (const { id, Tier_Users: rows } of companies) {
     if (rows.length > 0) ownRoles.set(id, rows[0].TierRoleId);
   }
-  const chains = await companyChains(companies);
-  const companyRoles = await companyRolesOfUser(userId, uniqueCompanies(chains));
+  const chains = await companyChains(companies, transaction);
+  const companyRoles = await companyRolesOfUser(userId, uniqueCompanies(chains), transaction);
   return mapValues(combineRoles(ownRoles, chains, companyRoles), asCompanyRole);
 }
 
