@@ -106,6 +106,25 @@ export type BoundaryCounts = UniqueCounts &
     "totalCounts" | "totalSeverityCounts" | "vulnTotalCounts" | "auditCounts" | "assessorCounts"
   > & { systemCount: number };
 
+export type AdditiveCounts = Pick<
+  BoundaryCounts,
+  | "systemCount"
+  | "totalCounts"
+  | "totalSeverityCounts"
+  | "vulnTotalCounts"
+  | "auditCounts"
+  | "assessorCounts"
+>;
+
+export type CompanyRollup = {
+  company: { id: number; name: string };
+  coverage: { boundariesCovered: number; boundariesTotal: number };
+  sumOfBoundaries: AdditiveCounts;
+  uniqueAcrossBoundaries: UniqueCounts;
+  boundaries: ({ id: number; name: string } & BoundaryCounts)[];
+  boundariesWithoutRole: { id: number; name: string }[];
+};
+
 export type BoundaryCountsRollup = {
   byBoundary: Map<number, BoundaryCounts>;
   uniqueAcrossBoundaries: UniqueCounts;

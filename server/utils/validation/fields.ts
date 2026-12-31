@@ -11,6 +11,10 @@ export const BoundaryIdOptionalSchema = H3OptionalString.pipe(digitsOnly.optiona
   .transform((s) => (s === undefined ? undefined : Number(s)))
   .pipe(positiveInt.optional());
 
+export const TierIdSchema = H3String.pipe(digitsOnly)
+  .transform(Number)
+  .pipe(positiveInt.max(MAX_POSTGRES_INTEGER));
+
 export const TokenIdSchema = H3String.pipe(digitsOnly)
   .transform(Number)
   .pipe(positiveInt.max(MAX_POSTGRES_INTEGER));
