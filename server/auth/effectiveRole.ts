@@ -242,18 +242,42 @@ export async function reachableBoundaryRoles(
   return mapValues(combineRoles(ownRoles, chains, companyRoles), asBoundaryRole);
 }
 
+interface CompanyWithOwnRole {
+  id: number;
+  inheritRoles: boolean;
+  Tier_Users: { TierRoleId: MemberRoleId }[];
+}
+
+async function companiesWithOwnRole(userId: number, companyIds: number[]) {
+  return (await Tier.findAll({
+    where: { id: companyIds },
+    attributes: ["id", "inheritRoles"],
+    include: [
+      { model: Tier_User, where: { UserId: userId }, required: false, attributes: ["TierRoleId"] },
+    ],
+  })) as unknown as CompanyWithOwnRole[];
+}
+
+async function companyChains(companies: CompanyWithOwnRole[]): Promise<CompanyChains> {
+  if (!companies.some((company) => company.inheritRoles)) {
+    return new Map(companies.map((company) => [company.id, []]));
+  }
+  const tree = await loadCompanyTree();
+  return new Map(companies.map((company) => [company.id, companiesAbove(tree, company.id)]));
+}
+
 export async function effectiveCompanyRoles(
   userId: number,
   companyIds: number[],
 ): Promise<Map<number, EffectiveCompanyRole>> {
   if (companyIds.length === 0) return new Map();
-  const tree = await loadCompanyTree();
-  const existing = [...new Set(companyIds)].filter((id) => tree.has(id));
-  const chains = new Map(existing.map((id) => [id, companiesAbove(tree, id)]));
-  const companyRoles = await companyRolesOfUser(userId, [...existing, ...uniqueCompanies(chains)]);
-  const ownRoles = new Map(
-    existing.flatMap((id) => (companyRoles.has(id) ? [[id, companyRoles.get(id)!]] : [])),
-  );
+  const companies = await companiesWithOwnRole(userId, [...new Set(companyIds)]);
+  const ownRoles = new Map<number, MemberRoleId>();
+  for (const { id, Tier_Users: rows } of companies) {
+    if (rows.length > 0) ownRoles.set(id, rows[0].TierRoleId);
+  }
+  const chains = await companyChains(companies);
+  const companyRoles = await companyRolesOfUser(userId, uniqueCompanies(chains));
   return mapValues(combineRoles(ownRoles, chains, companyRoles), asCompanyRole);
 }
 

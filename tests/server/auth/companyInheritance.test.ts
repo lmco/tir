@@ -163,24 +163,45 @@ describe("effectiveCompanyRole", () => {
 });
 
 describe("effectiveCompanyRoles", () => {
-  test("a chain of three companies resolves in two queries, the same as one company", async () => {
+  test("a chain of three companies resolves in three queries, however long the chain", async () => {
     const { top, middle, bottom } = await chainOfThree();
-    const lone = await db.addCompany();
+    const near = await db.addCompany();
+    const nearChild = await db.addCompany(near, true);
     const editor = await db.companyMember(top, EDITOR);
-    await db.joinCompany(lone, editor, REVIEWER);
+    await db.joinCompany(near, editor, REVIEWER);
 
     let result = new Map<number, { TierRoleId: number }>();
     const forChain = await db.countQueries(async () => {
       result = await roles.effectiveCompanyRoles(editor, [top, middle, bottom]);
     });
-    const forOne = await db.countQueries(() => roles.effectiveCompanyRoles(editor, [lone]));
+    const forOneLink = await db.countQueries(() =>
+      roles.effectiveCompanyRoles(editor, [nearChild]),
+    );
 
-    expect(forChain).toBe(2);
-    expect(forOne).toBe(forChain);
+    expect(forChain).toBe(3);
+    expect(forOneLink).toBe(forChain);
     expect(Object.fromEntries([...result].map(([id, role]) => [id, role.TierRoleId]))).toEqual({
       [top]: EDITOR,
       [middle]: EDITOR,
       [bottom]: EDITOR,
+    });
+  });
+
+  test("with every option off a company read is one query and reads no other company", async () => {
+    const parent = await db.addCompany();
+    const child = await db.addCompany(parent, false);
+    const member = await db.companyMember(parent, OWNER);
+    await db.joinCompany(child, member, REVIEWER);
+
+    let result = new Map<number, { TierRoleId: number }>();
+    const queries = await db.countQueries(async () => {
+      result = await roles.effectiveCompanyRoles(member, [parent, child]);
+    });
+
+    expect(queries).toBe(1);
+    expect(Object.fromEntries([...result].map(([id, role]) => [id, role.TierRoleId]))).toEqual({
+      [parent]: OWNER,
+      [child]: REVIEWER,
     });
   });
 });
