@@ -32,6 +32,7 @@ import {
   countsForStatus,
   findControlRevision,
   requireBoundaryWithLibrary,
+  stigCountingRule,
   type SummaryBoundary,
 } from "./boundarySummary";
 import { addFindings, initializeCounts, uniqueTransformCounts } from "./findings";
@@ -348,7 +349,7 @@ async function findAssessedItems(boundary: SummaryBoundary, stigIds: number[]) {
 }
 
 async function findStigCountingEachRule(boundary: SummaryBoundary, stigDataIds: number[]) {
-  const stigOf = new Map<number, number>();
+  const stigsOf = new Map<number, number[]>();
   for (let start = 0; start < stigDataIds.length; start += RULE_ID_CHUNK) {
     const rows = (await StigData.findAll({
       attributes: ["id"],
@@ -372,11 +373,16 @@ async function findStigCountingEachRule(boundary: SummaryBoundary, stigDataIds: 
       ],
       raw: true,
     })) as unknown as RuleInLibrary[];
-    // The boundary STIG view counts a shared rule under its first STIG, the lowest id in practice.
     for (const row of rows) {
-      const known = stigOf.get(row.id);
-      if (known === undefined || row["Stigs.id"] < known) stigOf.set(row.id, row["Stigs.id"]);
+      const stigIds = stigsOf.get(row.id) ?? [];
+      stigIds.push(row["Stigs.id"]);
+      stigsOf.set(row.id, stigIds);
     }
+  }
+  const stigOf = new Map<number, number>();
+  for (const [ruleId, stigIds] of stigsOf) {
+    const stigId = stigCountingRule(stigIds);
+    if (stigId !== undefined) stigOf.set(ruleId, stigId);
   }
   return stigOf;
 }

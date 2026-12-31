@@ -481,6 +481,90 @@ describe("compareBoundaries STIG counts with a rule shared by two STIGs in one l
   });
 });
 
+describe("a shared rule associated with the higher STIG id first", () => {
+  const usesPostgres = Boolean(process.env.SUMMARY_TEST_POSTGRES_URL);
+  const zeros = { Open: 0, NotAFinding: 0, Not_Reviewed: 0, Not_Applicable: 0 };
+  const fixture: Record<string, number> = {};
+
+  beforeAll(async () => {
+    const library = await libraryNamed("higher-first.zip");
+    const otherLibrary = await libraryNamed("higher-first-other.zip");
+    const lower = await db.addStig("Lower id", { stigid: "HIGHER_FIRST_LOW" }, library);
+    const higher = await db.addStig("Higher id", { stigid: "HIGHER_FIRST_HIGH" }, library);
+    const sharedRule = await db.addRule(higher, "medium");
+    await (lower as any).addStigDatum(sharedRule);
+
+    const boundary = await db.addBoundary("Higher id first", { StigLibraryId: library.id });
+    const system = await db.addSystem(boundary.id, "higher first system");
+    await db.applyStig(system, lower);
+    await db.applyStig(system, higher);
+    await db.addAssessment(system, higher, [{ rule: sharedRule, status: "Open" }]);
+
+    const other = await db.addBoundary("Higher id first other", {
+      StigLibraryId: otherLibrary.id,
+    });
+    const otherSystem = await db.addSystem(other.id, "higher first other system");
+    for (const stigid of ["HIGHER_FIRST_LOW", "HIGHER_FIRST_HIGH"]) {
+      await db.applyStig(
+        otherSystem,
+        await db.addStig(`Other ${stigid}`, { stigid }, otherLibrary),
+      );
+    }
+    Object.assign(fixture, {
+      boundary: boundary.id,
+      other: other.id,
+      lower: lower.id,
+      higher: higher.id,
+      sharedRule: sharedRule.id,
+    });
+  });
+
+  async function expectLowestIdCountsTheRule() {
+    const { findBoundaryForSummary, summarizeBoundary } = await import(
+      "../../../server/utils/boundarySummary"
+    );
+    const summary = await summarizeBoundary(await findBoundaryForSummary(fixture.boundary));
+    const viewFindings = (stigId: number) =>
+      summary.boundaryView.find((stig) => stig.id === stigId)?.findings ?? zeros;
+    expect(viewFindings(fixture.lower)).toEqual({ ...zeros, Open: 1 });
+    expect(viewFindings(fixture.higher)).toEqual(zeros);
+
+    const { stigCoverage } = await compareBoundaries(fixture.boundary, fixture.other);
+    expect(stigCoverage.both).toHaveLength(2);
+    for (const { reference } of stigCoverage.both) {
+      expect(reference.findings).toEqual(viewFindings(reference.id));
+    }
+  }
+
+  test("the summary and the compare count it under the lower id", expectLowestIdCountsTheRule);
+
+  test.skipIf(usesPostgres)(
+    "the summary and the compare count it under the lower id when SQLite reverses row order",
+    async () => {
+      const firstStigOfRule = async () => {
+        const [rows] = await db.sequelize.query(
+          `SELECT "StigId" FROM "Stig_StigData" WHERE "StigDatumId" = ${fixture.sharedRule}`,
+        );
+        return (rows as { StigId: number }[])[0].StigId;
+      };
+      expect(await firstStigOfRule()).toBe(fixture.lower);
+      await db.sequelize.query("PRAGMA reverse_unordered_selects = ON");
+      try {
+        expect(await firstStigOfRule()).toBe(fixture.higher);
+        await expectLowestIdCountsTheRule();
+      } finally {
+        await db.sequelize.query("PRAGMA reverse_unordered_selects = OFF");
+      }
+    },
+  );
+
+  test("stigCountingRule picks the lowest id", async () => {
+    const { stigCountingRule } = await import("../../../server/utils/boundarySummary");
+    expect(stigCountingRule([9, 3, 5])).toBe(3);
+    expect(stigCountingRule([])).toBeUndefined();
+  });
+});
+
 describe("compareBoundaries refuses", () => {
   test("boundaries on different policy documents, naming both documents", async () => {
     await expect(compareBoundaries(ids.reference, ids.onRev4)).rejects.toMatchObject({

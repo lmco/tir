@@ -263,6 +263,10 @@ async function findControlRecords(boundary: SummaryBoundary) {
   });
 }
 
+export function stigCountingRule(stigIds: number[]) {
+  return stigIds.length === 0 ? undefined : Math.min(...stigIds);
+}
+
 export function countsForStatus(status: string): FindingCounts {
   return {
     Open: status === "Open" ? 1 : 0,
@@ -339,7 +343,7 @@ function countStigFindings(assessedRules: StigData[], boundary: SummaryBoundary)
         statusMessage: `Unable to find associated Stig for StigDataId: ${rule.id}.`,
       });
     }
-    const stigId = rule.Stigs[0]?.id;
+    const stigId = stigCountingRule(rule.Stigs.map((stig) => stig.id));
     if (!stigId) continue;
 
     const ruleCounts = initializeCounts();
