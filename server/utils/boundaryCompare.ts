@@ -43,11 +43,16 @@ type UncountedPair = Record<Side, ComparedStig>;
 type RuleStatuses = Map<string, FindingStatus>;
 
 type AssessedItem = {
+  id: number;
   status: string;
   statusOverride: string | null;
+  "StigDatum.id": number;
   "StigDatum.rule_id": string;
-  "StigDatum.Stigs.id": number;
 };
+
+type RuleInLibrary = { id: number; "Stigs.id": number };
+
+const RULE_ID_CHUNK = 5000;
 
 const byNumber = new Intl.Collator("en", { numeric: true });
 
@@ -302,7 +307,7 @@ async function countPairFindings(
 
 async function findAssessedItems(boundary: SummaryBoundary, stigIds: number[]) {
   const items = await AssessmentItem.findAll({
-    attributes: ["status", "statusOverride"],
+    attributes: ["id", "status", "statusOverride"],
     include: [
       {
         model: Assessment,
@@ -315,12 +320,12 @@ async function findAssessedItems(boundary: SummaryBoundary, stigIds: number[]) {
       },
       {
         model: StigData,
-        attributes: ["rule_id"],
+        attributes: ["id", "rule_id"],
         required: true,
         include: [
           {
             model: Stig,
-            attributes: ["id"],
+            attributes: [],
             required: true,
             where: { id: stigIds },
             through: { attributes: [] },
@@ -342,12 +347,52 @@ async function findAssessedItems(boundary: SummaryBoundary, stigIds: number[]) {
   return items as unknown as AssessedItem[];
 }
 
+async function findStigCountingEachRule(boundary: SummaryBoundary, stigDataIds: number[]) {
+  const stigOf = new Map<number, number>();
+  for (let start = 0; start < stigDataIds.length; start += RULE_ID_CHUNK) {
+    const rows = (await StigData.findAll({
+      attributes: ["id"],
+      where: { id: stigDataIds.slice(start, start + RULE_ID_CHUNK) },
+      include: [
+        {
+          model: Stig,
+          attributes: ["id"],
+          required: true,
+          through: { attributes: [] },
+          include: [
+            {
+              model: StigLibrary,
+              attributes: [],
+              required: true,
+              where: { id: boundary.StigLibrary.id },
+              through: { attributes: [] },
+            },
+          ],
+        },
+      ],
+      raw: true,
+    })) as unknown as RuleInLibrary[];
+    // The boundary STIG view counts a shared rule under its first STIG, the lowest id in practice.
+    for (const row of rows) {
+      const known = stigOf.get(row.id);
+      if (known === undefined || row["Stigs.id"] < known) stigOf.set(row.id, row["Stigs.id"]);
+    }
+  }
+  return stigOf;
+}
+
 async function findRuleStatuses(boundary: SummaryBoundary, stigIds: number[]) {
   const byStig = new Map<number, RuleStatuses>();
   if (stigIds.length === 0) return byStig;
+  const items = new Map<number, AssessedItem>();
+  for (const item of await findAssessedItems(boundary, stigIds)) items.set(item.id, item);
+  const stigOf = await findStigCountingEachRule(boundary, [
+    ...new Set([...items.values()].map((item) => item["StigDatum.id"])),
+  ]);
   const ruleCounts = new Map<number, Map<string, FindingCounts>>();
-  for (const item of await findAssessedItems(boundary, stigIds)) {
-    const stigId = item["StigDatum.Stigs.id"];
+  for (const item of items.values()) {
+    const stigId = stigOf.get(item["StigDatum.id"]);
+    if (stigId === undefined || !stigIds.includes(stigId)) continue;
     const ruleId = item["StigDatum.rule_id"];
     const rules = ruleCounts.get(stigId) ?? new Map<string, FindingCounts>();
     const counts = rules.get(ruleId) ?? initializeCounts();

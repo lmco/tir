@@ -398,6 +398,89 @@ describe("compareBoundaries STIG coverage with old and new benchmarks in one lib
   });
 });
 
+describe("compareBoundaries STIG counts with a rule shared by two STIGs in one library", () => {
+  const shared: Record<string, number> = {};
+  beforeAll(async () => {
+    const library = await libraryNamed("shared.zip");
+    const otherLibrary = await libraryNamed("shared-other.zip");
+    const first = await db.addStig("Shared first", { stigid: "SHARED_FIRST" }, library);
+    const second = await db.addStig("Shared second", { stigid: "SHARED_SECOND" }, library);
+    const firstOnly = await db.addRule(first, "high");
+    const secondOnly = await db.addRule(second, "high");
+    const sharedRule = await db.addRule(first, "medium");
+    await (second as any).addStigDatum(sharedRule);
+
+    const appliedTo = async (name: string, ...stigs: (typeof first)[]) => {
+      const boundary = await db.addBoundary(name, { StigLibraryId: library.id });
+      const system = await db.addSystem(boundary.id, `${name} system`);
+      for (const stig of stigs) await db.applyStig(system, stig);
+      return { boundary: boundary.id, system };
+    };
+    const both = await appliedTo("Both shared STIGs", first, second);
+    await db.addAssessment(both.system, first, [
+      { rule: firstOnly, status: "NotAFinding" },
+      { rule: sharedRule, status: "NotAFinding" },
+    ]);
+    await db.addAssessment(both.system, second, [
+      { rule: secondOnly, status: "Not_Applicable" },
+      { rule: sharedRule, status: "Open" },
+    ]);
+    const secondOnlyBoundary = await appliedTo("Second shared STIG only", second);
+    await db.addAssessment(secondOnlyBoundary.system, second, [
+      { rule: secondOnly, status: "Not_Applicable" },
+      { rule: sharedRule, status: "Open" },
+    ]);
+
+    const other = await db.addBoundary("Other shared library", {
+      StigLibraryId: otherLibrary.id,
+    });
+    const otherSystem = await db.addSystem(other.id, "other system");
+    for (const stigid of ["SHARED_FIRST", "SHARED_SECOND"]) {
+      await db.applyStig(
+        otherSystem,
+        await db.addStig(`Other ${stigid}`, { stigid }, otherLibrary),
+      );
+    }
+    Object.assign(shared, {
+      both: both.boundary,
+      secondOnly: secondOnlyBoundary.boundary,
+      other: other.id,
+    });
+  });
+
+  const zeros = { Open: 0, NotAFinding: 0, Not_Reviewed: 0, Not_Applicable: 0 };
+
+  async function expectCountsOfTheStigView(boundaryId: number) {
+    const { findBoundaryForSummary, summarizeBoundary } = await import(
+      "../../../server/utils/boundarySummary"
+    );
+    const summary = await summarizeBoundary(await findBoundaryForSummary(boundaryId));
+    const { stigCoverage } = await compareBoundaries(boundaryId, shared.other);
+    expect(stigCoverage.both.length).toBeGreaterThan(0);
+    for (const { reference } of stigCoverage.both) {
+      const row = summary.boundaryView.find((stig) => stig.id === reference.id);
+      expect({ stigid: reference.stigid, findings: reference.findings }).toEqual({
+        stigid: reference.stigid,
+        findings: row?.findings ?? zeros,
+      });
+    }
+    return stigCoverage.both;
+  }
+
+  test("counts the shared rule once, under the STIG the boundary STIG view uses", async () => {
+    const both = await expectCountsOfTheStigView(shared.both);
+    expect(both).toHaveLength(2);
+    const total = both.reduce((sum, pair) => sum + pair.reference.findings.Open, 0);
+    expect(total).toBe(1);
+  });
+
+  test("leaves the shared rule out when the STIG view counts it under an unpaired STIG", async () => {
+    const both = await expectCountsOfTheStigView(shared.secondOnly);
+    expect(both.map((pair) => pair.reference.stigid)).toEqual(["SHARED_SECOND"]);
+    expect(both[0].reference.findings).toEqual({ ...zeros, Not_Applicable: 1 });
+  });
+});
+
 describe("compareBoundaries refuses", () => {
   test("boundaries on different policy documents, naming both documents", async () => {
     await expect(compareBoundaries(ids.reference, ids.onRev4)).rejects.toMatchObject({
