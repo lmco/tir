@@ -46,3 +46,26 @@ export async function reloadMemberRows(
     throw error;
   }
 }
+
+export type MemberReload =
+  | { kind: "rows"; rows: MemberRow[] }
+  | { kind: "lost" }
+  | { kind: "superseded" };
+
+export function latestMemberReload() {
+  let latest = 0;
+  return async (
+    load: () => Promise<Record<string, unknown> | null>,
+    listKey: string,
+  ): Promise<MemberReload> => {
+    const request = ++latest;
+    try {
+      const rows = await reloadMemberRows(load, listKey);
+      if (request !== latest) return { kind: "superseded" };
+      return rows === null ? { kind: "lost" } : { kind: "rows", rows };
+    } catch (error) {
+      if (request !== latest) return { kind: "superseded" };
+      throw error;
+    }
+  };
+}

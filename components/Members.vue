@@ -363,8 +363,8 @@ import inflection from "inflection";
 import {
   holdsOwnMembership,
   managesMembers,
+  latestMemberReload,
   ownsByOwnMembership,
-  reloadMemberRows,
   roleComesFromCompany,
   storedRoleId,
 } from "~/utils/memberRows";
@@ -415,10 +415,12 @@ function closeMembers() {
   reloadNuxtApp({ ttl: 100 });
 }
 
+const reloadLatestMembers = latestMemberReload();
+
 async function reloadMembers() {
-  let rows;
+  let reload;
   try {
-    rows = await reloadMemberRows(
+    reload = await reloadLatestMembers(
       () => $fetch(`${baseUrl.value}/users/list`, { query: { [`${entityType}Id`]: entityId } }),
       `${entityType}_Users`,
     );
@@ -426,11 +428,8 @@ async function reloadMembers() {
     useAlertsStore().reportError("Could not reload the members", error);
     return;
   }
-  if (rows === null) {
-    closeMembers();
-    return;
-  }
-  entityList.value = rows;
+  if (reload.kind === "lost") closeMembers();
+  if (reload.kind === "rows") entityList.value = reload.rows;
 }
 
 /// /////////// Add Users

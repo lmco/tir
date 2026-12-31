@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   holdsOwnMembership,
+  latestMemberReload,
   managesMembers,
   ownsByOwnMembership,
   reloadMemberRows,
@@ -124,5 +125,56 @@ describe("reloadMemberRows", () => {
     await expect(reloadMemberRows(failing(500), "Tier_Users")).rejects.toMatchObject({
       statusCode: 500,
     });
+  });
+});
+
+describe("latestMemberReload", () => {
+  function deferred<T>() {
+    let settle!: { resolve: (value: T) => void; reject: (error: unknown) => void };
+    const promise = new Promise<T>((resolve, reject) => (settle = { resolve, reject }));
+    return { promise, ...settle };
+  }
+  const listOf = (...ids: number[]) => ({ Tier_Users: ids.map((id) => own(id, 3)) });
+
+  test("an older reload that finishes last is superseded and the newer rows stand", async () => {
+    const reload = latestMemberReload();
+    const older = deferred<Record<string, unknown>>();
+    const newer = deferred<Record<string, unknown>>();
+    const first = reload(() => older.promise, "Tier_Users");
+    const second = reload(() => newer.promise, "Tier_Users");
+
+    newer.resolve(listOf(1));
+    older.resolve(listOf(1, 3));
+
+    expect(await second).toEqual({ kind: "rows", rows: listOf(1).Tier_Users });
+    expect(await first).toEqual({ kind: "superseded" });
+  });
+
+  test("a superseded reload that lost access or failed is ignored", async () => {
+    const reload = latestMemberReload();
+    const lost = deferred<Record<string, unknown>>();
+    const failed = deferred<Record<string, unknown>>();
+    const first = reload(() => lost.promise, "Tier_Users");
+    const second = reload(() => failed.promise, "Tier_Users");
+    const third = reload(() => Promise.resolve(listOf(1)), "Tier_Users");
+
+    lost.reject(Object.assign(new Error("refused"), { statusCode: 401 }));
+    failed.reject(Object.assign(new Error("down"), { statusCode: 500 }));
+
+    expect(await third).toEqual({ kind: "rows", rows: listOf(1).Tier_Users });
+    expect(await first).toEqual({ kind: "superseded" });
+    expect(await second).toEqual({ kind: "superseded" });
+  });
+
+  test("the latest reload reports lost access and passes other failures on", async () => {
+    const reload = latestMemberReload();
+
+    expect(await reload(() => Promise.resolve(null), "Tier_Users")).toEqual({ kind: "lost" });
+    await expect(
+      reload(
+        () => Promise.reject(Object.assign(new Error("down"), { statusCode: 500 })),
+        "Tier_Users",
+      ),
+    ).rejects.toMatchObject({ statusCode: 500 });
   });
 });
