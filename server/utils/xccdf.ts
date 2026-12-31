@@ -103,8 +103,22 @@ type resultElement = {
   [key: string]: any;
 };
 
+const disaRuleId = /^(?:xccdf_mil\.disa\.stig_rule_)?(SV-\d+)r\d+_rule$/i;
+
+function stigVulnerabilityId(ruleId: string): string | undefined {
+  const match = ruleId.match(disaRuleId);
+  return match?.[1].toUpperCase();
+}
+
 function findVulnElementBySV(array: resultElement[], SVNum: string): resultElement | undefined {
-  return array.find((obj) => obj.$ && obj.$.idref === `xccdf_mil.disa.stig_rule_${SVNum}`);
+  const exactId = `xccdf_mil.disa.stig_rule_${SVNum}`;
+  const exactMatch = array.find((obj) => obj.$ && obj.$.idref === exactId);
+  if (exactMatch) return exactMatch;
+
+  // DISA manual and SCAP packages of the same STIG release can carry different rule revisions.
+  const vulnerabilityId = stigVulnerabilityId(SVNum);
+  if (!vulnerabilityId) return undefined;
+  return array.find((obj) => obj.$ && stigVulnerabilityId(obj.$.idref) === vulnerabilityId);
 }
 
 function getNamespace(jsonObj: any) {

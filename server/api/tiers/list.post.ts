@@ -1,68 +1,56 @@
-import { Tier, Tier_User, User, UserRole, TierRole } from "../../../db/models";
+/* eslint-disable camelcase */
+import { Tier, Tier_User, User } from "../../../db/models";
+import {
+  canListTierChildren,
+  loadReachableScope,
+  seesAllTierChildren,
+} from "../../utils/reachableScope";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
   const checkResult = await userCheck(event, undefined, undefined, body.parentId);
-  if (checkResult.TierRoleId || body.parentId === null || checkResult.UserRoleId === 1) {
-    const tierList = await Tier.findAll({
-      where: { parentId: body.parentId },
-      include: [
-        {
-          model: Tier,
-          as: "parent",
-        },
-        {
-          model: Tier_User,
-          include: [
-            {
-              model: User,
-              attributes: ["email"],
-            },
-          ],
-        },
-        {
-          model: Tier_User,
-          include: [
-            {
-              model: User,
-              attributes: ["email"],
-            },
-          ],
-        },
-      ],
-    });
-    for (let i = 0; i < tierList.length; i++) {
-      if (tierList[i].dataValues.parent !== null) {
-        const list = await Tier.findByPk(tierList[i].dataValues.parent.dataValues.id, {
-          include: [
-            {
-              model: Tier_User,
-              include: [
-                {
-                  model: User,
-                  attributes: ["id", "firstName", "lastName", "email"],
-                },
-                {
-                  model: TierRole,
-                },
-              ],
-            },
-          ],
-        });
-        if (checkResult.UserRoleId !== 1 && !checkResult.TierRoleId) {
-          throw createError({
-            statusCode: 401,
-            statusMessage: "Permission Not Granted. Not a member of this Company",
-          });
-        }
-      }
-    }
+  const scope = await loadReachableScope(checkResult.user.id);
 
-    return tierList;
-  } else {
+  if (!canListTierChildren(checkResult.UserRoleId, body.parentId, checkResult.TierRoleId, scope)) {
     throw createError({
       statusCode: 401,
       statusMessage: "Not a Member of this Company",
     });
   }
+
+  const tierList = await Tier.findAll({
+    where: { parentId: body.parentId },
+    include: [
+      {
+        model: Tier,
+        as: "parent",
+      },
+      {
+        model: Tier_User,
+        include: [
+          {
+            model: User,
+            attributes: ["email"],
+          },
+        ],
+      },
+    ],
+  });
+
+  const showAll = seesAllTierChildren(
+    checkResult.UserRoleId,
+    body.parentId,
+    checkResult.TierRoleId,
+  );
+  const visible = showAll
+    ? tierList
+    : tierList.filter((tier) => scope.reachableTierIds.has(tier.id));
+
+  return visible.map((tier) => {
+    const row = tier.toJSON() as { id: number; Tier_Users?: unknown[] };
+    if (checkResult.UserRoleId !== 1 && !scope.memberTierIds.has(tier.id)) {
+      row.Tier_Users = [];
+    }
+    return row;
+  });
 });

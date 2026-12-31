@@ -22,19 +22,25 @@ import {
 } from "../../../db/models";
 
 export default defineEventHandler(async (event) => {
-  const body = await proccessNodeRequest(event.node.req);
   const query = await getQuery(event);
-  const isPreview = false;
-  const config = useRuntimeConfig();
-  const uploadedFiles = Array.isArray(body.file) ? body.file : [body.file];
-  const warnings: { controlNumber: string; field: string; value: any; message: string }[] = [];
   if (query === undefined || query.boundaryId === undefined) {
     return "Must specify boundary ID parameter";
   }
 
   const checkResult = await userCheck(event, undefined, query.boundaryId?.toString(), undefined);
 
-  if (![1, 2, 3].includes(checkResult.BoundaryRoleId)) return;
+  if (![1, 2, 3].includes(checkResult.BoundaryRoleId)) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: "Insufficient Permissions.",
+    });
+  }
+
+  const body = await proccessNodeRequest(event.node.req);
+  const isPreview = false;
+  const config = useRuntimeConfig();
+  const uploadedFiles = Array.isArray(body.file) ? body.file : [body.file];
+  const warnings: { controlNumber: string; field: string; value: any; message: string }[] = [];
 
   try {
     let totalUpdated = 0;
@@ -403,8 +409,7 @@ async function parseExcelFile(filePath: string) {
     });
 
     return data;
-  }
-  catch (err:any){
+  } catch (err: any) {
     logger.info({
       service: "SCTM",
       message: `Excel parse error: ${err?.message}`,

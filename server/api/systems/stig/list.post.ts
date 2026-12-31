@@ -11,7 +11,13 @@ import {
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
   const systemId = body.SystemId;
-  await userCheck(event, body.SystemId, undefined, undefined);
+  const checkResult = await userCheck(event, body.SystemId, undefined, undefined);
+  if (!checkResult.BoundaryRoleId) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: "Insufficient Permissions.",
+    });
+  }
 
   const boundary = await Boundary.findOne({
     include: [{ model: System, where: { id: systemId } }],

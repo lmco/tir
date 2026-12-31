@@ -1,6 +1,7 @@
 import { isUtf8 } from "buffer";
 import * as fs from "fs";
 import * as path from "path";
+import { pathToFileURL } from "node:url";
 import {
   ParseOption,
   XmlBufferInputProvider,
@@ -65,17 +66,27 @@ const collectError = addFunction((_data, error) => {
 const validators = new Map<string, { validator: XsdValidator; schemaDoc: XmlDocument }>();
 let schemaFiles: Record<string, Buffer> | undefined;
 
+// libxml resolves schemaLocation with forward slashes. path.join on Windows
+// uses backslashes, so a registered C:\...\xml.xsd never matches C:/.../xml.xsd.
+const schemaLookupKeys = (file: string): string[] => {
+  const slashed = file.replaceAll("\\", "/");
+  return [...new Set([file, slashed, pathToFileURL(file).href])];
+};
+
 const loadSchemaFiles = (): Record<string, Buffer> => {
   if (schemaFiles) {
     return schemaFiles;
   }
-  schemaFiles = Object.fromEntries(
-    fs.readdirSync(SCHEMA_DIR).map((name) => {
-      const file = path.join(SCHEMA_DIR, name);
-      return [file, fs.readFileSync(file)];
-    }),
-  );
-  xmlRegisterInputProvider(new XmlBufferInputProvider(schemaFiles));
+  const loaded: Record<string, Buffer> = {};
+  for (const name of fs.readdirSync(SCHEMA_DIR)) {
+    const file = path.join(SCHEMA_DIR, name);
+    const bytes = fs.readFileSync(file);
+    for (const key of schemaLookupKeys(file)) {
+      loaded[key] = bytes;
+    }
+  }
+  xmlRegisterInputProvider(new XmlBufferInputProvider(loaded));
+  schemaFiles = loaded;
   return schemaFiles;
 };
 
@@ -85,7 +96,7 @@ const loadValidator = (schemaFile: string): XsdValidator => {
     return cached.validator;
   }
 
-  const url = path.join(SCHEMA_DIR, schemaFile);
+  const url = path.join(SCHEMA_DIR, schemaFile).replaceAll("\\", "/");
   const schemaBuffer = loadSchemaFiles()[url];
   if (!schemaBuffer) {
     throw new Error(`Unknown XML schema ${schemaFile}.`);

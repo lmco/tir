@@ -17,6 +17,7 @@ import {
   Milestone,
 } from "../../db/models";
 import { hashFile } from "./hash";
+import { countZipEntry, createZipBudget, zipSizeLimiter, type ZipBudget } from "./zipBudget";
 import { createBlankAssessment } from "./assessments";
 import { createEvaluation } from "./evaluations";
 import { touchSystem } from "./touchSystem";
@@ -792,7 +793,6 @@ type ExtractedLibrary = {
   skippedPackages: string[];
 };
 
-
 const openZip = (zipPath: string): Promise<ZipFile> =>
   new Promise((resolve, reject) => {
     open(zipPath, { lazyEntries: true }, (err, zipfile) => {
@@ -813,11 +813,13 @@ const safeJoin = (baseDir: string, entryName: string): string => {
   return target;
 };
 
-const extractEntryToFile = async (
+const extractEntryToFile = (
   zipfile: ZipFile,
   entry: Entry,
   destination: string,
+  zipBudget: ZipBudget,
 ): Promise<void> => {
+  countZipEntry(zipBudget, entry.uncompressedSize);
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   return new Promise((resolve, reject) => {
     zipfile.openReadStream(entry, (err, stream) => {
@@ -825,12 +827,11 @@ const extractEntryToFile = async (
         reject(err ?? new Error("Unable to read ZIP entry"));
         return;
       }
-      pipeline(stream, fs.createWriteStream(destination))
+      pipeline(stream, zipSizeLimiter(zipBudget), fs.createWriteStream(destination))
         .then(resolve)
         .catch(reject);
     });
   });
-
 };
 
 const forEachZipEntry = (
@@ -863,6 +864,7 @@ const extractLibrary = async (
   const skippedPackages: string[] = [];
 
   fs.mkdirSync(temporaryExtraction, { recursive: true });
+  const zipBudget = createZipBudget();
 
   try {
     const mainZip = await openZip(sourceZip);
@@ -870,13 +872,20 @@ const extractLibrary = async (
       let packageIndex = 0;
 
       await forEachZipEntry(mainZip, async (entry) => {
-        if (entry.fileName.endsWith("/")) return;
-        if (path.extname(entry.fileName).toLowerCase() !== ".zip") return;
+        if (entry.fileName.endsWith("/")) {
+          countZipEntry(zipBudget, 0);
+          return;
+        }
+        if (path.extname(entry.fileName).toLowerCase() !== ".zip") {
+          countZipEntry(zipBudget, 0);
+          return;
+        }
 
         const name = path.basename(entry.fileName);
         const classification = classificationFromPackageName(name);
 
         if (!classification) {
+          countZipEntry(zipBudget, 0);
           skippedPackages.push(name);
           return;
         }
@@ -885,19 +894,22 @@ const extractLibrary = async (
         const packageDir = safeJoin(temporaryExtraction, packageFolder);
         const xmlDirectory = safeJoin(outputDirectory, packageFolder);
         const nestedZipPath = safeJoin(packageDir, name);
-        await extractEntryToFile(mainZip, entry, nestedZipPath);
+        await extractEntryToFile(mainZip, entry, nestedZipPath, zipBudget);
 
         const nestedZip = await openZip(nestedZipPath);
         try {
           await forEachZipEntry(nestedZip, async (nestedEntry) => {
-            if (nestedEntry.fileName.endsWith("/")) return;
-            if (path.extname(nestedEntry.fileName).toLowerCase() !== ".xml") return;
+            if (nestedEntry.fileName.endsWith("/")) {
+              countZipEntry(zipBudget, 0);
+              return;
+            }
+            if (path.extname(nestedEntry.fileName).toLowerCase() !== ".xml") {
+              countZipEntry(zipBudget, 0);
+              return;
+            }
 
-            const destination = safeJoin(
-              xmlDirectory,
-              nestedEntry.fileName,
-            );
-            await extractEntryToFile(nestedZip, nestedEntry, destination);
+            const destination = safeJoin(xmlDirectory, nestedEntry.fileName);
+            await extractEntryToFile(nestedZip, nestedEntry, destination, zipBudget);
             xmlFiles.push(destination);
           });
         } finally {

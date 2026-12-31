@@ -194,13 +194,13 @@
                       v-if="item.type === 'Company'"
                       class="whitespace-nowrap px-3 py-4 text-sm text-gray-500 dark:text-white"
                     >
-                      {{ item.Tier_Users.find((o) => o.TierRoleId === 1).User.email }}
+                      {{ item.Tier_Users.find((o) => o.TierRoleId === 1)?.User?.email }}
                     </td>
                     <td
                       v-if="item.type === 'Boundary'"
                       class="whitespace-nowrap px-3 py-4 text-sm text-gray-500 dark:text-white"
                     >
-                      {{ item.Boundary_Users.find((o) => o.BoundaryRoleId === 1).User.email }}
+                      {{ item.Boundary_Users.find((o) => o.BoundaryRoleId === 1)?.User?.email }}
                     </td>
                     <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500 dark:text-white">
                       {{ formatDate(item.creationDate) }}
@@ -1358,8 +1358,8 @@ const canDelete = (item) => {
   if (currentUser.value.UserRole?.name === "Admin") return true;
   const myRoleId =
     item.type === "Company"
-      ? item.Tier_Users.find((o) => o.UserId === currentUser.value.id)?.TierRoleId
-      : item.Boundary_Users.find((o) => o.UserId === currentUser.value.id)?.BoundaryRoleId;
+      ? item.Tier_Users?.find((o) => o.UserId === currentUser.value.id)?.TierRoleId
+      : item.Boundary_Users?.find((o) => o.UserId === currentUser.value.id)?.BoundaryRoleId;
   return myRoleId === OWNER_ROLE_ID;
 };
 

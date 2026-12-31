@@ -2,7 +2,13 @@ import { Assessment, AssessmentItem } from "../../../db/models";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
-  await userCheck(event, undefined, undefined, undefined);
+  const checkResult = await userCheck(event, body.SystemId, undefined, undefined);
+  if (!checkResult.BoundaryRoleId) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: "Insufficient Permissions.",
+    });
+  }
   const assessmentQueryResults = await Assessment.findOne({
     where: {
       SystemId: body.SystemId,

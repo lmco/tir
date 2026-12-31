@@ -20,7 +20,8 @@ const dropdowns: Record<string, any> = {
   "risk-levels": { model: RiskLevel, column: "level" },
 };
 
-export default defineEventHandler(async () => {
+export default defineEventHandler(async (event) => {
+  await userCheck(event, undefined, undefined, undefined);
   const result: Record<string, { id: number; name: string }[]> = {};
 
   // Loop through each dropdown table
