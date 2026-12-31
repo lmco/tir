@@ -116,16 +116,33 @@ export type AdditiveCounts = Pick<
   | "assessorCounts"
 >;
 
-export type CompanyRollup = {
-  company: { id: number; name: string };
-  coverage: { boundariesCovered: number; boundariesTotal: number };
+type Named = { id: number; name: string };
+
+export type RollupCoverage = {
+  boundariesCovered: number;
+  boundariesTotal: number;
+  companiesTotal: number;
+};
+
+export type CompanySubtotal = Named & {
+  coverage: RollupCoverage;
   sumOfBoundaries: AdditiveCounts;
   uniqueAcrossBoundaries: UniqueCounts;
-  boundaries: ({ id: number; name: string } & BoundaryCounts)[];
-  boundariesWithoutRole: { id: number; name: string }[];
+};
+
+export type CompanyRollup = {
+  company: Named;
+  coverage: RollupCoverage;
+  sumOfBoundaries: AdditiveCounts;
+  uniqueAcrossBoundaries: UniqueCounts;
+  boundaries: (Named & BoundaryCounts)[];
+  boundariesWithoutRole: Named[];
+  childCompanies: CompanySubtotal[];
+  childCompaniesWithoutRole: Named[];
 };
 
 export type BoundaryCountsRollup = {
   byBoundary: Map<number, BoundaryCounts>;
   uniqueAcrossBoundaries: UniqueCounts;
+  uniqueByGroup: Map<number, UniqueCounts>;
 };

@@ -23,8 +23,21 @@ FROM "Systems"
 WHERE "BoundaryId" IN (:boundaryIds)
 GROUP BY "BoundaryId"`;
 
-const STIG_FINDINGS_SQL = `
-WITH "currentResults" AS (
+const BOUNDARY_GROUPS_CTE = `
+"boundaryGroups"("boundaryId", "groupId") AS (VALUES :boundaryGroups),`;
+
+const RULE_GROUPS_BY_GROUP = `
+  UNION ALL
+  SELECT
+    NULL, g."groupId", NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+    MAX(r."statusRank"), MAX(r."severityRank")
+  FROM "libraryRuleResults" r
+  JOIN "boundaryGroups" g ON g."boundaryId" = r."boundaryId"
+  GROUP BY g."groupId", r."ruleId"`;
+
+const stigFindingsSql = (grouped: boolean) => `
+WITH ${grouped ? BOUNDARY_GROUPS_CTE : ""}
+"currentResults" AS (
   SELECT
     s."BoundaryId" AS "boundaryId",
     b."StigLibraryId" AS "libraryId",
@@ -74,18 +87,20 @@ WITH "currentResults" AS (
   )
 ),
 "ruleGroups" AS (
+  -- Postgres will not match an untyped NULL "groupId" here to the integer of a later branch
   SELECT
-    "boundaryId", "Open", "NotAFinding", "Not_Applicable", "Not_Reviewed", "catI", "catII",
-    "catIII", "statusRank", "severityRank"
+    "boundaryId", CAST(NULL AS INTEGER) AS "groupId", "Open", "NotAFinding", "Not_Applicable",
+    "Not_Reviewed", "catI", "catII", "catIII", "statusRank", "severityRank"
   FROM "libraryRuleResults"
   UNION ALL
   SELECT
-    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, MAX("statusRank"), MAX("severityRank")
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, MAX("statusRank"), MAX("severityRank")
   FROM "libraryRuleResults"
-  GROUP BY "ruleId"
+  GROUP BY "ruleId"${grouped ? RULE_GROUPS_BY_GROUP : ""}
 )
 SELECT
   "boundaryId",
+  "groupId",
   SUM("Open") AS "total.Open",
   SUM("NotAFinding") AS "total.NotAFinding",
   SUM("Not_Applicable") AS "total.Not_Applicable",
@@ -101,10 +116,18 @@ SELECT
   SUM(CASE WHEN "severityRank" = 2 THEN 1 ELSE 0 END) AS "unique.catII",
   SUM(CASE WHEN "severityRank" = 1 THEN 1 ELSE 0 END) AS "unique.catIII"
 FROM "ruleGroups"
-GROUP BY "boundaryId"`;
+GROUP BY "boundaryId", "groupId"`;
 
-const OPEN_VULNERABILITIES_SQL = `
-WITH "boundaryReportItems" AS (
+const PLUGIN_GROUPS_BY_GROUP = `
+  UNION ALL
+  SELECT NULL, g."groupId", NULL, MAX(o."severity")
+  FROM "openPlugins" o
+  JOIN "boundaryGroups" g ON g."boundaryId" = o."boundaryId"
+  GROUP BY g."groupId", o."pluginId"`;
+
+const openVulnerabilitiesSql = (grouped: boolean) => `
+WITH ${grouped ? BOUNDARY_GROUPS_CTE : ""}
+"boundaryReportItems" AS (
   SELECT
     s."BoundaryId" AS "boundaryId",
     ri."NessusPluginId" AS "pluginId",
@@ -146,13 +169,15 @@ WITH "boundaryReportItems" AS (
   WHERE "overriddenOpen" = 1 OR "overriddenClosed" = 0
 ),
 "pluginGroups" AS (
-  SELECT "boundaryId", "hosts", "severity" FROM "openPlugins"
+  SELECT "boundaryId", CAST(NULL AS INTEGER) AS "groupId", "hosts", "severity" FROM "openPlugins"
   UNION ALL
-  SELECT NULL, NULL, MAX("severity") FROM "openPlugins" GROUP BY "pluginId"
+  SELECT NULL, NULL, NULL, MAX("severity") FROM "openPlugins" GROUP BY "pluginId"${
+    grouped ? PLUGIN_GROUPS_BY_GROUP : ""
+  }
 )
-SELECT "boundaryId", "severity", COUNT(*) AS "plugins", SUM("hosts") AS "hosts"
+SELECT "boundaryId", "groupId", "severity", COUNT(*) AS "plugins", SUM("hosts") AS "hosts"
 FROM "pluginGroups"
-GROUP BY "boundaryId", "severity"`;
+GROUP BY "boundaryId", "groupId", "severity"`;
 
 const CONTROL_STATUSES_SQL = `
 SELECT
@@ -170,25 +195,34 @@ WHERE cr."BoundaryId" IN (:boundaryIds)
   )
 GROUP BY cr."BoundaryId", cri."AuditControlStatusId", cri."AssessorControlStatusId"`;
 
-export async function getBoundaryCounts(boundaryIds: number[]): Promise<BoundaryCountsRollup> {
+export async function getBoundaryCounts(
+  boundaryIds: number[],
+  groupOf: Map<number, number> = new Map(),
+): Promise<BoundaryCountsRollup> {
   const rollup: BoundaryCountsRollup = {
     byBoundary: new Map(),
     uniqueAcrossBoundaries: emptyUniqueCounts(),
+    uniqueByGroup: new Map([...new Set(groupOf.values())].map((id) => [id, emptyUniqueCounts()])),
   };
   if (boundaryIds.length === 0) return rollup;
 
+  const boundaryGroups = [...groupOf].filter(([boundaryId]) => boundaryIds.includes(boundaryId));
+  const grouped = boundaryGroups.length > 0;
+  const replacements = { boundaryIds, boundaryGroups };
   const [boundaries, systems, stigFindings, openVulnerabilities, controlStatuses] =
     await Promise.all([
-      select(BOUNDARIES_SQL, boundaryIds),
-      select(SYSTEMS_SQL, boundaryIds),
-      selectWithoutJit(STIG_FINDINGS_SQL, boundaryIds),
-      select(OPEN_VULNERABILITIES_SQL, boundaryIds),
-      select(CONTROL_STATUSES_SQL, boundaryIds),
+      select(BOUNDARIES_SQL, replacements),
+      select(SYSTEMS_SQL, replacements),
+      selectWithoutJit(stigFindingsSql(grouped), replacements),
+      select(openVulnerabilitiesSql(grouped), replacements),
+      select(CONTROL_STATUSES_SQL, replacements),
     ]);
 
-  const { byBoundary, uniqueAcrossBoundaries } = rollup;
+  const { byBoundary, uniqueAcrossBoundaries, uniqueByGroup } = rollup;
   for (const row of boundaries) byBoundary.set(Number(row.boundaryId), emptyBoundaryCounts());
   const countsFor = (row: Row) => byBoundary.get(Number(row.boundaryId));
+  const uniqueCountsFor = (row: Row) =>
+    row.groupId === null ? uniqueAcrossBoundaries : uniqueByGroup.get(Number(row.groupId));
 
   for (const row of systems) {
     const counts = countsFor(row);
@@ -196,7 +230,8 @@ export async function getBoundaryCounts(boundaryIds: number[]): Promise<Boundary
   }
   for (const row of stigFindings) {
     if (row.boundaryId === null) {
-      applyUniqueStigFindings(uniqueAcrossBoundaries, row);
+      const unique = uniqueCountsFor(row);
+      if (unique) applyUniqueStigFindings(unique, row);
       continue;
     }
     const counts = countsFor(row);
@@ -206,7 +241,8 @@ export async function getBoundaryCounts(boundaryIds: number[]): Promise<Boundary
   }
   for (const row of openVulnerabilities) {
     if (row.boundaryId === null) {
-      applyUniqueOpenVulnerabilities(uniqueAcrossBoundaries, row);
+      const unique = uniqueCountsFor(row);
+      if (unique) applyUniqueOpenVulnerabilities(unique, row);
       continue;
     }
     const counts = countsFor(row);
@@ -221,20 +257,22 @@ export async function getBoundaryCounts(boundaryIds: number[]): Promise<Boundary
   return rollup;
 }
 
-function select(sql: string, boundaryIds: number[], transaction?: Transaction) {
+type Replacements = { boundaryIds: number[]; boundaryGroups: [number, number][] };
+
+function select(sql: string, replacements: Replacements, transaction?: Transaction) {
   return sequelize.query<Row>(sql, {
     type: QueryTypes.SELECT,
-    replacements: { boundaryIds },
+    replacements,
     transaction,
   });
 }
 
 // Its plan cost sits near jit_optimize_above_cost, where compiling took longer than the query.
-function selectWithoutJit(sql: string, boundaryIds: number[]) {
-  if (sequelize.getDialect() !== "postgres") return select(sql, boundaryIds);
+function selectWithoutJit(sql: string, replacements: Replacements) {
+  if (sequelize.getDialect() !== "postgres") return select(sql, replacements);
   return sequelize.transaction(async (transaction) => {
     await sequelize.query("SET LOCAL jit = off", { transaction });
-    return select(sql, boundaryIds, transaction);
+    return select(sql, replacements, transaction);
   });
 }
 
@@ -246,7 +284,7 @@ function emptyControlCounts(): ControlFindingCounts {
   return { Compliant: 0, Non_Compliant: 0, Not_Applicable: 0, Not_Reviewed: 0 };
 }
 
-function emptyUniqueCounts(): UniqueCounts {
+export function emptyUniqueCounts(): UniqueCounts {
   return {
     uniqueCounts: initializeCounts(),
     uniqueSeverityCounts: initializeSeverityCounts(),
