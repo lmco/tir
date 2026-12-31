@@ -30,79 +30,87 @@
       Every control has the same status on both sides.
     </p>
 
-    <div v-else class="mt-4 overflow-x-auto">
-      <table class="min-w-full divide-y divide-gray-300 dark:divide-gray-700">
-        <thead>
-          <tr>
-            <th scope="col" class="py-3 pl-2 pr-3 text-left text-sm font-semibold text-gray-800 dark:text-white">
-              Family and control
-            </th>
-            <th scope="col" class="p-3 text-left text-sm font-semibold text-gray-800 dark:text-white">
-              <span class="block text-xs font-normal text-gray-500 dark:text-gray-400">Reference</span>
-              {{ referenceName }}
-            </th>
-            <th scope="col" class="p-3 text-left text-sm font-semibold text-gray-800 dark:text-white">
-              <span class="block text-xs font-normal text-gray-500 dark:text-gray-400">Target</span>
-              {{ targetName }}
-            </th>
-          </tr>
-        </thead>
-        <template v-for="family in rows" :key="family.controlFamilyId">
-          <tbody class="border-t border-gray-300 dark:border-gray-700">
-            <tr class="bg-gray-50 dark:bg-gray-900/40">
-              <th scope="row" class="py-2 pl-2 pr-3 text-left">
-                <button
-                  type="button"
-                  class="flex items-center gap-x-2 rounded text-left text-sm font-semibold text-gray-900 hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-white dark:hover:text-indigo-400"
-                  :aria-expanded="expanded.has(family.controlFamilyId)"
-                  :aria-controls="`family-controls-${family.controlFamilyId}`"
-                  @click="toggle(family.controlFamilyId)"
-                >
-                  <ChevronRightIcon
-                    :class="[
-                      'size-4 shrink-0 transition-transform',
-                      { 'rotate-90': expanded.has(family.controlFamilyId) },
-                    ]"
-                    aria-hidden="true"
-                  />
-                  {{ family.name }}
-                  <span :class="['whitespace-nowrap', badgeClass(family.differences)]">
-                    {{ family.differences }} {{ family.differences === 1 ? "difference" : "differences" }}
-                  </span>
-                </button>
+    <div v-else class="mt-4">
+      <ul
+        role="list"
+        aria-label="Count key"
+        class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600 dark:text-gray-400"
+      >
+        <li aria-hidden="true">Counts:</li>
+        <li v-for="status in STATUSES" :key="status"><CompareStatusBadge :status="status" /></li>
+      </ul>
+      <div class="mt-2 overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-300 dark:divide-gray-700">
+          <thead>
+            <tr>
+              <th scope="col" class="py-3 pl-2 pr-3 text-left text-sm font-semibold text-gray-800 dark:text-white">
+                Family and control
               </th>
-              <td v-for="side in SIDES" :key="side" class="px-3 py-2">
-                <span class="flex flex-wrap gap-x-3 gap-y-1">
-                  <CompareStatusBadge
-                    v-for="status in STATUSES"
-                    :key="status"
-                    :status="status"
-                    :count="family[side][status]"
-                  />
-                </span>
-              </td>
+              <th scope="col" class="p-3 text-left text-sm font-semibold text-gray-800 dark:text-white">
+                <span class="block text-xs font-normal text-gray-500 dark:text-gray-400">Reference</span>
+                {{ referenceName }}
+              </th>
+              <th scope="col" class="p-3 text-left text-sm font-semibold text-gray-800 dark:text-white">
+                <span class="block text-xs font-normal text-gray-500 dark:text-gray-400">Target</span>
+                {{ targetName }}
+              </th>
             </tr>
-          </tbody>
-          <tbody
-            v-show="expanded.has(family.controlFamilyId)"
-            :id="`family-controls-${family.controlFamilyId}`"
-            class="divide-y divide-gray-200 dark:divide-gray-700"
-          >
-            <tr
-              v-for="control in family.controls"
-              :key="`${control.ControlId}:${control.ControlEnhancementId ?? ''}`"
-              :class="{ 'bg-indigo-50/60 dark:bg-indigo-500/5': isDifference(control) }"
+          </thead>
+          <template v-for="family in rows" :key="family.controlFamilyId">
+            <tbody class="border-t border-gray-300 dark:border-gray-700">
+              <tr class="bg-gray-50 dark:bg-gray-900/40">
+                <th scope="row" class="py-2 pl-2 pr-3 text-left">
+                  <button
+                    type="button"
+                    class="flex items-center gap-x-2 rounded text-left text-sm font-semibold text-gray-900 hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-white dark:hover:text-indigo-400"
+                    :aria-expanded="expanded.has(family.controlFamilyId)"
+                    :aria-controls="`family-controls-${family.controlFamilyId}`"
+                    @click="toggle(family.controlFamilyId)"
+                  >
+                    <ChevronRightIcon
+                      :class="[
+                        'size-4 shrink-0 transition-transform',
+                        { 'rotate-90': expanded.has(family.controlFamilyId) },
+                      ]"
+                      aria-hidden="true"
+                    />
+                    {{ family.name }}
+                    <span :class="['whitespace-nowrap', badgeClass(family.differences)]">
+                      {{ family.differences }} {{ family.differences === 1 ? "difference" : "differences" }}
+                    </span>
+                  </button>
+                </th>
+                <td v-for="side in SIDES" :key="side.key" class="px-3 py-2">
+                  <CompareStatusCounts
+                    :side="side.label"
+                    :group-name="family.name"
+                    :statuses="STATUSES"
+                    :counts="family[side.key]"
+                  />
+                </td>
+              </tr>
+            </tbody>
+            <tbody
+              v-show="expanded.has(family.controlFamilyId)"
+              :id="`family-controls-${family.controlFamilyId}`"
+              class="divide-y divide-gray-200 dark:divide-gray-700"
             >
-              <th scope="row" class="py-2 pl-8 pr-3 text-left text-sm font-normal text-gray-800 dark:text-gray-200">
-                <span class="font-medium">{{ control.number }}</span
-                >{{ " " }}<span class="ml-1 text-gray-600 dark:text-gray-400">{{ control.title }}</span>
-              </th>
-              <td class="px-3 py-2"><CompareStatusBadge :status="control.reference" /></td>
-              <td class="px-3 py-2"><CompareStatusBadge :status="control.target" /></td>
-            </tr>
-          </tbody>
-        </template>
-      </table>
+              <tr
+                v-for="control in family.controls"
+                :key="`${control.ControlId}:${control.ControlEnhancementId ?? ''}`"
+                :class="{ 'bg-indigo-50/60 dark:bg-indigo-500/5': isDifference(control) }"
+              >
+                <th scope="row" class="py-2 pl-8 pr-3 text-left text-sm font-normal text-gray-800 dark:text-gray-200">
+                  <span class="font-medium">{{ control.number }}</span
+                  >{{ " " }}<span class="ml-1 text-gray-600 dark:text-gray-400">{{ control.title }}</span>
+                </th>
+                <td class="px-3 py-2"><CompareStatusBadge :status="control.reference" /></td>
+                <td class="px-3 py-2"><CompareStatusBadge :status="control.target" /></td>
+              </tr>
+            </tbody>
+          </template>
+        </table>
+      </div>
     </div>
   </section>
 </template>
@@ -121,7 +129,10 @@ const props = defineProps<{
   differencesOnly: boolean;
 }>();
 
-const SIDES = ["reference", "target"] as const;
+const SIDES = [
+  { key: "reference", label: "Reference" },
+  { key: "target", label: "Target" },
+] as const;
 const STATUSES: ControlStatus[] = ["Compliant", "Non_Compliant", "Not_Applicable", "Not_Reviewed"];
 
 const linkButton =
