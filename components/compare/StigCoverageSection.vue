@@ -122,6 +122,7 @@
                   :stig-id="row.reference.id"
                   :title="row.reference.title"
                   :boundary-term="boundaryTerm"
+                  :open="expanded.has(row.reference.id)"
                 />
               </td>
             </tr>
