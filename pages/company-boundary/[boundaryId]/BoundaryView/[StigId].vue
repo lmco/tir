@@ -423,6 +423,8 @@ import { Listbox, ListboxButton, Disclosure, DisclosureButton, DisclosurePanel }
 import { storeToRefs } from "pinia";
 import { useIdStorageStore } from "~~/stores/IdStorage";
 import { stigSeverityToCat } from "~/utils/stig";
+import { LINKED_RULE_NOT_FOUND, selectLinkedRule } from "~/utils/comparePage";
+import { useAlertsStore } from "~/stores/AlertsStore";
 
 const route = useRoute();
 const showErrorNotification = ref(false);
@@ -593,8 +595,13 @@ const listOfChecks = computed(() => {
   });
 });
 if (route.query.rule) {
-  const linkedCheck = listOfChecks.value.findIndex((check) => check.rule_id === route.query.rule);
-  assessmentId.value = Math.max(linkedCheck, 0);
+  const linkedCheck = selectLinkedRule(listOfChecks.value, route.query.rule);
+  assessmentId.value = linkedCheck.index;
+  onMounted(() => {
+    if (!linkedCheck.found) {
+      useAlertsStore().reportError("Rule not found", { message: LINKED_RULE_NOT_FOUND });
+    }
+  });
 }
 const evaluationItem = ref(listOfChecks.value[assessmentId.value]?.EvaluationItems?.[0] || null);
 

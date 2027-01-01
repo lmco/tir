@@ -146,6 +146,14 @@ export function ruleInBoundaryView(boundaryId: number, stigId: number, ruleId: s
   };
 }
 
+export const LINKED_RULE_NOT_FOUND =
+  "The linked rule was not found in this STIG for this boundary, so the first rule is shown.";
+
+export function selectLinkedRule(rules: { rule_id: string }[], ruleId: unknown) {
+  const index = rules.findIndex((rule) => rule.rule_id === ruleId);
+  return { index: Math.max(index, 0), found: index !== -1 };
+}
+
 const STATUS_LABELS: Record<ControlStatus | FindingStatus, string> = {
   Compliant: "Compliant",
   Non_Compliant: "Non-Compliant",

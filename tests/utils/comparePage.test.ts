@@ -13,6 +13,7 @@ import {
   overrideLabels,
   readCompareQuery,
   ruleInBoundaryView,
+  selectLinkedRule,
   severityLabel,
   statusLabel,
   stigPairRows,
@@ -286,6 +287,14 @@ describe("a rule in the deviation list", () => {
       path: "/company-boundary/4/BoundaryView/9",
       query: { rule: "SV-1r1_rule" },
     });
+  });
+
+  test("selects the linked rule, and falls back to the first rule when it is not listed", () => {
+    const rules = [{ rule_id: "SV-1r1_rule" }, { rule_id: "SV-2r1_rule" }];
+    expect(selectLinkedRule(rules, "SV-2r1_rule")).toEqual({ index: 1, found: true });
+    expect(selectLinkedRule(rules, "SV-1r1_rule")).toEqual({ index: 0, found: true });
+    expect(selectLinkedRule(rules, "SV-1r2_rule")).toEqual({ index: 0, found: false });
+    expect(selectLinkedRule([], "SV-1r1_rule")).toEqual({ index: 0, found: false });
   });
 });
 
