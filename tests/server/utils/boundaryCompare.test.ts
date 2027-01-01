@@ -90,6 +90,30 @@ beforeAll(async () => {
   await db.applyStig(targetDb, firefox);
   await db.applyStig(targetDb, outsideLibrary);
 
+  const [os1, os2, os3] = [
+    await db.addRule(os, "high"),
+    await db.addRule(os, "medium"),
+    await db.addRule(os, "low"),
+  ];
+  await db.addAssessment(referenceWeb, os, [
+    { rule: os1, status: "Open" },
+    { rule: os2, status: "Not_Applicable" },
+    { rule: os3, status: "NotAFinding" },
+  ]);
+  await db.addAssessment(referenceApp, os, [
+    { rule: os1, status: "NotAFinding" },
+    { rule: os2, status: "Not_Reviewed" },
+    { rule: os3, status: "Open", statusOverride: "NotAFinding" },
+  ]);
+  const [newer1, newer2] = [await db.addRule(osNewer, "high"), await db.addRule(osNewer, "low")];
+  await db.addAssessment(targetDb, osNewer, [
+    { rule: newer1, status: "Open" },
+    { rule: newer2, status: "Not_Applicable" },
+  ]);
+  await db.addAssessment(referenceWeb, webServer, [
+    { rule: await db.addRule(webServer, "medium"), status: "Open" },
+  ]);
+
   await createControlRecords(reference.id, "5");
   await createControlRecords(target.id, "5");
   await setStatus(reference.id, "AC-1", COMPLIANT);
@@ -212,7 +236,7 @@ describe("compareBoundaries control posture", () => {
 });
 
 describe("compareBoundaries STIG coverage", () => {
-  test("matches a STIG across libraries by benchmark id and shows both versions", async () => {
+  test("matches a STIG across libraries by benchmark id with both versions and their counts", async () => {
     const { stigCoverage } = await compareBoundaries(ids.reference, ids.target);
     expect(stigCoverage.both).toContainEqual({
       reference: {
@@ -222,6 +246,7 @@ describe("compareBoundaries STIG coverage", () => {
         version: "2",
         release: 3,
         date: "01 Dec 2026",
+        findings: { Open: 1, NotAFinding: 1, Not_Reviewed: 1, Not_Applicable: 0 },
       },
       target: {
         id: ids.osNewer,
@@ -230,8 +255,34 @@ describe("compareBoundaries STIG coverage", () => {
         version: "3",
         release: 1,
         date: "01 Dec 2026",
+        findings: { Open: 1, NotAFinding: 0, Not_Reviewed: 0, Not_Applicable: 1 },
       },
     });
+  });
+
+  test("counts each paired STIG the way the boundary STIG view does, overrides included", async () => {
+    const { findBoundaryForSummary, summarizeBoundary } = await import(
+      "../../../server/utils/boundarySummary"
+    );
+    const comparison = await compareBoundaries(ids.reference, ids.target);
+    const os = comparison.stigCoverage.both.find((pair) => pair.reference.id === ids.os)!;
+    const summary = await summarizeBoundary(await findBoundaryForSummary(ids.reference));
+    const stigViewRow = summary.boundaryView.find((stig) => stig.id === ids.os)!;
+    expect(os.reference.findings).toEqual(stigViewRow.findings);
+  });
+
+  test("gives zeros to a paired STIG that has no assessed rules", async () => {
+    const { stigCoverage } = await compareBoundaries(ids.reference, ids.target);
+    const firefox = stigCoverage.both.find((pair) => pair.target.id === ids.firefox)!;
+    const zeros = { Open: 0, NotAFinding: 0, Not_Reviewed: 0, Not_Applicable: 0 };
+    expect(firefox.reference.findings).toEqual(zeros);
+    expect(firefox.target.findings).toEqual(zeros);
+  });
+
+  test("gives no counts to a STIG on one side only", async () => {
+    const { stigCoverage } = await compareBoundaries(ids.reference, ids.target);
+    expect(stigCoverage.onlyReference).toHaveLength(1);
+    expect(stigCoverage.onlyReference[0]).not.toHaveProperty("findings");
   });
 
   test("matches a STIG through its alias whichever side has the old benchmark id", async () => {
@@ -344,6 +395,173 @@ describe("compareBoundaries STIG coverage with old and new benchmarks in one lib
     expect(stigCoverage.onlyTarget.map((stig) => stig.id).sort()).toEqual(
       [firefoxIds.windows, firefoxIds.linux].sort(),
     );
+  });
+});
+
+describe("compareBoundaries STIG counts with a rule shared by two STIGs in one library", () => {
+  const shared: Record<string, number> = {};
+  beforeAll(async () => {
+    const library = await libraryNamed("shared.zip");
+    const otherLibrary = await libraryNamed("shared-other.zip");
+    const first = await db.addStig("Shared first", { stigid: "SHARED_FIRST" }, library);
+    const second = await db.addStig("Shared second", { stigid: "SHARED_SECOND" }, library);
+    const firstOnly = await db.addRule(first, "high");
+    const secondOnly = await db.addRule(second, "high");
+    const sharedRule = await db.addRule(first, "medium");
+    await (second as any).addStigDatum(sharedRule);
+
+    const appliedTo = async (name: string, ...stigs: (typeof first)[]) => {
+      const boundary = await db.addBoundary(name, { StigLibraryId: library.id });
+      const system = await db.addSystem(boundary.id, `${name} system`);
+      for (const stig of stigs) await db.applyStig(system, stig);
+      return { boundary: boundary.id, system };
+    };
+    const both = await appliedTo("Both shared STIGs", first, second);
+    await db.addAssessment(both.system, first, [
+      { rule: firstOnly, status: "NotAFinding" },
+      { rule: sharedRule, status: "NotAFinding" },
+    ]);
+    await db.addAssessment(both.system, second, [
+      { rule: secondOnly, status: "Not_Applicable" },
+      { rule: sharedRule, status: "Open" },
+    ]);
+    const secondOnlyBoundary = await appliedTo("Second shared STIG only", second);
+    await db.addAssessment(secondOnlyBoundary.system, second, [
+      { rule: secondOnly, status: "Not_Applicable" },
+      { rule: sharedRule, status: "Open" },
+    ]);
+
+    const other = await db.addBoundary("Other shared library", {
+      StigLibraryId: otherLibrary.id,
+    });
+    const otherSystem = await db.addSystem(other.id, "other system");
+    for (const stigid of ["SHARED_FIRST", "SHARED_SECOND"]) {
+      await db.applyStig(
+        otherSystem,
+        await db.addStig(`Other ${stigid}`, { stigid }, otherLibrary),
+      );
+    }
+    Object.assign(shared, {
+      both: both.boundary,
+      secondOnly: secondOnlyBoundary.boundary,
+      other: other.id,
+    });
+  });
+
+  const zeros = { Open: 0, NotAFinding: 0, Not_Reviewed: 0, Not_Applicable: 0 };
+
+  async function expectCountsOfTheStigView(boundaryId: number) {
+    const { findBoundaryForSummary, summarizeBoundary } = await import(
+      "../../../server/utils/boundarySummary"
+    );
+    const summary = await summarizeBoundary(await findBoundaryForSummary(boundaryId));
+    const { stigCoverage } = await compareBoundaries(boundaryId, shared.other);
+    expect(stigCoverage.both.length).toBeGreaterThan(0);
+    for (const { reference } of stigCoverage.both) {
+      const row = summary.boundaryView.find((stig) => stig.id === reference.id);
+      expect({ stigid: reference.stigid, findings: reference.findings }).toEqual({
+        stigid: reference.stigid,
+        findings: row?.findings ?? zeros,
+      });
+    }
+    return stigCoverage.both;
+  }
+
+  test("counts the shared rule once, under the STIG the boundary STIG view uses", async () => {
+    const both = await expectCountsOfTheStigView(shared.both);
+    expect(both).toHaveLength(2);
+    const total = both.reduce((sum, pair) => sum + pair.reference.findings.Open, 0);
+    expect(total).toBe(1);
+  });
+
+  test("leaves the shared rule out when the STIG view counts it under an unpaired STIG", async () => {
+    const both = await expectCountsOfTheStigView(shared.secondOnly);
+    expect(both.map((pair) => pair.reference.stigid)).toEqual(["SHARED_SECOND"]);
+    expect(both[0].reference.findings).toEqual({ ...zeros, Not_Applicable: 1 });
+  });
+});
+
+describe("a shared rule associated with the higher STIG id first", () => {
+  const usesPostgres = Boolean(process.env.SUMMARY_TEST_POSTGRES_URL);
+  const zeros = { Open: 0, NotAFinding: 0, Not_Reviewed: 0, Not_Applicable: 0 };
+  const fixture: Record<string, number> = {};
+
+  beforeAll(async () => {
+    const library = await libraryNamed("higher-first.zip");
+    const otherLibrary = await libraryNamed("higher-first-other.zip");
+    const lower = await db.addStig("Lower id", { stigid: "HIGHER_FIRST_LOW" }, library);
+    const higher = await db.addStig("Higher id", { stigid: "HIGHER_FIRST_HIGH" }, library);
+    const sharedRule = await db.addRule(higher, "medium");
+    await (lower as any).addStigDatum(sharedRule);
+
+    const boundary = await db.addBoundary("Higher id first", { StigLibraryId: library.id });
+    const system = await db.addSystem(boundary.id, "higher first system");
+    await db.applyStig(system, lower);
+    await db.applyStig(system, higher);
+    await db.addAssessment(system, higher, [{ rule: sharedRule, status: "Open" }]);
+
+    const other = await db.addBoundary("Higher id first other", {
+      StigLibraryId: otherLibrary.id,
+    });
+    const otherSystem = await db.addSystem(other.id, "higher first other system");
+    for (const stigid of ["HIGHER_FIRST_LOW", "HIGHER_FIRST_HIGH"]) {
+      await db.applyStig(
+        otherSystem,
+        await db.addStig(`Other ${stigid}`, { stigid }, otherLibrary),
+      );
+    }
+    Object.assign(fixture, {
+      boundary: boundary.id,
+      other: other.id,
+      lower: lower.id,
+      higher: higher.id,
+      sharedRule: sharedRule.id,
+    });
+  });
+
+  async function expectLowestIdCountsTheRule() {
+    const { findBoundaryForSummary, summarizeBoundary } = await import(
+      "../../../server/utils/boundarySummary"
+    );
+    const summary = await summarizeBoundary(await findBoundaryForSummary(fixture.boundary));
+    const viewFindings = (stigId: number) =>
+      summary.boundaryView.find((stig) => stig.id === stigId)?.findings ?? zeros;
+    expect(viewFindings(fixture.lower)).toEqual({ ...zeros, Open: 1 });
+    expect(viewFindings(fixture.higher)).toEqual(zeros);
+
+    const { stigCoverage } = await compareBoundaries(fixture.boundary, fixture.other);
+    expect(stigCoverage.both).toHaveLength(2);
+    for (const { reference } of stigCoverage.both) {
+      expect(reference.findings).toEqual(viewFindings(reference.id));
+    }
+  }
+
+  test("the summary and the compare count it under the lower id", expectLowestIdCountsTheRule);
+
+  test.skipIf(usesPostgres)(
+    "the summary and the compare count it under the lower id when SQLite reverses row order",
+    async () => {
+      const firstStigOfRule = async () => {
+        const [rows] = await db.sequelize.query(
+          `SELECT "StigId" FROM "Stig_StigData" WHERE "StigDatumId" = ${fixture.sharedRule}`,
+        );
+        return (rows as { StigId: number }[])[0].StigId;
+      };
+      expect(await firstStigOfRule()).toBe(fixture.lower);
+      await db.sequelize.query("PRAGMA reverse_unordered_selects = ON");
+      try {
+        expect(await firstStigOfRule()).toBe(fixture.higher);
+        await expectLowestIdCountsTheRule();
+      } finally {
+        await db.sequelize.query("PRAGMA reverse_unordered_selects = OFF");
+      }
+    },
+  );
+
+  test("stigCountingRule picks the lowest id", async () => {
+    const { stigCountingRule } = await import("../../../server/utils/boundarySummary");
+    expect(stigCountingRule([9, 3, 5])).toBe(3);
+    expect(stigCountingRule([])).toBeUndefined();
   });
 });
 

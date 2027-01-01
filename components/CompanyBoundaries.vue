@@ -276,6 +276,17 @@
                                 >Manage Members<span class="sr-only">, </span></a
                               >
                             </MenuItem>
+                            <MenuItem v-if="item.type === 'Boundary' && item.myRoleId" v-slot="{ active }">
+                              <NuxtLink
+                                :to="`/company-boundary/compare?target=${item.id}`"
+                                :class="[
+                                  active ? 'bg-gray-200 dark:bg-gray-700' : '',
+                                  'block px-3 py-1 text-sm leading-6 text-gray-500 dark:text-gray-100',
+                                ]"
+                                @click.stop
+                                >Compare<span class="sr-only">, {{ item.name }}</span></NuxtLink
+                              >
+                            </MenuItem>
                             <MenuItem v-if="canDelete(item)" v-slot="{ active }">
                               <a
                                 href="#"

@@ -29,7 +29,10 @@ const noVulns = { Critical: 0, High: 0, Medium: 0, Low: 0, None: 0 };
 const noControlFindings = { Compliant: 0, Non_Compliant: 0, Not_Applicable: 0, Not_Reviewed: 0 };
 
 let db: SummaryDb;
-let getBoundaryCounts: (boundaryIds: number[]) => Promise<BoundaryCountsRollup>;
+let getBoundaryCounts: (
+  boundaryIds: number[],
+  groupOf?: Map<number, number>,
+) => Promise<BoundaryCountsRollup>;
 let getBoundarySummary: (boundaryId: number) => Promise<BoundarySumary>;
 let createControlRecords: (boundaryId: number, version: string) => Promise<unknown>;
 const RANDOM_BOUNDARIES = Array.from({ length: 6 }, (_, b) => `random boundary ${b}`);
@@ -454,6 +457,7 @@ describe("getBoundaryCounts", () => {
         uniqueSeverityCounts: noSeverities,
         vulnUniqueCounts: noVulns,
       },
+      uniqueByGroup: new Map(),
     });
   });
 
@@ -538,5 +542,56 @@ describe("uniqueAcrossBoundaries", () => {
       uniqueSeverityCounts: noSeverities,
       vulnUniqueCounts: noVulns,
     });
+  });
+});
+
+describe("uniqueByGroup", () => {
+  test("for each group equals the unique counts across that group alone", async () => {
+    const boundaryIds = COMPARED.map((name) => ids[name]!);
+    const groupOf = new Map(boundaryIds.map((id, i) => [id, 1000 + (i % 3)]));
+
+    const grouped = await getBoundaryCounts(boundaryIds, groupOf);
+
+    const ungrouped = await getBoundaryCounts(boundaryIds);
+    expect(grouped.byBoundary).toEqual(ungrouped.byBoundary);
+    expect(grouped.uniqueAcrossBoundaries).toEqual(ungrouped.uniqueAcrossBoundaries);
+    expect([...grouped.uniqueByGroup.keys()].sort()).toEqual([1000, 1001, 1002]);
+    for (const [groupId, unique] of grouped.uniqueByGroup) {
+      const members = boundaryIds.filter((id) => groupOf.get(id) === groupId);
+      expect(unique).toEqual((await getBoundaryCounts(members)).uniqueAcrossBoundaries);
+    }
+  });
+
+  test.each(ACROSS_CASES)(
+    "keeps a rule and a plugin in its own group when it $behaviour",
+    async (across) => {
+      const [a, b] = pairOf(across).map((name) => ids[name]!);
+      const { uniqueByGroup } = await getBoundaryCounts(
+        [a!, b!],
+        new Map([
+          [a!, 1],
+          [b!, 2],
+        ]),
+      );
+      expect(uniqueByGroup.get(1)).toEqual((await getBoundaryCounts([a!])).uniqueAcrossBoundaries);
+      expect(uniqueByGroup.get(2)).toEqual((await getBoundaryCounts([b!])).uniqueAcrossBoundaries);
+    },
+  );
+
+  test("leaves a group whose boundaries are not passed in at zero", async () => {
+    const edge = ids["edge cases"]!;
+    const { uniqueByGroup } = await getBoundaryCounts([edge], new Map([[9999, 7]]));
+    expect(uniqueByGroup).toEqual(
+      new Map([
+        [
+          7,
+          {
+            uniqueCounts: noFindings,
+            uniqueSeverityCounts: noSeverities,
+            vulnUniqueCounts: noVulns,
+          },
+        ],
+      ]),
+    );
   });
 });

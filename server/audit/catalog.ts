@@ -39,6 +39,8 @@ export const AUDIT_EVENTS = {
   "provider.delete": { success: CHANGED, failure: STOPPED },
   "boundary.inheritance.change": { success: CHANGED, failure: STOPPED },
   "company.inheritance.change": { success: CHANGED, failure: STOPPED },
+  "boundary.stig.attach": { success: CHANGED, failure: STOPPED },
+  "boundary.stig.detach": { success: CHANGED, failure: STOPPED },
   "company.member.propagate": { success: CHANGED, failure: STOPPED },
 } as const satisfies Record<string, Partial<Record<AuditOutcome, OutcomeRule>>>;
 
