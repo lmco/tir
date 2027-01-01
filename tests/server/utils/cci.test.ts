@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import { importCciList } from "../../../server/utils/cci";
+import { CCI_LIST_ALREADY_IMPORTED, importCciList } from "../../../server/utils/cci";
 
 const models = vi.hoisted(() => ({
-  CciList: { findOrBuild: vi.fn() },
+  CciList: { findOne: vi.fn(), build: vi.fn() },
   CciItem: { findAll: vi.fn(), upsert: vi.fn() },
   CciReference: { findAll: vi.fn(), create: vi.fn() },
   PolicyDocument: { findAll: vi.fn(), create: vi.fn() },
@@ -46,6 +46,7 @@ function buildCciList() {
     await new Promise((resolve) => setTimeout(resolve, 5));
     list.id = 42;
   });
+  list.update = vi.fn();
   return list;
 }
 
@@ -63,9 +64,8 @@ describe("importCciList", () => {
     vi.stubGlobal("logger", { error: vi.fn(), info: vi.fn() });
 
     list = buildCciList();
-    models.CciList.findOrBuild
-      .mockResolvedValueOnce([list, true])
-      .mockResolvedValueOnce([list, false]);
+    models.CciList.findOne.mockResolvedValue(null);
+    models.CciList.build.mockReturnValue(list);
     models.CciItem.findAll.mockResolvedValue([]);
     models.PolicyDocument.findAll.mockResolvedValue([]);
     models.CciReference.findAll.mockResolvedValue([]);
@@ -122,12 +122,11 @@ describe("importCciList", () => {
   });
 
   test("refuses an older list than the one already imported", async () => {
-    models.CciList.findOrBuild.mockReset();
-    models.CciList.findOrBuild.mockResolvedValueOnce([list, false]);
+    models.CciList.findOne.mockResolvedValue({ publishdate: "2026-01-01", importComplete: false });
 
     const result = await importCciList(xml, streamer);
 
-    expect(result).toEqual({ success: false, error: "Newer CCIList already imported." });
+    expect(result).toEqual({ success: false, error: CCI_LIST_ALREADY_IMPORTED });
     expect(list.save).not.toHaveBeenCalled();
   });
 });
