@@ -316,6 +316,14 @@
                                 @click="removeMembers(entityUser.User.id)"
                                 >Remove</a
                               >
+                              <button
+                                v-if="editMemberList && entityType === 'Tier' && !entityUser.readOnly"
+                                type="button"
+                                class="pl-4 text-indigo-700 hover:text-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 dark:text-indigo-300 dark:hover:text-indigo-200"
+                                @click="propagating = entityUser"
+                              >
+                                Propagate<span class="sr-only"> the role of {{ entityUser.User.email }}</span>
+                              </button>
                             </td>
                           </tr>
                         </tbody>
@@ -333,6 +341,18 @@
                   Back to {{ pluralCommon }}
                 </button>
               </div>
+              <PropagateRoleDialog
+                v-if="propagating"
+                :show="true"
+                :tier-id="entityId"
+                :company-name="nameProp"
+                :user-id="propagating.UserId"
+                :member-name="`${propagating.User.firstName} ${propagating.User.lastName}`"
+                :roles="Roles"
+                :is-admin="user.UserRole.name === 'Admin'"
+                @close="propagating = null"
+                @propagated="reloadMembers"
+              />
             </DialogPanel>
           </TransitionChild>
         </div>
@@ -524,6 +544,7 @@ function updateSelected(userId) {
   selected = Roles.value[Roles.value.findIndex((o) => o.id === userId)];
 }
 const roleName = (roleId) => Roles.value.find((role) => role.id === roleId)?.name;
+const propagating = ref(null);
 
 /// /// Alert
 function setAlertTimeout() {
