@@ -435,6 +435,25 @@ describe("a run", () => {
     expect(await entriesFor(tree.top, tree.memberId)).toHaveLength(1);
   });
 
+  test("still runs when a target is renamed after the preview", async () => {
+    const tree = await threeLevels();
+    const second = await db.addBoundaryTo(tree.top, false);
+    await db.Boundary.update({ name: "A first" }, { where: { id: tree.boundaries.top } });
+    await db.Boundary.update({ name: "B second" }, { where: { id: second } });
+    const { planId } = await preview(tree.admin, tree.top, tree.memberId);
+    await db.Boundary.update({ name: "Z last" }, { where: { id: tree.boundaries.top } });
+    const fresh = await preview(tree.admin, tree.top, tree.memberId);
+
+    const result = await send("run", tree.admin, tree.top, tree.memberId, { planId });
+
+    expect(fresh.groups[0].boundaries.map((boundary) => boundary.id)).toEqual([
+      second,
+      tree.boundaries.top,
+    ]);
+    expect(result).toEqual(fresh);
+    expect(await boundaryRole(tree.boundaries.top, tree.memberId)).toBe(EDITOR);
+  });
+
   test("refuses when a target was added after the preview and writes nothing", async () => {
     const tree = await threeLevels();
     const { planId } = await preview(tree.admin, tree.top, tree.memberId);

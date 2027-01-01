@@ -101,7 +101,8 @@ function countOutcomes(groups: PropagationGroup[]) {
 function planIdOf(TierRoleId: MemberRoleId, roleToWrite: MemberRoleId, groups: PropagationGroup[]) {
   const writes = propagationTargets(groups)
     .filter((target) => target.outcome === "set")
-    .map(({ type, id, roleBefore }) => [type, id, roleBefore]);
+    .map(({ type, id, roleBefore }) => [type, id, roleBefore] as const)
+    .sort(([typeA, idA], [typeB, idB]) => typeA.localeCompare(typeB) || idA - idB);
   return createHash("sha256")
     .update(JSON.stringify([TierRoleId, roleToWrite, writes]))
     .digest("hex");
