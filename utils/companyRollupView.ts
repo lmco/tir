@@ -27,13 +27,15 @@ export type RollupState =
   | { kind: "loading" }
   | { kind: "loaded"; rollup: CompanyRollupView }
   | { kind: "noRole" }
-  | { kind: "failed" };
+  | { kind: "failed"; error: unknown };
 
 export type RowRollup =
   | { kind: "none" }
   | { kind: "loading" }
   | ({ kind: "counts" } & RowCounts)
   | { kind: "marker"; text: string };
+
+export const ROLLUP_FAILED = "The totals could not be loaded";
 
 const FORBIDDEN = 403;
 const NOT_INCLUDED: RowRollup = { kind: "marker", text: "No role, not included in totals" };
@@ -63,7 +65,7 @@ export async function fetchRollupState(
     return { kind: "loaded", rollup: readCompanyRollup(await request()) };
   } catch (error) {
     const { statusCode } = error as { statusCode?: number };
-    return { kind: statusCode === FORBIDDEN ? "noRole" : "failed" };
+    return statusCode === FORBIDDEN ? { kind: "noRole" } : { kind: "failed", error };
   }
 }
 

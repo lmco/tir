@@ -71,7 +71,7 @@ import inflection from "inflection";
 import ControlCounts from "~/components/ControlCounts.vue";
 import SummaryCounts from "~/components/SummaryCounts.vue";
 import { useAliasStore } from "~/stores/AliasStorage";
-import { coverageText, type RollupState } from "~/utils/companyRollupView";
+import { coverageText, ROLLUP_FAILED, type RollupState } from "~/utils/companyRollupView";
 import { controlTileItems, findingTileItems, severityTileItems, vulnTileItems } from "~/utils/countTiles";
 
 const props = defineProps<{ state: RollupState }>();
@@ -82,7 +82,7 @@ const GRID =
 const TILE =
   "border-t border-black/5 px-4 py-6 text-sm font-medium leading-6 text-gray-600 dark:border-white/5 dark:text-gray-400 sm:px-6 lg:px-8";
 const BAR = "animate-pulse rounded bg-gray-400/30 motion-reduce:animate-none";
-const FAILED_MESSAGE = "The totals could not be loaded. You can still use the list below.";
+const FAILED_MESSAGE = `${ROLLUP_FAILED}. You can still use the list below.`;
 
 const aliasStore = useAliasStore();
 const companyTerm = computed(() => aliasStore.CompanyAlias || "Company");

@@ -1308,10 +1308,11 @@ import { storeToRefs } from "pinia";
 import inflection from "inflection";
 import { DateTime } from "luxon";
 import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
+import { useAlertsStore } from "~/stores/AlertsStore";
 import { useAliasStore } from "~/stores/AliasStorage";
 import { useNotificationStore } from "~/stores/NotificationStore";
 import { compareInstantsUnreadableLast } from "~/utils/instantSort";
-import { mayOpenRow, rowRollup } from "~/utils/companyRollupView";
+import { mayOpenRow, ROLLUP_FAILED, rowRollup } from "~/utils/companyRollupView";
 import type { CompanyRollup } from "~/types/boundarySummary";
 const notificationStore = useNotificationStore();
 const MIGRATION_SUMMARY_TIMEOUT_MS = 15000;
@@ -1345,7 +1346,12 @@ pages.value.length = pagePosition(tierId.value) + 1;
 const companyDetails = {
   id: tierId,
 };
-const { rollupState, loadRollup } = useCompanyRollup(tierId, (id) => $fetch<CompanyRollup>(`/api/tiers/${id}/rollup`));
+const alertsStore = useAlertsStore();
+const { rollupState, loadRollup } = useCompanyRollup(
+  tierId,
+  (id) => $fetch<CompanyRollup>(`/api/tiers/${id}/rollup`),
+  (error) => alertsStore.reportError(ROLLUP_FAILED, error),
+);
 onMounted(loadRollup);
 
 const boundaryTerm = aliasStore.BoundaryAlias;

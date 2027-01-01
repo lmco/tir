@@ -126,7 +126,10 @@ describe("fetchRollupState", () => {
   });
 
   test.each([401, 404, 500, undefined])("%s is a failure", async (statusCode) => {
-    expect(await fetchRollupState(failing(statusCode))).toEqual({ kind: "failed" });
+    expect(await fetchRollupState(failing(statusCode))).toMatchObject({
+      kind: "failed",
+      error: { message: "refused" },
+    });
   });
 });
 
@@ -137,7 +140,7 @@ describe("rowRollup", () => {
 
     expect(rowRollup(noRole, loaded)).toEqual({ kind: "marker", text });
     expect(rowRollup(noRole, { kind: "loading" })).toEqual({ kind: "marker", text });
-    expect(rowRollup(noRole, { kind: "failed" })).toEqual({ kind: "marker", text });
+    expect(rowRollup(noRole, { kind: "failed", error: null })).toEqual({ kind: "marker", text });
     expect(rowRollup(noRole, { kind: "noRole" })).toEqual({ kind: "marker", text: "No role" });
   });
 
@@ -156,7 +159,9 @@ describe("rowRollup", () => {
   });
 
   test("a row with a role shows nothing when there are no totals", () => {
-    expect(rowRollup(row("Boundary", 10), { kind: "failed" })).toEqual({ kind: "none" });
+    expect(rowRollup(row("Boundary", 10), { kind: "failed", error: null })).toEqual({
+      kind: "none",
+    });
     expect(rowRollup(row("Boundary", 10), { kind: "noRole" })).toEqual({ kind: "none" });
   });
 

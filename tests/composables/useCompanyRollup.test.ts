@@ -1,5 +1,5 @@
-import { describe, expect, test } from "vitest";
-import { nextTick, ref } from "vue";
+import { describe, expect, test, vi } from "vitest";
+import { effectScope, nextTick, ref } from "vue";
 import { useCompanyRollup } from "~/composables/useCompanyRollup";
 import type { CompanyRollup } from "~/types/boundarySummary";
 
@@ -14,11 +14,16 @@ function setup(initial: number | null) {
     resolve: (rollup: CompanyRollup) => void;
     reject: (error: unknown) => void;
   }[] = [];
-  const { rollupState, loadRollup } = useCompanyRollup(
-    companyId,
-    (id) => new Promise((resolve, reject) => requests.push({ id, resolve, reject })),
-  );
-  return { companyId, requests, rollupState, loadRollup };
+  const reportFailure = vi.fn();
+  const scope = effectScope();
+  const { rollupState, loadRollup } = scope.run(() =>
+    useCompanyRollup(
+      companyId,
+      (id) => new Promise((resolve, reject) => requests.push({ id, resolve, reject })),
+      reportFailure,
+    ),
+  )!;
+  return { companyId, requests, rollupState, loadRollup, reportFailure, scope };
 }
 
 describe("useCompanyRollup", () => {
@@ -35,7 +40,7 @@ describe("useCompanyRollup", () => {
   });
 
   test("drops the response and the failure of a company left behind", async () => {
-    const { companyId, requests, rollupState, loadRollup } = setup(1);
+    const { companyId, requests, rollupState, loadRollup, reportFailure } = setup(1);
     loadRollup();
     companyId.value = 2;
     await nextTick();
@@ -51,6 +56,7 @@ describe("useCompanyRollup", () => {
     requests[2]!.resolve(rollupOf(3));
     await settled();
     expect(rollupState.value).toMatchObject({ kind: "loaded", rollup: { coverage: 3 } });
+    expect(reportFailure).not.toHaveBeenCalled();
   });
 
   test("stays hidden at the top level when a late response arrives", async () => {
@@ -65,17 +71,48 @@ describe("useCompanyRollup", () => {
     expect(requests).toHaveLength(1);
   });
 
-  test("a retry after a failure asks again", async () => {
-    const { requests, rollupState, loadRollup } = setup(1);
+  test("reports every failed attempt once and a retry that succeeds not at all", async () => {
+    const { requests, rollupState, loadRollup, reportFailure } = setup(1);
+    const down = Object.assign(new Error("down"), { statusCode: 500 });
+    const unreachable = new Error("fetch failed");
+
     loadRollup();
-    requests[0]!.reject(Object.assign(new Error("down"), { statusCode: 500 }));
+    requests[0]!.reject(down);
     await settled();
-    expect(rollupState.value).toEqual({ kind: "failed" });
+    expect(rollupState.value).toMatchObject({ kind: "failed" });
+    expect(reportFailure.mock.calls).toEqual([[down]]);
 
     loadRollup();
     expect(rollupState.value).toEqual({ kind: "loading" });
-    requests[1]!.resolve(rollupOf(1));
+    requests[1]!.reject(unreachable);
+    await settled();
+    expect(rollupState.value).toMatchObject({ kind: "failed" });
+    expect(reportFailure.mock.calls).toEqual([[down], [unreachable]]);
+
+    loadRollup();
+    requests[2]!.resolve(rollupOf(1));
     await settled();
     expect(rollupState.value).toMatchObject({ kind: "loaded" });
+    expect(reportFailure).toHaveBeenCalledTimes(2);
+  });
+
+  test("does not report a 403", async () => {
+    const { requests, rollupState, loadRollup, reportFailure } = setup(1);
+    loadRollup();
+    requests[0]!.reject(Object.assign(new Error("refused"), { statusCode: 403 }));
+    await settled();
+
+    expect(rollupState.value).toEqual({ kind: "noRole" });
+    expect(reportFailure).not.toHaveBeenCalled();
+  });
+
+  test("does not report a failure that arrives after the page is left", async () => {
+    const { requests, loadRollup, reportFailure, scope } = setup(1);
+    loadRollup();
+    scope.stop();
+    requests[0]!.reject(new Error("down"));
+    await settled();
+
+    expect(reportFailure).not.toHaveBeenCalled();
   });
 });
