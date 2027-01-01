@@ -18,7 +18,8 @@
       <p v-if="result.deviations.length === 0">
         No deviations. Every rule compared under this STIG has the same status and override state on both sides.
         <template v-if="countsDiffer">
-          The counts can differ when the two sides count a shared rule under different STIGs.
+          The counts can still differ: a rule may have a result on one side only, or the two sides may count a shared
+          rule under different STIGs.
         </template>
       </p>
       <CompareCappedRules
