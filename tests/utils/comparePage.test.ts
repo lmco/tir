@@ -236,7 +236,12 @@ describe("the STIGs on both sides", () => {
 });
 
 describe("a rule in the deviation list", () => {
-  const result = { status: "Open" as const, statusOverride: null, severityOverride: null };
+  const result = {
+    status: "Open" as const,
+    statusOverride: null,
+    severityOverride: null,
+    assessedInStig: true,
+  };
   const rule: ComparedRule = {
     groupId: "V-1",
     ruleId: "SV-1r1_rule",

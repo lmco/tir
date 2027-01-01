@@ -13,8 +13,18 @@ const deviation = (
   title: groupId,
   severity,
   groupMatch: null,
-  reference: { status: reference, statusOverride: null, severityOverride: null },
-  target: { status: target, statusOverride: null, severityOverride: "low" },
+  reference: {
+    status: reference,
+    statusOverride: null,
+    severityOverride: null,
+    assessedInStig: true,
+  },
+  target: {
+    status: target,
+    statusOverride: null,
+    severityOverride: "low",
+    assessedInStig: true,
+  },
 });
 
 const groupIds = (rules: ComparedRule[]) => rules.map(({ groupId }) => groupId);

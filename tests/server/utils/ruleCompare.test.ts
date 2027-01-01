@@ -18,7 +18,13 @@ const openResults = (rules: StigRule[], countsInStig = true): RuleResults =>
   new Map(
     rules.map(({ ruleId }) => [
       ruleId,
-      { status: "Open", statusOverride: null, severityOverride: null, countsInStig },
+      {
+        status: "Open",
+        statusOverride: null,
+        severityOverride: null,
+        assessedInStig: true,
+        countsInStig,
+      },
     ]),
   );
 const compare = (reference: StigRule[], target: StigRule[]) =>
@@ -122,6 +128,7 @@ describe("isDeviation", () => {
     status: "Open",
     statusOverride: null,
     severityOverride: null,
+    assessedInStig: true,
     ...fields,
   });
   const severity = (severityOverride: string) => result({ severityOverride });
@@ -136,6 +143,12 @@ describe("isDeviation", () => {
     ["another severity override", severity("low"), severity("high"), true],
     ["the same status override", status("Open"), status("Open"), false],
     ["another status override", status("NotAFinding"), status("Not_Applicable"), true],
+    [
+      "only the STIG the rule was assessed under",
+      result(),
+      result({ assessedInStig: false }),
+      false,
+    ],
     ["another kind of override on each side", status("Open"), severity("high"), true],
   ])("%s", (_, reference, target, expected) => {
     expect(isDeviation({ reference, target })).toBe(expected);

@@ -9,11 +9,13 @@
       {{ label }}
     </span>
     <NuxtLink
+      v-if="result.assessedInStig"
       :to="to"
       class="whitespace-nowrap rounded text-xs font-medium text-indigo-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400"
     >
       Open<span class="sr-only">{{ ` ${groupId} of ${boundaryName}` }}</span> in the {{ viewName }}
     </NuxtLink>
+    <span v-else class="text-xs text-gray-600 dark:text-gray-400">Assessed under another STIG</span>
   </div>
 </template>
 

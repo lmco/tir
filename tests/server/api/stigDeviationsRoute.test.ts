@@ -133,6 +133,7 @@ const plain = (status: FindingStatus): RuleResult => ({
   status,
   statusOverride: null,
   severityOverride: null,
+  assessedInStig: true,
 });
 
 describe("the rule deviations of a STIG on one release", () => {
@@ -473,7 +474,10 @@ describe("the rule deviations of a rule two STIGs share", () => {
 
     expect((await request(reference, agreeing, referenceLow.id)).deviations).toEqual([]);
     expect((await request(reference, differing, referenceLow.id)).deviations).toMatchObject([
-      { reference: plain("Open"), target: plain("NotAFinding") },
+      {
+        reference: plain("Open"),
+        target: { ...plain("NotAFinding"), assessedInStig: false },
+      },
     ]);
   });
 });

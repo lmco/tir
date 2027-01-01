@@ -51,6 +51,7 @@ type AssessedItem = {
   status: string;
   statusOverride: string | null;
   severityOverride: string | null;
+  "Assessment.StigId": number;
   "StigDatum.id": number;
   "StigDatum.rule_id": string;
 };
@@ -434,7 +435,7 @@ async function findAssessedItems(boundary: SummaryBoundary, stigIds: number[]) {
     include: [
       {
         model: Assessment,
-        attributes: [],
+        attributes: ["StigId"],
         required: true,
         where: { succeededByAssessmentId: { [Op.is]: null } },
         include: [
@@ -536,6 +537,7 @@ async function findRuleResults(boundary: SummaryBoundary, stigIds: number[]) {
         status,
         statusOverride,
         severityOverride,
+        assessedInStig: ruleItems.some((item) => item["Assessment.StigId"] === stigId),
         countsInStig: stigId === countingStig,
       });
       byStig.set(stigId, results);

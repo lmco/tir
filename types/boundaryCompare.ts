@@ -44,6 +44,7 @@ export type RuleResult = {
   status: FindingStatus;
   statusOverride: FindingStatus | null;
   severityOverride: string | null;
+  assessedInStig: boolean;
 };
 
 export type ComparedRule = {

@@ -100,6 +100,11 @@ function unmatchedRule(rule: StigRule, results: RuleResults): UnmatchedRule[] {
   return [{ ...rule, result: ruleResult(result) }];
 }
 
-function ruleResult({ status, statusOverride, severityOverride }: CountedResult): RuleResult {
-  return { status, statusOverride, severityOverride };
+function ruleResult({
+  status,
+  statusOverride,
+  severityOverride,
+  assessedInStig,
+}: CountedResult): RuleResult {
+  return { status, statusOverride, severityOverride, assessedInStig };
 }
