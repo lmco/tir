@@ -28,7 +28,7 @@
             <div>
               <a
                 class="cursor-pointer text-gray-400 hover:text-gray-300 dark:text-gray-200 dark:hover:text-gray-500"
-                @click="[(pages.length = 0), (tierId = null), updateList(tierId)]"
+                @click="openTopLevel"
               >
                 <HomeIcon class="size-5 shrink-0" aria-hidden="true" />
                 <span class="sr-only">Home</span>
@@ -42,12 +42,7 @@
               <a
                 :href="'#'"
                 class="ml-4 cursor-pointer text-sm font-medium text-gray-400 hover:text-gray-300 dark:text-gray-200 dark:hover:text-gray-500"
-                @click="
-                  [
-                    (pages.length = pagePosition(page.tierId) + 1),
-                    checkTier(page.tierId, page.name, page.parentId),
-                  ]
-                "
+                @click="checkTier(page.tierId, page.name, page.parentId)"
                 >{{ page.name }}</a
               >
             </div>
@@ -1550,9 +1545,22 @@ async function checkTier(id, companyName, parentId) {
       tierList.value.push(nextBoundary[i]);
     }
     uniqueCompany(id, companyName, parentId);
+    pages.value.length = pagePosition(id) + 1;
 
     if (id === tierId.value) loadRollup();
     tierId.value = id;
+  } catch (error) {
+    errorObject.value = error;
+    showErrorNotification.value = true;
+    setTimeout(() => (showErrorNotification.value = false), 6000);
+  }
+}
+
+async function openTopLevel() {
+  try {
+    await updateList(null);
+    pages.value.length = 0;
+    tierId.value = null;
   } catch (error) {
     errorObject.value = error;
     showErrorNotification.value = true;
