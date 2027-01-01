@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { createError, getCookie, getRequestHeader } from "h3";
-import type { Sequelize, Transaction } from "sequelize";
+import { DatabaseError, type Sequelize, type Transaction } from "sequelize";
 import { createMigrator } from "../../../db/umzug.js";
 import { UTC_ISO, openTestDatabase } from "../helpers/identityDb";
 
@@ -567,6 +567,38 @@ describe("detaching a supplemental STIG", () => {
     expect(await statusOf(detachBy(people.owner, deprecatedStig))).toBe(503);
     expect(await attachments()).toHaveLength(1);
   });
+
+  function failTheSystemLockWith(code: string) {
+    const findAll = models.System.findAll.bind(models.System);
+    const failure = new DatabaseError(Object.assign(new Error(`database error ${code}`), { code }));
+    vi.spyOn(models.System, "findAll").mockImplementation(((options: any) =>
+      options?.lock ? Promise.reject(failure) : findAll(options)) as any);
+    return failure;
+  }
+
+  test.each([
+    ["a deadlock", "40P01"],
+    ["a lock timeout", "55P03"],
+  ])(
+    "%s while locking the systems answers 409 with try again and writes nothing",
+    async (_name, code) => {
+      failTheSystemLockWith(code);
+
+      const refusal = await detachBy(people.owner, deprecatedStig).catch((error) => error);
+
+      expect(refusal).toMatchObject({ statusCode: 409 });
+      expect(refusal.statusMessage).toMatch(/Try again\.$/);
+      expect(await attachments()).toHaveLength(1);
+      expect(await auditEntries()).toEqual([]);
+    },
+  );
+
+  test("another database error while locking the systems is not turned into a 409", async () => {
+    const failure = failTheSystemLockWith("22P02");
+
+    await expect(detachBy(people.owner, deprecatedStig)).rejects.toBe(failure);
+    expect(await attachments()).toHaveLength(1);
+  });
 });
 
 describe.runIf(process.env.IDENTITY_TEST_POSTGRES_URL)(
@@ -682,7 +714,7 @@ describe.runIf(process.env.IDENTITY_TEST_POSTGRES_URL)(
       expect((await creating).BoundaryId).toBe(boundary.id);
     });
 
-    test("a deadlock with the detach answers 409 with try again and keeps the attachment", async () => {
+    test("a deadlock with the detach leaves no partial write, whichever side Postgres aborts", async () => {
       const other = await begin();
       await models.Stig_System.create(
         { StigId: secondDeprecatedStig.id, SystemId: system.id } as any,
@@ -693,13 +725,26 @@ describe.runIf(process.env.IDENTITY_TEST_POSTGRES_URL)(
       const creating = models.System.create(
         { name: "deadlock-host", BoundaryId: boundary.id } as any,
         { transaction: other },
+      ).then(
+        () => "created",
+        (error) => error.parent?.code ?? String(error),
       );
 
-      expect(await detached).toMatch(/^409 .*Try again\.$/);
-      await creating;
+      const otherOutcome = await creating;
       await other.rollback();
-      expect(await attachments()).toHaveLength(1);
-      expect((await auditEntries()).map((entry) => entry.action)).toEqual(["boundary.stig.attach"]);
+      const detachOutcome = await detached;
+      const actions = (await auditEntries()).map((entry) => entry.action);
+
+      if (otherOutcome === "created") {
+        expect(detachOutcome).toMatch(/^409 .*Try again\.$/);
+        expect(await attachments()).toHaveLength(1);
+        expect(actions).toEqual(["boundary.stig.attach"]);
+        return;
+      }
+      expect(otherOutcome).toBe("40P01");
+      expect(detachOutcome).toBe("detached");
+      expect(await attachments()).toEqual([]);
+      expect(actions).toEqual(["boundary.stig.attach", "boundary.stig.detach"]);
     });
   },
 );
