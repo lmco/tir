@@ -16,7 +16,10 @@
 
     <template v-else-if="result && open">
       <p v-if="result.deviations.length === 0">
-        No deviations. Every rule on both sides has the same status and override state.
+        No deviations. Every rule compared under this STIG has the same status and override state on both sides.
+        <template v-if="countsDiffer">
+          The counts can differ when the two sides count a shared rule under different STIGs.
+        </template>
       </p>
       <CompareCappedRules
         v-else
@@ -84,7 +87,7 @@
 <script setup lang="ts">
 import { useAlertsStore } from "~/stores/AlertsStore";
 import type { ComparedRule, StigRuleDeviations } from "~/types/boundaryCompare";
-import { hasRetitledMatch, ruleInBoundaryView, severityLabel } from "~/utils/comparePage";
+import { differingStatuses, hasRetitledMatch, ruleInBoundaryView, severityLabel } from "~/utils/comparePage";
 import { worstFirst } from "~/utils/ruleList";
 
 type ComparedSide = { id: number; name: string };
@@ -111,6 +114,12 @@ const sides = computed(() => {
     { key: "reference", label: "Reference", ...props.reference, stigId: reference.id, unmatched: onlyReference },
     { key: "target", label: "Target", ...props.target, stigId: target.id, unmatched: onlyTarget },
   ] as const;
+});
+
+const countsDiffer = computed(() => {
+  const { reference, target, onlyReference, onlyTarget } = result.value!;
+  const sameRules = onlyReference.length === 0 && onlyTarget.length === 0;
+  return sameRules && differingStatuses({ reference, target }).length > 0;
 });
 
 const ruleIdOn = (rule: ComparedRule, side: "reference" | "target") =>

@@ -328,7 +328,7 @@ describe("the rule deviations of a STIG on one release", () => {
   }, 60_000);
 });
 
-test("a rule without an assessment row is left out of the list as it is of the counts", async () => {
+test("a rule without a result row on one side is left out, as the boundary STIG view leaves it out of its counts", async () => {
   const stig = await db.addStig("Partial", { stigid: "PARTIAL_STIG" });
   const rated = await db.addRule(stig, "low");
   const rowless = await db.addRule(stig, "low");
@@ -479,6 +479,20 @@ describe("the rule deviations of a rule two STIGs share", () => {
         target: { ...plain("NotAFinding"), assessedInStig: false },
       },
     ]);
+
+    const other = await request(reference, differing, referenceHigh.id);
+    expect([other.deviations, other.onlyReference, other.onlyTarget]).toEqual([[], [], []]);
+    const { stigCoverage } = await compareBoundaries(reference, differing);
+    expect(stigCoverage.both).toMatchObject([
+      { reference: { id: referenceLow.id }, deviations: 1 },
+      { reference: { id: referenceHigh.id }, deviations: 0 },
+    ]);
+    expect(stigCoverage.both.reduce((sum, pair) => sum + pair.deviations, 0)).toBe(1);
+
+    expect((await request(differing, reference, targetLow.id)).deviations).toMatchObject([
+      { reference: plain("NotAFinding"), target: { ...plain("Open"), assessedInStig: false } },
+    ]);
+    expect((await request(differing, reference, targetHigh.id)).deviations).toEqual([]);
   });
 });
 

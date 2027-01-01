@@ -100,7 +100,21 @@ describe("compareRules with a rule another STIG counts", () => {
     expect(compareRules({ reference: [], target: shared }, results).onlyTarget).toEqual([]);
   });
 
-  test("keeps both results when one side counts it here", () => {
+  test("leaves it out when only the target counts it here", () => {
+    const results = { reference: openResults(shared, false), target: openResults(shared) };
+    expect(compareRules({ reference: shared, target: shared }, results).compared).toEqual([]);
+  });
+
+  test("follows the target when the reference has no result", () => {
+    const rules = { reference: shared, target: shared };
+    const compared = (countsInStig: boolean) =>
+      compareRules(rules, { reference: new Map(), target: openResults(shared, countsInStig) })
+        .compared;
+    expect(compared(true)).toMatchObject([{ reference: null, target: { status: "Open" } }]);
+    expect(compared(false)).toEqual([]);
+  });
+
+  test("keeps both results when the reference counts it here", () => {
     const results = { reference: openResults(shared), target: openResults(shared, false) };
     expect(compareRules({ reference: shared, target: shared }, results).compared).toMatchObject([
       { reference: { status: "Open" }, target: { status: "Open" } },

@@ -100,7 +100,7 @@ export function stigVersion(stig: ComparedStig) {
   return `V${stig.version}R${stig.release}`;
 }
 
-export function differingStatuses(pair: StigPair) {
+export function differingStatuses(pair: Pick<StigPair, "reference" | "target">) {
   return FINDING_STATUSES.filter(
     (status) => pair.reference.findings[status] !== pair.target.findings[status],
   );

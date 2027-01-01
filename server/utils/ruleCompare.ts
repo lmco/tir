@@ -82,7 +82,7 @@ function onlyRuleOfEachGroup(rules: StigRule[]) {
 function compareRulePair(pair: RulePair, results: Sided<RuleResults>): PairedRule[] {
   const reference = results.reference.get(pair.reference.ruleId);
   const target = results.target.get(pair.target.ruleId);
-  if (!reference?.countsInStig && !target?.countsInStig) return [];
+  if (!(reference ?? target)?.countsInStig) return [];
   const { ruleId, title, severity } = pair.target;
   return [
     {
