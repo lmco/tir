@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getCompanyRollup, requireRoleOnCompanyOrAdmin } from "~/server/utils/companyRollup";
+import { getCompanyRollup } from "~/server/utils/companyRollup";
 import { parseOrThrow } from "~/server/utils/apiValidation";
 import { TierIdSchema } from "~/server/utils/validation/fields";
 
@@ -11,7 +11,5 @@ export default defineEventHandler(async (event) => {
     root: "params",
   });
 
-  const userId = await requireRoleOnCompanyOrAdmin(event, tierId);
-
-  return getCompanyRollup(event, userId, tierId);
+  return await getCompanyRollup(event, tierId);
 });

@@ -140,9 +140,15 @@ describe("GET /api/tiers/:tierId/rollup", () => {
     const result = await rollupOf(acme, await acmeMember([1, 2, 3, 4, 5, 6, 7]));
 
     expect(result.company).toEqual({ id: acme, name: "Acme" });
-    expect(result.coverage).toEqual({ boundariesCovered: 7, boundariesTotal: 7 });
+    expect(result.coverage).toEqual({
+      boundariesCovered: 7,
+      boundariesTotal: 7,
+      companiesTotal: 1,
+    });
     expect(result.boundaries.map((row) => row.id)).toEqual(acmeIds(1, 2, 3, 4, 5, 6, 7));
     expect(result.boundariesWithoutRole).toEqual([]);
+    expect(result.childCompanies).toEqual([]);
+    expect(result.childCompaniesWithoutRole).toEqual([]);
     expect(result.sumOfBoundaries).toEqual({
       systemCount: 7,
       totalCounts: { ...noFindings, Open: 7, NotAFinding: 8 },
@@ -171,7 +177,11 @@ describe("GET /api/tiers/:tierId/rollup", () => {
   test("totals 4 of 7 boundaries and names the other 3 without numbers", async () => {
     const result = await rollupOf(acme, await acmeMember([1, 3, 5, 7]));
 
-    expect(result.coverage).toEqual({ boundariesCovered: 4, boundariesTotal: 7 });
+    expect(result.coverage).toEqual({
+      boundariesCovered: 4,
+      boundariesTotal: 7,
+      companiesTotal: 1,
+    });
     expect(result.boundaries.map((row) => row.id)).toEqual(acmeIds(1, 3, 5, 7));
     expect(result.boundariesWithoutRole).toEqual(acmeNamed(2, 4, 6));
     expect(result.sumOfBoundaries).toEqual(sumOfRows(result));
@@ -212,7 +222,11 @@ describe("GET /api/tiers/:tierId/rollup", () => {
   test("names every boundary with zero totals for a company member without boundary roles", async () => {
     const result = await rollupOf(acme, await acmeMember([]));
 
-    expect(result.coverage).toEqual({ boundariesCovered: 0, boundariesTotal: 7 });
+    expect(result.coverage).toEqual({
+      boundariesCovered: 0,
+      boundariesTotal: 7,
+      companiesTotal: 1,
+    });
     expect(result.boundaries).toEqual([]);
     expect(result.boundariesWithoutRole).toEqual(acmeNamed(1, 2, 3, 4, 5, 6, 7));
     expect(result.sumOfBoundaries.systemCount).toBe(0);
@@ -220,25 +234,24 @@ describe("GET /api/tiers/:tierId/rollup", () => {
     expect(result.uniqueAcrossBoundaries.uniqueCounts).toEqual(noFindings);
   });
 
-  test("gives a global Admin without a role names and no numbers", async () => {
-    const admin = await db.addUser(ADMIN);
-
-    const result = await rollupOf(acme, admin);
-
-    expect(result.coverage).toEqual({ boundariesCovered: 0, boundariesTotal: 7 });
-    expect(result.boundaries).toEqual([]);
-    expect(result.boundariesWithoutRole).toEqual(acmeNamed(1, 2, 3, 4, 5, 6, 7));
-    expect(result.sumOfBoundaries.totalCounts).toEqual(noFindings);
+  test("refuses a global Admin without a role like any other caller", async () => {
+    await expect(rollupOf(acme, await db.addUser(ADMIN))).rejects.toMatchObject({
+      statusCode: 403,
+      data: { code: "FORBIDDEN", message: "A role on this company is required." },
+    });
   });
 
-  test("counts a boundary a global Admin holds a role on", async () => {
-    const admin = await db.addUser(ADMIN);
-    await db.joinBoundary(acmeBoundaries[3]!.id, admin, OWNER);
+  test("counts a boundary a global Admin holds a role on in a company they belong to", async () => {
+    const admin = await acmeMember([4], ADMIN);
 
     const result = await rollupOf(acme, admin);
 
     expect(result.boundaries.map((row) => row.id)).toEqual(acmeIds(4));
-    expect(result.coverage).toEqual({ boundariesCovered: 1, boundariesTotal: 7 });
+    expect(result.coverage).toEqual({
+      boundariesCovered: 1,
+      boundariesTotal: 7,
+      companiesTotal: 1,
+    });
   });
 
   test("counts the boundaries a company role reaches through inheritance", async () => {
@@ -248,7 +261,11 @@ describe("GET /api/tiers/:tierId/rollup", () => {
 
     expect(result.boundaries.map((row) => row.id).sort()).toEqual([...inheriting.on].sort());
     expect(result.boundariesWithoutRole.map((row) => row.id)).toEqual([inheriting.off]);
-    expect(result.coverage).toEqual({ boundariesCovered: 2, boundariesTotal: 3 });
+    expect(result.coverage).toEqual({
+      boundariesCovered: 2,
+      boundariesTotal: 3,
+      companiesTotal: 1,
+    });
     expect(result.sumOfBoundaries.systemCount).toBe(2);
   });
 
@@ -257,7 +274,7 @@ describe("GET /api/tiers/:tierId/rollup", () => {
 
     await expect(rollupOf(acme, outsider)).rejects.toMatchObject({
       statusCode: 403,
-      data: { code: "FORBIDDEN", message: `A role on company ${acme} is required.` },
+      data: { code: "FORBIDDEN", message: "A role on this company is required." },
     });
   });
 
@@ -268,18 +285,30 @@ describe("GET /api/tiers/:tierId/rollup", () => {
     await expect(rollupOf(acme, boundaryOnly)).rejects.toMatchObject({ statusCode: 403 });
   });
 
-  test("refuses a company that does not exist the same way as one without a role", async () => {
-    await expect(rollupOf(999999, await db.addUser())).rejects.toMatchObject({
-      statusCode: 403,
-      data: { message: "A role on company 999999 is required." },
-    });
-  });
+  test("refuses a company that does not exist exactly as one without a role, also for an Admin", async () => {
+    const refusalOf = (tierId: number, as: number) =>
+      rollupOf(tierId, as).catch((error) => ({
+        statusCode: error.statusCode,
+        ...error.data,
+        requestId: undefined,
+      }));
+    const outsider = await db.addUser();
+    const admin = await db.addUser(ADMIN);
 
-  test("answers 404 to a global Admin for a company that does not exist", async () => {
-    await expect(rollupOf(999999, await db.addUser(ADMIN))).rejects.toMatchObject({
-      statusCode: 404,
-      data: { code: "NOT_FOUND" },
-    });
+    const refusals = [
+      await refusalOf(999999, outsider),
+      await refusalOf(acme, outsider),
+      await refusalOf(999999, admin),
+    ];
+
+    expect(refusals).toEqual(
+      Array(3).fill({
+        statusCode: 403,
+        code: "FORBIDDEN",
+        message: "A role on this company is required.",
+        requestId: undefined,
+      }),
+    );
   });
 
   test.each(["abc", "0", "-2", "2147483648"])(
