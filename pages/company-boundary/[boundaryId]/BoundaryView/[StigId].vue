@@ -437,6 +437,18 @@ const stigBoundary = {
   StigId: route.params.StigId,
   BoundaryId: route.params.boundaryId,
 };
+if (route.query.rule) {
+  const { data: boundaries, error: boundariesError } = await useFetch("/api/boundaries", {
+    key: "linkedRuleBoundaries",
+  });
+  const linkedBoundary = boundaries.value?.find(({ id }) => id === Number(route.params.boundaryId));
+  store.$patch({ BoundaryName: linkedBoundary?.name ?? "", selectedFilterStore: [] });
+  onMounted(() => {
+    if (boundariesError.value) {
+      useAlertsStore().reportError("Could not load the boundary name", boundariesError.value);
+    }
+  });
+}
 // let evaluation;
 
 const { data: evaluation, error: queryError } = await useFetch("/api/evaluation/getSummary", {

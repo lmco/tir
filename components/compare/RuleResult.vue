@@ -11,7 +11,6 @@
     <NuxtLink
       :to="to"
       class="whitespace-nowrap rounded text-xs font-medium text-indigo-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400"
-      @click="prepareBoundaryView"
     >
       Open<span class="sr-only">{{ ` ${groupId} of ${boundaryName}` }}</span> in the {{ viewName }}
     </NuxtLink>
@@ -21,19 +20,12 @@
 <script setup lang="ts">
 import type { RuleResult } from "~/types/boundaryCompare";
 import { overrideLabels, type ruleInBoundaryView } from "~/utils/comparePage";
-import { useIdStorageStore } from "~~/stores/IdStorage";
 
-const props = defineProps<{
+defineProps<{
   result: RuleResult;
   to: ReturnType<typeof ruleInBoundaryView>;
   groupId: string;
   boundaryName: string;
   viewName: string;
 }>();
-
-const idStorage = useIdStorageStore();
-
-function prepareBoundaryView() {
-  idStorage.$patch({ BoundaryName: props.boundaryName, selectedFilterStore: [] });
-}
 </script>
