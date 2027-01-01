@@ -1438,7 +1438,7 @@ const mayOpenMembers = (item: { myRoleId?: number | null }) =>
   currentUser.value?.UserRole?.name === "Admin" || Boolean(item.myRoleId);
 
 const mayOpen = (item) =>
-  mayOpenRow(item, {
+  mayOpenRow(item, rollupState.value, {
     isAdmin: currentUser.value?.UserRole?.name === "Admin",
     atTopLevel: tierId.value === null,
   });

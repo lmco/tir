@@ -69,16 +69,19 @@ export async function fetchRollupState(
   }
 }
 
+function holdsRole(row: ExplorerRow, state: RollupState) {
+  return state.kind === "loaded" ? rowKey(row) in state.rollup.rows : Boolean(row.myRoleId);
+}
+
 export function rowRollup(row: ExplorerRow, state: RollupState): RowRollup {
   if (state.kind === "hidden") return { kind: "none" };
   if (state.kind === "noRole") {
     return row.myRoleId ? { kind: "none" } : { kind: "marker", text: "No role" };
   }
-  if (!row.myRoleId) return NOT_INCLUDED;
+  if (!holdsRole(row, state)) return NOT_INCLUDED;
   if (state.kind === "loading") return { kind: "loading" };
   if (state.kind === "failed") return { kind: "none" };
-  const included = state.rollup.rows[rowKey(row)];
-  return included ? { kind: "counts", ...included } : NOT_INCLUDED;
+  return { kind: "counts", ...state.rollup.rows[rowKey(row)]! };
 }
 
 export type RowCountGroup = {
@@ -107,8 +110,12 @@ export function spokenCounts({ total, parts }: RowCountGroup) {
 }
 
 /** Companies without a role stay open to an Admin, who manages them, and at the top level. */
-export function mayOpenRow(row: ExplorerRow, viewer: { isAdmin: boolean; atTopLevel: boolean }) {
-  if (row.myRoleId) return true;
+export function mayOpenRow(
+  row: ExplorerRow,
+  state: RollupState,
+  viewer: { isAdmin: boolean; atTopLevel: boolean },
+) {
+  if (holdsRole(row, state)) return true;
   return row.type === "Company" && (viewer.isAdmin || viewer.atTopLevel);
 }
 

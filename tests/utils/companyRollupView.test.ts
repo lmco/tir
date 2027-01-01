@@ -158,6 +158,13 @@ describe("rowRollup", () => {
     });
   });
 
+  test("a row whose role is newer than the list has its counts", () => {
+    expect(rowRollup(row("Boundary", 10, null), loaded)).toMatchObject({
+      kind: "counts",
+      counts: { systemCount: 1 },
+    });
+  });
+
   test("a row with a role shows nothing when there are no totals", () => {
     expect(rowRollup(row("Boundary", 10), { kind: "failed", error: null })).toEqual({
       kind: "none",
@@ -207,24 +214,45 @@ describe("rowCountGroups", () => {
 describe("mayOpenRow", () => {
   const user = { isAdmin: false, atTopLevel: false };
   const admin = { isAdmin: true, atTopLevel: false };
+  const loading: RollupState = { kind: "loading" };
 
   test("a row with a role opens", () => {
-    expect(mayOpenRow(row("Boundary", 10), user)).toBe(true);
-    expect(mayOpenRow(row("Company", 5), user)).toBe(true);
+    expect(mayOpenRow(row("Boundary", 10), loading, user)).toBe(true);
+    expect(mayOpenRow(row("Company", 5), loading, user)).toBe(true);
   });
 
   test("a boundary without a role opens for nobody", () => {
-    expect(mayOpenRow(row("Boundary", 12, null), user)).toBe(false);
-    expect(mayOpenRow(row("Boundary", 12, null), admin)).toBe(false);
+    expect(mayOpenRow(row("Boundary", 12, null), loading, user)).toBe(false);
+    expect(mayOpenRow(row("Boundary", 12, null), loading, admin)).toBe(false);
   });
 
   test("a child company without a role opens only for an Admin", () => {
-    expect(mayOpenRow(row("Company", 5, null), user)).toBe(false);
-    expect(mayOpenRow(row("Company", 5, null), admin)).toBe(true);
+    expect(mayOpenRow(row("Company", 5, null), loading, user)).toBe(false);
+    expect(mayOpenRow(row("Company", 5, null), loading, admin)).toBe(true);
   });
 
   test("a company at the top level opens for everyone", () => {
-    expect(mayOpenRow(row("Company", 5, null), { isAdmin: false, atTopLevel: true })).toBe(true);
+    expect(
+      mayOpenRow(row("Company", 5, null), { kind: "hidden" }, { isAdmin: false, atTopLevel: true }),
+    ).toBe(true);
+  });
+
+  test("loaded totals decide over the role in the list", () => {
+    const roleGained = row("Boundary", 10, null);
+    const roleLost = row("Boundary", 12);
+
+    expect(mayOpenRow(roleGained, loaded, user)).toBe(true);
+    expect(mayOpenRow(roleLost, loaded, user)).toBe(false);
+    expect(mayOpenRow(roleLost, loaded, admin)).toBe(false);
+    expect(mayOpenRow(row("Company", 20), loaded, user)).toBe(false);
+    expect(mayOpenRow(row("Company", 20), loaded, admin)).toBe(true);
+  });
+
+  test("without totals the role in the list decides", () => {
+    for (const state of [{ kind: "noRole" }, { kind: "failed", error: null }] as RollupState[]) {
+      expect(mayOpenRow(row("Boundary", 12), state, user)).toBe(true);
+      expect(mayOpenRow(row("Boundary", 10, null), state, user)).toBe(false);
+    }
   });
 });
 
