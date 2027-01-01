@@ -49,7 +49,7 @@
           </li>
         </ol>
       </nav>
-      <CompanyRollupHeader :state="rollupState" @retry="loadRollup" />
+      <CompanyRollupHeader :state="rollupState" @retry="retryRollup" />
       <div class="flex justify-between">
         <div class="flex items-center py-2 text-sm font-semibold text-gray-700 dark:text-white">
           <div class="flex items-center pl-0">
@@ -1556,6 +1556,16 @@ async function checkTier(id, companyName, parentId) {
   }
 }
 
+async function retryRollup() {
+  try {
+    await updateList(tierId.value);
+  } catch (error) {
+    errorObject.value = error;
+    showErrorNotification.value = true;
+    setTimeout(() => (showErrorNotification.value = false), 6000);
+  }
+}
+
 async function openTopLevel() {
   try {
     await updateList(null);
@@ -1635,6 +1645,7 @@ async function viewBoundary(boundary) {
 }
 
 async function updateList(id) {
+  const refreshesShownCompany = id === tierId.value;
   const nextCompany = await $fetch("/api/tiers/list", {
     method: "POST",
     body: { parentId: id },
@@ -1644,6 +1655,7 @@ async function updateList(id) {
     method: "POST",
     body: { TierId: id },
   });
+  if (refreshesShownCompany && id !== tierId.value) return;
   tierList.value.length = 0;
   for (let i = 0; i < nextCompany.length; i++) {
     nextCompany[i].type = "Company";
