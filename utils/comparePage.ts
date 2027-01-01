@@ -1,12 +1,15 @@
 import type {
+  ComparedRule,
   ComparedStig,
   ControlFamilyPosture,
   ControlPosture,
   FindingStatus,
   PairedStig,
+  RuleResult,
   StigPair,
 } from "~/types/boundaryCompare";
 import type { ControlStatus } from "~/types/controlFindings";
+import { stigSeverityToCat } from "~/utils/stig";
 
 export type CompareSelection = {
   reference: number | null;
@@ -107,13 +110,40 @@ export function stigPairRows(pairs: StigPair[], differencesOnly: boolean) {
   return pairs.flatMap((pair): StigPairRow[] => {
     const differing = differingStatuses(pair);
     const versionsDiffer = stigVersion(pair.reference) !== stigVersion(pair.target);
-    if (differencesOnly && differing.length === 0 && !versionsDiffer) return [];
+    const differs = differing.length > 0 || versionsDiffer || pair.deviations > 0;
+    if (differencesOnly && !differs) return [];
     return [{ ...pair, differingStatuses: differing, versionsDiffer }];
   });
 }
 
 export function hasAssessedRules(stig: PairedStig) {
   return FINDING_STATUSES.some((status) => stig.findings[status] > 0);
+}
+
+export function deviationCount(count: number) {
+  return `${count} rule ${count === 1 ? "deviation" : "deviations"}`;
+}
+
+export function severityLabel(severity: string) {
+  return stigSeverityToCat(severity) || "Unknown severity";
+}
+
+export function overrideLabels({ statusOverride, severityOverride }: RuleResult) {
+  return [
+    ...(statusOverride ? [`Status override: ${statusLabel(statusOverride)}`] : []),
+    ...(severityOverride ? [`Severity override: ${severityLabel(severityOverride)}`] : []),
+  ];
+}
+
+export function hasRetitledMatch({ title, groupMatch }: ComparedRule) {
+  return groupMatch !== null && groupMatch.title.trim() !== title.trim();
+}
+
+export function ruleInBoundaryView(boundaryId: number, stigId: number, ruleId: string) {
+  return {
+    path: `/company-boundary/${boundaryId}/BoundaryView/${stigId}`,
+    query: { rule: ruleId },
+  };
 }
 
 const STATUS_LABELS: Record<ControlStatus | FindingStatus, string> = {

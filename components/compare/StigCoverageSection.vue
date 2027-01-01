@@ -39,7 +39,7 @@
         v-else-if="rows.length === 0"
         class="mt-2 rounded-md bg-gray-100 p-4 text-sm text-gray-700 dark:bg-gray-900 dark:text-gray-300"
       >
-        Every STIG on both sides has the same release and counts.
+        Every STIG on both sides has the same release and counts, and no rule deviates.
       </p>
       <div
         v-else
@@ -79,6 +79,20 @@
                     The rule sets differ, so the counts do not match rule for rule.
                   </span>
                 </template>
+                <button
+                  type="button"
+                  class="mt-1 flex items-center gap-x-1 rounded text-left text-sm font-medium text-indigo-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400"
+                  :aria-expanded="expanded.has(row.reference.id)"
+                  :aria-controls="`stig-rules-${row.reference.id}`"
+                  @click="toggle(row.reference.id)"
+                >
+                  <ChevronRightIcon
+                    :class="['size-4 shrink-0 transition-transform', { 'rotate-90': expanded.has(row.reference.id) }]"
+                    aria-hidden="true"
+                  />
+                  {{ deviationCount(row.deviations) }}
+                  <span class="sr-only">for {{ row.reference.title }}</span>
+                </button>
               </th>
               <td class="whitespace-nowrap px-3 py-2 text-sm text-gray-800 dark:text-gray-200">
                 <span class="block text-xs text-gray-500 dark:text-gray-400">{{ side.label }}</span>
@@ -99,6 +113,18 @@
                 <span v-if="row.differingStatuses.includes(status)" class="sr-only">, differs</span>
               </td>
             </tr>
+            <tr v-show="expanded.has(row.reference.id)" :id="`stig-rules-${row.reference.id}`">
+              <td :colspan="2 + FINDING_STATUSES.length" class="px-2 pb-4">
+                <CompareRuleDeviations
+                  v-if="opened.has(row.reference.id)"
+                  :reference="{ id: referenceId, name: referenceName }"
+                  :target="{ id: targetId, name: targetName }"
+                  :stig-id="row.reference.id"
+                  :title="row.reference.title"
+                  :boundary-term="boundaryTerm"
+                />
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -107,12 +133,15 @@
 </template>
 
 <script setup lang="ts">
+import { ChevronRightIcon } from "@heroicons/vue/20/solid";
 import inflection from "inflection";
 import type { StigCoverage } from "~/types/boundaryCompare";
-import { FINDING_STATUSES, hasAssessedRules, stigPairRows, stigVersion } from "~/utils/comparePage";
+import { deviationCount, FINDING_STATUSES, hasAssessedRules, stigPairRows, stigVersion } from "~/utils/comparePage";
 
 const props = defineProps<{
   coverage: StigCoverage;
+  referenceId: number;
+  targetId: number;
   referenceName: string;
   targetName: string;
   boundaryTerm: string;
@@ -133,6 +162,14 @@ const onlyLists = computed(() => [
   { title: "Only on the reference", name: props.referenceName, stigs: props.coverage.onlyReference },
   { title: "Only on the target", name: props.targetName, stigs: props.coverage.onlyTarget },
 ]);
+
+const expanded = reactive(new Set<number>());
+const opened = reactive(new Set<number>());
+const toggle = (stigId: number) => {
+  if (expanded.delete(stigId)) return;
+  expanded.add(stigId);
+  opened.add(stigId);
+};
 
 const rows = computed(() => stigPairRows(props.coverage.both, props.differencesOnly));
 const differingCount = computed(() => stigPairRows(props.coverage.both, true).length);

@@ -3,18 +3,24 @@ import {
   compareProblem,
   compareQuery,
   countDifferences,
+  deviationCount,
   differingStatuses,
   familyRows,
   hasAssessedRules,
+  hasRetitledMatch,
   isComparable,
   isSameBoundary,
+  overrideLabels,
   readCompareQuery,
+  ruleInBoundaryView,
+  severityLabel,
   statusLabel,
   stigPairRows,
   stigVersion,
   swapSides,
 } from "../../utils/comparePage";
 import type {
+  ComparedRule,
   ControlFamilyPosture,
   ControlPosture,
   PairedStig,
@@ -168,7 +174,11 @@ const pairedStig = (
   findings: { Open: 0, NotAFinding: 0, Not_Reviewed: 0, Not_Applicable: 0, ...findings },
 });
 
-const pair = (reference: PairedStig, target: PairedStig): StigPair => ({ reference, target });
+const pair = (reference: PairedStig, target: PairedStig, deviations = 0): StigPair => ({
+  reference,
+  target,
+  deviations,
+});
 
 const pairs = [
   pair(pairedStig("Apache", "2", { Open: 2 }), pairedStig("Apache", "2", { Open: 2 })),
@@ -209,6 +219,11 @@ describe("the STIGs on both sides", () => {
     ]);
   });
 
+  test("differences only keeps a pair with equal counts and a rule deviation", () => {
+    const equalCounts = pair(pairedStig("Nginx", "1"), pairedStig("Nginx", "1"), 2);
+    expect(stigPairRows([equalCounts], true)).toHaveLength(1);
+  });
+
   test("a side with every count at zero has no assessed rules", () => {
     expect(hasAssessedRules(pairs[2].reference)).toBe(false);
     expect(hasAssessedRules(pairs[2].target)).toBe(true);
@@ -216,6 +231,61 @@ describe("the STIGs on both sides", () => {
 
   test("write the version and release as V and R", () => {
     expect(stigVersion(pairs[1].target)).toBe("V2R1");
+  });
+});
+
+describe("a rule in the deviation list", () => {
+  const result = { status: "Open" as const, statusOverride: null, severityOverride: null };
+  const rule: ComparedRule = {
+    groupId: "V-1",
+    ruleId: "SV-1r1_rule",
+    title: "No rsh-server",
+    severity: "high",
+    groupMatch: null,
+    reference: result,
+    target: result,
+  };
+
+  test("counts one deviation and several", () => {
+    expect([0, 1, 2].map(deviationCount)).toEqual([
+      "0 rule deviations",
+      "1 rule deviation",
+      "2 rule deviations",
+    ]);
+  });
+
+  test("names each override of a side with its value", () => {
+    expect(overrideLabels(result)).toEqual([]);
+    expect(
+      overrideLabels({ ...result, statusOverride: "NotAFinding", severityOverride: "low" }),
+    ).toEqual(["Status override: Not a Finding", "Severity override: CAT III"]);
+  });
+
+  test("names the severity of a rule as its category", () => {
+    expect(["high", "medium", "low", "unknown", ""].map(severityLabel)).toEqual([
+      "CAT I",
+      "CAT II",
+      "CAT III",
+      "Unknown severity",
+      "Unknown severity",
+    ]);
+  });
+
+  test("is retitled only when a group id match has another title", () => {
+    const matchedTo = (title: string) => ({
+      ...rule,
+      groupMatch: { ruleId: "SV-1r2_rule", title, severity: "high" },
+    });
+    expect(hasRetitledMatch(rule)).toBe(false);
+    expect(hasRetitledMatch(matchedTo("No rsh-server "))).toBe(false);
+    expect(hasRetitledMatch(matchedTo("No EPEL packages"))).toBe(true);
+  });
+
+  test("links to the rule in the boundary view", () => {
+    expect(ruleInBoundaryView(4, 9, "SV-1r1_rule")).toEqual({
+      path: "/company-boundary/4/BoundaryView/9",
+      query: { rule: "SV-1r1_rule" },
+    });
   });
 });
 

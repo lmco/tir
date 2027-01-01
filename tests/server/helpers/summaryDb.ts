@@ -221,7 +221,11 @@ async function migrateAndSeed(sequelize: Sequelize) {
     return stig;
   };
 
-  const addRule = async (stig: InstanceType<typeof Stig>, severity: string) => {
+  const addRule = async (
+    stig: InstanceType<typeof Stig>,
+    severity: string,
+    fields: Record<string, unknown> = {},
+  ) => {
     const n = next();
     const rule = await StigData.create({
       vuln_num: `V-${n}`,
@@ -242,6 +246,7 @@ async function migrateAndSeed(sequelize: Sequelize) {
       fixtext: "",
       fixtext__fixref: "",
       ...stamps,
+      ...fields,
     } as never);
     await (stig as any).addStigDatum(rule);
     return rule;

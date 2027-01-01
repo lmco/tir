@@ -257,6 +257,7 @@ describe("compareBoundaries STIG coverage", () => {
         date: "01 Dec 2026",
         findings: { Open: 1, NotAFinding: 0, Not_Reviewed: 0, Not_Applicable: 1 },
       },
+      deviations: 0,
     });
   });
 

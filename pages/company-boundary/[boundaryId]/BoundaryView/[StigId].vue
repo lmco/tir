@@ -592,6 +592,10 @@ const listOfChecks = computed(() => {
     return 0;
   });
 });
+if (route.query.rule) {
+  const linkedCheck = listOfChecks.value.findIndex((check) => check.rule_id === route.query.rule);
+  assessmentId.value = Math.max(linkedCheck, 0);
+}
 const evaluationItem = ref(listOfChecks.value[assessmentId.value]?.EvaluationItems?.[0] || null);
 
 // Check View
