@@ -61,8 +61,8 @@ people were given by hand?
 Chosen option: "Roles follow the groups reported at sign-in, and the groups
 are read again when that answer is older than a limit", because leaving a
 group ends the role with no one in TIR acting, no session or API token keeps
-a role longer than the limit, and between sign-ins the directory is asked
-only when an answer has passed the limit.
+a role longer than the limit, and the directory is not asked on every
+request.
 
 This round covers LDAP providers only. OIDC and OAuth providers keep the
 mappings they have.
@@ -71,15 +71,14 @@ mappings they have.
 
 An Admin maps a group of an LDAP provider to a role on one company or one
 boundary. The role is Co-owner, Editor or Reviewer. A mapping never gives
-Owner. Only an Admin adds, changes or removes a mapping, and each of those
-is written to the audit record (ADR 0005).
+Owner. Only an Admin manages mappings, and each mapping added, changed or
+removed is written to the audit record (ADR 0005).
 
-The mappings to the Admin and User role stay, and they alone decide who may
-sign in and which of the two the account is, as ADR 0001 describes. A mapping
-to a company or boundary admits no one and refuses no one. The mappings a
-provider has at the upgrade give the same answer after it. Where ADR 0001
-speaks of a provider with group mappings, it means these mappings to Admin
-and User.
+The mappings to the Admin and User role stay and work as ADR 0001 describes.
+A mapping to a company or boundary admits no one and refuses no one. The
+mappings a provider has at the upgrade give the same answer after it. Where
+ADR 0001 speaks of a provider with group mappings, it means these mappings to
+Admin and User.
 
 A group matches when the directory lists it on the person's entry, in the
 provider's group attribute. A group inside a mapped group counts only where
@@ -107,13 +106,15 @@ that Identity gives only what the directory then reports.
 
 A group-granted role is used only on an answer from the directory that is
 younger than a limit. The limit is one hour unless an Admin changes it in
-TIR, to no less than five minutes and no more than 24 hours, and a change is
-written to the audit record. A sign-in is such an answer. When the last
-answer for an Identity is older than the limit, TIR reads that person's
-groups from the directory again, through the provider and without the person,
-before any role a group gave them is used. It then gives and takes away roles
-as a sign-in does, and writes them to the audit record the same way. This
-holds for a session and for an API token alike.
+TIR, and a change is written to the audit record. It has a floor and a
+ceiling, so that it cannot be set to ask the directory on each request or to
+leave a role unchecked until the next sign-in, the two options set aside
+below. Their values are set with lmco/tir#245. A sign-in is such an answer.
+When the last answer for an Identity is older than the limit, TIR reads that
+person's groups from the directory again, through the provider and without
+the person, before any role a group gave them is used. It then gives and
+takes away roles as a sign-in does, and writes them to the audit record the
+same way. This holds for a session and for an API token alike.
 
 Sending an alert is a use of the role. Before an alert goes to a member
 whose role comes from a group and whose answer is older than the limit,
@@ -137,11 +138,13 @@ same company or boundary. The stronger of the two applies, and when one
 ends the other remains.
 
 A group-granted role is changed in the directory or at its mapping, and it
-ends when its Identity is removed or reset. It is shown in the member list
-with the group it comes from, and it cannot be edited or removed there. In
-everything else it is the same as a role given by hand: it is inherited
-under ADR 0006, it can be the source of a Propagate run, it lets a Co-owner
-manage members, and it receives alerts.
+ends when its Identity is removed or reset. A role that a boundary or company
+inherits from it is still changed only at the company it comes from (ADR
+0006), and there the change is made in the directory or at the mapping. It is
+shown in the member list with the group it comes from, and it cannot be
+edited or removed there. In everything else it is the same as a role given by
+hand: it is inherited under ADR 0006, it can be the source of a Propagate
+run, it lets a Co-owner manage members, and it receives alerts.
 
 A mapping gives nothing to an account that is an Admin. The Admin role is
 TIR-wide and is not a role on a company or boundary (ADR 0006). When an
@@ -317,10 +320,11 @@ read again before a role past the limit is used. Whether a schedule also
 reads them ahead of need, so that fewer requests find an old answer, is
 decided there as well. NIST SP 800-53 AC-3(8) leaves the timing of a
 revocation to the organization, and the limit is that timing. ASD STIG
-APSC-DV-001800 asks that a changed role is enforced immediately. A change
-made in TIR meets that. A change made in the directory does not, and the
-limit only bounds how long it can go unseen. Mappings for OIDC and OAuth
-groups are not part of this decision. An API token that outlives its owner's
-right to sign in is lmco/tir#352. An Admin holding a membership is
-lmco/tir#265, and a member mapped to Admin at sign-in is lmco/tir#273.
-Sharing the directory lookup between sign-in and Test Login is lmco/tir#57.
+APSC-DV-001800 asks that a changed role is enforced immediately. Removing a
+mapping, a reset and the other changes made in TIR that end a role meet that.
+A change made in the directory does not, and the limit only bounds how long
+it can go unseen. Mappings for OIDC and OAuth groups are not part of this
+decision. An API token that outlives its owner's right to sign in is
+lmco/tir#352. An Admin holding a membership is lmco/tir#265, and a member
+mapped to Admin at sign-in is lmco/tir#273. Sharing the directory lookup
+between sign-in and Test Login is lmco/tir#57.
