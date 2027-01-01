@@ -3,7 +3,7 @@ import type { H3Event } from "h3";
 import { Op, type Transaction } from "sequelize";
 import { createApiError } from "./apiValidation";
 import { benchmarkIdsMatching, findStigByStigId } from "./stigLibrary";
-import { Boundary, Boundary_Stig, Stig, StigAlias, StigLibrary, User } from "~/db/models";
+import { Boundary, Boundary_Stig, Stig, StigAlias, StigLibrary, System, User } from "~/db/models";
 
 const STIG_ATTRIBUTES = ["id", "stigid", "title", "version", "stigRelease", "stigDate"] as const;
 
@@ -67,6 +67,25 @@ export async function lockBoundaryForStigChange(
   if (!boundary) throw supplementalStigRefusal(event, 404, "Boundary not found.");
   return boundary;
 }
+
+export async function lockSystemsOfBoundary(boundaryId: number, transaction: Transaction) {
+  // FOR UPDATE because a Stig_Systems insert takes only FOR KEY SHARE on its system row.
+  await System.findAll({
+    where: { BoundaryId: boundaryId },
+    attributes: ["id"],
+    order: [["id", "ASC"]],
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+}
+
+const DEADLOCK_DETECTED = "40P01";
+const LOCK_NOT_AVAILABLE = "55P03";
+
+export const isLockConflict = (error: unknown) =>
+  [DEADLOCK_DETECTED, LOCK_NOT_AVAILABLE].includes(
+    (error as { parent?: { code?: string } })?.parent?.code ?? "",
+  );
 
 export const releaseLabel = (stig: Stig) =>
   `${stig.stigid} version ${stig.version} release ${stig.stigRelease}`;

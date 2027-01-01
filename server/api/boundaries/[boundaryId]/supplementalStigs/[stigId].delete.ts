@@ -6,7 +6,9 @@ import { parseOrThrow } from "~/server/utils/apiValidation";
 import { BOUNDARY_MANAGERS, requireBoundaryRole } from "~/server/utils/permissionCheck";
 import {
   boundaryAuditTarget,
+  isLockConflict,
   lockBoundaryForStigChange,
+  lockSystemsOfBoundary,
   supplementalStigRefusal,
   stigAuditDetail,
 } from "~/server/utils/supplementalStigs";
@@ -26,7 +28,7 @@ export default defineEventHandler(async (event) => {
     "Only an Owner or Co-owner of this boundary can detach a supplemental STIG.",
   );
 
-  await sequelize.transaction(async (transaction) => {
+  const detaching = sequelize.transaction(async (transaction) => {
     const boundary = await lockBoundaryForStigChange(event, boundaryId, transaction);
     const attachment = await Boundary_Stig.findOne({
       where: { BoundaryId: boundaryId, StigId: stigId },
@@ -36,6 +38,7 @@ export default defineEventHandler(async (event) => {
     if (!attachment)
       throw supplementalStigRefusal(event, 404, "This STIG is not attached to the boundary.");
 
+    await lockSystemsOfBoundary(boundaryId, transaction);
     const systemsUsingIt = await System.count({
       where: { BoundaryId: boundaryId },
       include: [{ model: Stig, where: { id: stigId }, required: true, attributes: [] }],
@@ -62,6 +65,14 @@ export default defineEventHandler(async (event) => {
         detail: { ...stigAuditDetail(attachment.Stig as Stig), reason: attachment.reason },
       },
       transaction,
+    );
+  });
+  await detaching.catch((error) => {
+    if (!isLockConflict(error)) throw error;
+    throw supplementalStigRefusal(
+      event,
+      409,
+      "Another change to this boundary's systems got in the way. Try again.",
     );
   });
   return { success: true };

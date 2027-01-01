@@ -1,6 +1,6 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { createError, getCookie, getRequestHeader } from "h3";
-import type { Sequelize } from "sequelize";
+import type { Sequelize, Transaction } from "sequelize";
 import { createMigrator } from "../../../db/umzug.js";
 import { UTC_ISO, openTestDatabase } from "../helpers/identityDb";
 
@@ -568,6 +568,141 @@ describe("detaching a supplemental STIG", () => {
     expect(await attachments()).toHaveLength(1);
   });
 });
+
+describe.runIf(process.env.IDENTITY_TEST_POSTGRES_URL)(
+  "a detach that overlaps a change to the boundary's systems",
+  () => {
+    let system: any;
+    const open: Transaction[] = [];
+    const gates: (() => void)[] = [];
+
+    const begin = async () => {
+      const transaction = await sequelize.transaction();
+      open.push(transaction);
+      return transaction;
+    };
+
+    afterEach(async () => {
+      for (const release of gates.splice(0)) release();
+      for (const transaction of open.splice(0)) await transaction.rollback().catch(() => undefined);
+    });
+
+    beforeEach(async () => {
+      await attachBy(people.owner, deprecatedStig);
+      system = await models.System.create({ name: "overlap-host", BoundaryId: boundary.id } as any);
+    });
+
+    const untilOneWaitsOnALock = () =>
+      vi.waitFor(async () => {
+        const [waiting] = await sequelize.query(
+          `SELECT 1 FROM pg_stat_activity WHERE "wait_event_type" = 'Lock' AND "datname" = current_database()`,
+        );
+        expect(waiting).toHaveLength(1);
+      });
+
+    function holdTheDetachBeforeItCommits() {
+      let release!: () => void;
+      let signal!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      gates.push(release);
+      const reached = new Promise<void>((resolve) => (signal = resolve));
+      const create = models.AuditLog.create.bind(models.AuditLog);
+      vi.spyOn(models.AuditLog, "create").mockImplementation(async (...args: any[]) => {
+        signal();
+        await gate;
+        return create(...(args as Parameters<typeof create>));
+      });
+      return { reached, release };
+    }
+
+    const detachRefusal = (user: User, used: Stig) =>
+      detachBy(user, used).then(
+        () => "detached",
+        (error) => `${error.statusCode} ${error.statusMessage}`,
+      );
+
+    test("an assignment still open when the detach counts makes it answer 409", async () => {
+      const assigning = await begin();
+      await models.Stig_System.create({ StigId: deprecatedStig.id, SystemId: system.id } as any, {
+        transaction: assigning,
+      });
+      const detached = statusOf(detachBy(people.owner, deprecatedStig));
+      await untilOneWaitsOnALock();
+      await assigning.commit();
+
+      expect(await detached).toBe(409);
+      expect(await attachments()).toHaveLength(1);
+    });
+
+    test("an assignment that reaches the system while the detach holds it waits, then lands on the detached STIG (lmco/tir#238)", async () => {
+      const { reached, release } = holdTheDetachBeforeItCommits();
+      const detached = statusOf(detachBy(people.owner, deprecatedStig));
+      await reached;
+      const assigning = models.Stig_System.create({
+        StigId: deprecatedStig.id,
+        SystemId: system.id,
+      } as any);
+      await untilOneWaitsOnALock();
+      release();
+
+      expect(await detached).toBe(200);
+      await assigning;
+      expect(await attachments()).toEqual([]);
+      expect(await models.Stig_System.count({ where: { SystemId: system.id } })).toBe(1);
+    });
+
+    test("a new system created with the STIG just before the detach makes it answer 409", async () => {
+      const creating = await begin();
+      const fresh = await models.System.create(
+        { name: "new-host", BoundaryId: boundary.id } as any,
+        {
+          transaction: creating,
+        },
+      );
+      await models.Stig_System.create({ StigId: deprecatedStig.id, SystemId: fresh.id } as any, {
+        transaction: creating,
+      });
+      const detached = statusOf(detachBy(people.owner, deprecatedStig));
+      await untilOneWaitsOnALock();
+      await creating.commit();
+
+      expect(await detached).toBe(409);
+      expect(await attachments()).toHaveLength(1);
+    });
+
+    test("a new system created while the detach holds the boundary waits for it", async () => {
+      const { reached, release } = holdTheDetachBeforeItCommits();
+      const detached = statusOf(detachBy(people.owner, deprecatedStig));
+      await reached;
+      const creating = models.System.create({ name: "new-host", BoundaryId: boundary.id } as any);
+      await untilOneWaitsOnALock();
+      release();
+
+      expect(await detached).toBe(200);
+      expect((await creating).BoundaryId).toBe(boundary.id);
+    });
+
+    test("a deadlock with the detach answers 409 with try again and keeps the attachment", async () => {
+      const other = await begin();
+      await models.Stig_System.create(
+        { StigId: secondDeprecatedStig.id, SystemId: system.id } as any,
+        { transaction: other },
+      );
+      const detached = detachRefusal(people.owner, deprecatedStig);
+      await untilOneWaitsOnALock();
+      const creating = models.System.create(
+        { name: "deadlock-host", BoundaryId: boundary.id } as any,
+        { transaction: other },
+      );
+
+      expect(await detached).toMatch(/^409 .*Try again\.$/);
+      await creating;
+      await other.rollback();
+      expect(await attachments()).toHaveLength(1);
+      expect((await auditEntries()).map((entry) => entry.action)).toEqual(["boundary.stig.attach"]);
+    });
+  },
+);
 
 describe("a role inherited from the company", () => {
   async function companyMember(name: string, TierRoleId: number, inheritRoles = true) {
