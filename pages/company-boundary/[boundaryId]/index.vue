@@ -218,6 +218,14 @@
                       >Export Data</a
                     >
                   </div>
+                  <div class="relative inline-flex px-3">
+                    <NuxtLink
+                      :to="`/company-boundary/compare?target=${route.params.boundaryId}`"
+                      class="hover:text-gray-800 dark:hover:text-white"
+                    >
+                      Compare
+                    </NuxtLink>
+                  </div>
                 </li>
                 <div class="w-36 text-right">
                   <Menu v-slot="{ open }" as="div" class="relative inline-block text-left">
