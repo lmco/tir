@@ -34,7 +34,7 @@ decides that it does, and what does it become when it arrives?
   everything below, by someone who may already add members there, with each
   boundary free to diverge afterwards.
 - Company roles will also be granted by LDAP group membership, which ADR
-  0008 is to cover, so whatever carries a company role downward has to follow
+  0008 covers, so whatever carries a company role downward has to follow
   a role that is given and taken away without anyone editing the company's
   members.
 
@@ -228,8 +228,8 @@ Implemented under lmco/tir#221, and merges before lmco/tir#222 starts. TIR
 today lets a Co-owner give the Owner role and delete. Closing that is
 lmco/tir#264 and lmco/tir#263, and both land before lmco/tir#222. How the
 effective role is worked out, and whether any of it is stored, is decided in
-ADR 0007, which also merges before lmco/tir#222 starts. ADR 0008, not yet
-written, is to cover company and boundary roles granted by LDAP groups. The
+ADR 0007, which also merges before lmco/tir#222 starts. ADR 0008 covers
+company and boundary roles granted by LDAP groups. The
 company rollup (lmco/tir#232) counts a boundary for a viewer by the effective
 role defined here. Letting a member stop a boundary's alerts is lmco/tir#271.
 A way to refuse one person on an inheriting boundary is not part of this

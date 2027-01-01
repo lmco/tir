@@ -77,7 +77,9 @@ is written to the audit record (ADR 0005).
 The mappings to the Admin and User role stay, and they alone decide who may
 sign in and which of the two the account is, as ADR 0001 describes. A mapping
 to a company or boundary admits no one and refuses no one. The mappings a
-provider has at the upgrade give the same answer after it.
+provider has at the upgrade give the same answer after it. Where ADR 0001
+speaks of a provider with group mappings, it means these mappings to Admin
+and User.
 
 A group matches when the directory lists it on the person's entry, in the
 provider's group attribute. A group inside a mapped group counts only where
@@ -105,17 +107,23 @@ that Identity gives only what the directory then reports.
 
 A group-granted role is used only on an answer from the directory that is
 younger than a limit. The limit is one hour unless an Admin changes it in
-TIR, and a change is written to the audit record. A sign-in is such an
-answer. When the last answer for an Identity is older than the limit, TIR
-reads that person's groups from the directory again, through the provider
-and without the person, before any role a group gave them is used. It then
-gives and takes away roles as a sign-in does, and writes them to the audit
-record the same way. This holds for a session and for an API token alike.
+TIR, to no less than five minutes and no more than 24 hours, and a change is
+written to the audit record. A sign-in is such an answer. When the last
+answer for an Identity is older than the limit, TIR reads that person's
+groups from the directory again, through the provider and without the person,
+before any role a group gave them is used. It then gives and takes away roles
+as a sign-in does, and writes them to the audit record the same way. This
+holds for a session and for an API token alike.
+
+Sending an alert is a use of the role. Before an alert goes to a member
+whose role comes from a group and whose answer is older than the limit,
+that person's groups are read again.
 
 When the directory no longer has the person, or has them disabled, the roles
 that Identity was given by groups end. When the directory cannot be reached,
-they are not used until it answers, and they are not taken away. A role
-given by hand is used throughout.
+they are not used until it answers, and they are not taken away. While an
+Admin has the provider disabled they are not used, from that moment, and
+they are not taken away. A role given by hand is used throughout.
 
 Only roles on companies and boundaries are read again. Whether the account
 is an Admin or a User, and whether it may sign in, is still decided at
@@ -125,8 +133,8 @@ sign-in alone.
 
 A role given by hand is never changed or removed by what the directory
 reports. A person can hold a role by hand and a role from a group on the
-same company or boundary.
-The stronger of the two applies, and when one ends the other remains.
+same company or boundary. The stronger of the two applies, and when one
+ends the other remains.
 
 A group-granted role is changed in the directory or at its mapping, and it
 ends when its Identity is removed or reset. It is shown in the member list
@@ -136,14 +144,24 @@ under ADR 0006, it can be the source of a Propagate run, it lets a Co-owner
 manage members, and it receives alerts.
 
 A mapping gives nothing to an account that is an Admin. The Admin role is
-TIR-wide and is not a role on a company or boundary (ADR 0006). Keeping an
+TIR-wide and is not a role on a company or boundary (ADR 0006). When an
+account becomes an Admin, the roles groups gave it end. When it becomes a
+User again, it is given roles the next time its groups are read. Keeping an
 Admin from holding a membership by any other path is lmco/tir#265, and a
 member whom a mapping makes an Admin is lmco/tir#273.
+
+When two accounts are merged, an Identity that moves takes the roles its
+groups gave it to the account it joins. They count there beside that
+account's roles given by hand, and the stronger applies. Which of the two
+accounts' roles given by hand is kept is the subject of ADR 0002.
 
 ### When a mapping changes
 
 Removing a mapping ends every role it gave, at once and for everyone.
-Changing its role changes them at once. Deleting the provider, the company
+Changing its role changes them at once. Changing its group, or the company
+or boundary it names, ends them at once as removing it does, and the
+changed mapping gives nothing until each person's groups are next read.
+Deleting the provider, the company
 or the boundary removes the mappings that name it and ends their roles the
 same way. A new mapping gives nothing until each person's groups are next
 read.
@@ -184,6 +202,10 @@ read.
 - Bad, because the member list can show a person on an answer older than the
   limit until their groups are next read. The role is not used in that time,
   for access or for alerts.
+- Bad, because sending an alert reads the directory once for each
+  group-granted member whose answer is older than the limit. While the
+  directory cannot be reached, or the provider is disabled, those members
+  are not alerted, and the alert does not reach them later.
 - Bad, because the account's Admin or User role, and its right to sign in,
   are not read again. An API token of a person removed from every group
   that admits them keeps working with that account's own role until it
@@ -197,11 +219,11 @@ read.
 - Bad, because an answer that reports no groups, when the provider's group
   attribute is wrong for example, takes away every group-granted role of
   that Identity. They return with the next answer that reports the groups.
-- Bad, because what is written by hand from a group-granted role outlasts
-  the group and the mapping. A member that a group-granted Co-owner added,
-  a Propagate run they started, and the ordinary memberships a Propagate
-  run copied from a group-granted member all stay until someone removes
-  them.
+- Bad, because what is written by hand from a group-granted role outlasts the
+  group and the mapping. A member that a group-granted Co-owner added,
+  themselves included, a Propagate run they started, and the ordinary
+  memberships a Propagate run copied from a group-granted member all stay
+  until someone removes them.
 - Bad, because who holds a role on a boundary can no longer be changed from
   TIR alone. Part of the answer is in the directory, as of the last time
   each person's groups were read.
@@ -211,9 +233,22 @@ read.
 
 ### Confirmation
 
-The acceptance criteria of lmco/tir#243 confirm this decision, through
-lmco/tir#244 for the mappings and the upgrade, lmco/tir#245 for the
-sign-in, and lmco/tir#246 and lmco/tir#247 for the editor.
+lmco/tir#243 and its slices were written before this decision. They have a
+role end at the next sign-in, and they are changed to match it before
+lmco/tir#244 starts. The decision is confirmed by their acceptance criteria
+once those cover each of these, on OpenLDAP and on Samba AD:
+
+- A person in a mapped group has the role after signing in, and a role
+  given by hand is unchanged by anything the directory reports.
+- A person removed from the group cannot use the role past the limit, with
+  a session that stayed open and with an API token.
+- While the directory cannot be reached, a group-granted role is not used
+  past the limit, is not taken away, and a role given by hand still works.
+- Removing or changing a mapping, deleting or disabling its provider, and
+  removing or resetting an Identity each act at once.
+- The limit is refused outside its bounds, and a change of it is in the
+  audit record.
+- The upgrade changes no one's role and no one's sign-in.
 
 ## Pros and Cons of the Options
 
@@ -275,13 +310,17 @@ sign-in, and lmco/tir#246 and lmco/tir#247 for the editor.
 
 Implemented under lmco/tir#243, and merges before lmco/tir#244 starts. How
 TIR records a group-granted role next to one given by hand is not decided
-here. It is decided with lmco/tir#245, within ADR 0007, which has the member
-tables hold only roles given directly. Whether the groups are read again
-on the request that needs them or on a schedule is decided there as well.
-The limit follows NIST SP 800-53 AC-3(8), which leaves the timing of a
-revocation to the organization, and ASD STIG APSC-DV-001800, which asks
-that a changed role is not kept. Mappings for OIDC and OAuth groups are not
-part of this decision. An API token that outlives its owner's right to sign
-in is lmco/tir#352. An Admin holding a membership is lmco/tir#265, and a
-member mapped to Admin at sign-in is lmco/tir#273. Sharing the directory
-lookup between sign-in and Test Login is lmco/tir#57.
+here. It is decided with lmco/tir#245. ADR 0007 has the member tables hold
+only roles given by hand or by Propagate, so recording a group-granted role
+in them would change that statement and is decided with it. The groups are
+read again before a role past the limit is used. Whether a schedule also
+reads them ahead of need, so that fewer requests find an old answer, is
+decided there as well. NIST SP 800-53 AC-3(8) leaves the timing of a
+revocation to the organization, and the limit is that timing. ASD STIG
+APSC-DV-001800 asks that a changed role is enforced immediately. A change
+made in TIR meets that. A change made in the directory does not, and the
+limit only bounds how long it can go unseen. Mappings for OIDC and OAuth
+groups are not part of this decision. An API token that outlives its owner's
+right to sign in is lmco/tir#352. An Admin holding a membership is
+lmco/tir#265, and a member mapped to Admin at sign-in is lmco/tir#273.
+Sharing the directory lookup between sign-in and Test Login is lmco/tir#57.
