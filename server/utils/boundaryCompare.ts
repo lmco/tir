@@ -23,10 +23,14 @@ import type {
   ControlFamilyPosture,
   ControlPosture,
   FindingStatus,
+  PairedStig,
   StigPair,
+  StigRuleDeviations,
 } from "../../types/boundaryCompare";
+import { getHighestStigSeverity } from "../../utils/stig";
 import type { ControlFindingCounts } from "../../types/controlFindings";
 import type { FindingCounts } from "../../types/findings";
+import { createApiError } from "./apiValidation";
 import {
   CONTROL_STATUS_BY_ID,
   countsForStatus,
@@ -36,19 +40,28 @@ import {
   type SummaryBoundary,
 } from "./boundarySummary";
 import { addFindings, initializeCounts, uniqueTransformCounts } from "./findings";
+import { compareRules, findDeviations, type RuleResults, type StigRule } from "./ruleCompare";
 
 type Side = "reference" | "target";
 
 type UncountedPair = Record<Side, ComparedStig>;
 
-type RuleStatuses = Map<string, FindingStatus>;
-
 type AssessedItem = {
   id: number;
   status: string;
   statusOverride: string | null;
+  severityOverride: string | null;
+  "Assessment.StigId": number;
   "StigDatum.id": number;
   "StigDatum.rule_id": string;
+};
+
+type RuleOfStig = {
+  rule_id: string;
+  vuln_num: string;
+  rule_title?: string;
+  severity?: string;
+  "Stigs.id": number;
 };
 
 type RuleInLibrary = { id: number; "Stigs.id": number };
@@ -86,6 +99,54 @@ export async function compareBoundaries(
     PolicyDocument: { id, title, version },
     controlPosture,
     stigCoverage,
+  };
+}
+
+export async function findRuleDeviations(
+  referenceId: number,
+  targetId: number,
+  referenceStigId: number,
+): Promise<StigRuleDeviations> {
+  const { pair, rules } = await compareStigRules(referenceId, targetId, referenceStigId);
+  return {
+    ...pair,
+    groupMatches: rules.compared.filter((rule) => rule.groupMatch).length,
+    deviations: findDeviations(rules.compared),
+    onlyReference: rules.onlyReference,
+    onlyTarget: rules.onlyTarget,
+  };
+}
+
+export async function compareStigRules(
+  referenceId: number,
+  targetId: number,
+  referenceStigId: number,
+) {
+  const reference = await findBoundaryToCompare(referenceId);
+  const target = await findBoundaryToCompare(targetId);
+  assertSamePolicyDocument(reference, target);
+  const { both } = await matchStigs(
+    await findAppliedStigs(reference),
+    await findAppliedStigs(target),
+  );
+  const pair = both.find((stigs) => stigs.reference.id === referenceStigId);
+  if (!pair) {
+    throw createApiError({
+      statusCode: 404,
+      code: "NOT_FOUND",
+      message: `STIG ${referenceStigId} of boundary ${referenceId} has no match on boundary ${targetId}.`,
+    });
+  }
+
+  const results = await findPairResults([pair], { reference, target });
+  const rulesOf = await findRulesOfStigs(
+    [pair.reference.id, pair.target.id],
+    ["rule_title", "severity"],
+  );
+  const sides = pairSides(pair, rulesOf, results);
+  return {
+    pair: withFindings(pair, sides.results),
+    rules: compareRules(sides.rules, sides.results),
   };
 }
 
@@ -286,33 +347,95 @@ async function countPairFindings(
   pairs: UncountedPair[],
   boundaries: Record<Side, SummaryBoundary>,
 ): Promise<StigPair[]> {
-  const statuses = {
-    reference: await findRuleStatuses(
-      boundaries.reference,
-      pairs.map((pair) => pair.reference.id),
-    ),
-    target: await findRuleStatuses(
-      boundaries.target,
-      pairs.map((pair) => pair.target.id),
-    ),
-  };
-  const withFindings = (side: Side, stig: ComparedStig) => ({
-    ...stig,
-    findings: countStatuses(statuses[side].get(stig.id)),
+  const results = await findPairResults(pairs, boundaries);
+  const rulesOf = await findRulesOfStigs(
+    pairs.flatMap((pair) => [pair.reference.id, pair.target.id]),
+  );
+  return pairs.map((pair) => {
+    const sides = pairSides(pair, rulesOf, results);
+    const { compared } = compareRules(sides.rules, sides.results);
+    return {
+      ...withFindings(pair, sides.results),
+      deviations: findDeviations(compared).length,
+    };
   });
-  return pairs.map((pair) => ({
-    reference: withFindings("reference", pair.reference),
-    target: withFindings("target", pair.target),
-  }));
+}
+
+async function findPairResults(
+  pairs: UncountedPair[],
+  boundaries: Record<Side, SummaryBoundary>,
+): Promise<Record<Side, Map<number, RuleResults>>> {
+  const resultsOf = (side: Side) =>
+    findRuleResults(
+      boundaries[side],
+      pairs.map((pair) => pair[side].id),
+    );
+  return { reference: await resultsOf("reference"), target: await resultsOf("target") };
+}
+
+function pairSides(
+  pair: UncountedPair,
+  rulesOf: Map<number, StigRule[]>,
+  results: Record<Side, Map<number, RuleResults>>,
+) {
+  const rulesOn = (side: Side) => rulesOf.get(pair[side].id) ?? [];
+  const resultsOn = (side: Side): RuleResults => results[side].get(pair[side].id) ?? new Map();
+  return {
+    rules: { reference: rulesOn("reference"), target: rulesOn("target") },
+    results: { reference: resultsOn("reference"), target: resultsOn("target") },
+  };
+}
+
+function withFindings(
+  pair: UncountedPair,
+  results: Record<Side, RuleResults>,
+): Record<Side, PairedStig> {
+  return {
+    reference: { ...pair.reference, findings: countStatuses(results.reference) },
+    target: { ...pair.target, findings: countStatuses(results.target) },
+  };
+}
+
+async function findRulesOfStigs(stigIds: number[], details: ("rule_title" | "severity")[] = []) {
+  const rulesOf = new Map<number, StigRule[]>();
+  if (stigIds.length === 0) return rulesOf;
+  const rows = (await StigData.findAll({
+    attributes: ["rule_id", "vuln_num", ...details],
+    include: [
+      {
+        model: Stig,
+        attributes: ["id"],
+        required: true,
+        where: { id: [...new Set(stigIds)] },
+        through: { attributes: [] },
+      },
+    ],
+    order: [
+      ["vuln_num", "ASC"],
+      ["rule_id", "ASC"],
+    ],
+    raw: true,
+  })) as unknown as RuleOfStig[];
+  for (const row of rows) {
+    const rules = rulesOf.get(row["Stigs.id"]) ?? [];
+    rules.push({
+      ruleId: row.rule_id,
+      groupId: row.vuln_num,
+      title: row.rule_title ?? "",
+      severity: row.severity ?? "",
+    });
+    rulesOf.set(row["Stigs.id"], rules);
+  }
+  return rulesOf;
 }
 
 async function findAssessedItems(boundary: SummaryBoundary, stigIds: number[]) {
   const items = await AssessmentItem.findAll({
-    attributes: ["id", "status", "statusOverride"],
+    attributes: ["id", "status", "statusOverride", "severityOverride"],
     include: [
       {
         model: Assessment,
-        attributes: [],
+        attributes: ["StigId"],
         required: true,
         where: { succeededByAssessmentId: { [Op.is]: null } },
         include: [
@@ -348,7 +471,7 @@ async function findAssessedItems(boundary: SummaryBoundary, stigIds: number[]) {
   return items as unknown as AssessedItem[];
 }
 
-async function findStigCountingEachRule(boundary: SummaryBoundary, stigDataIds: number[]) {
+async function findStigsOfEachRule(boundary: SummaryBoundary, stigDataIds: number[]) {
   const stigsOf = new Map<number, number[]>();
   for (let start = 0; start < stigDataIds.length; start += RULE_ID_CHUNK) {
     const rows = (await StigData.findAll({
@@ -379,47 +502,61 @@ async function findStigCountingEachRule(boundary: SummaryBoundary, stigDataIds: 
       stigsOf.set(row.id, stigIds);
     }
   }
-  const stigOf = new Map<number, number>();
-  for (const [ruleId, stigIds] of stigsOf) {
-    const stigId = stigCountingRule(stigIds);
-    if (stigId !== undefined) stigOf.set(ruleId, stigId);
-  }
-  return stigOf;
+  return stigsOf;
 }
 
-async function findRuleStatuses(boundary: SummaryBoundary, stigIds: number[]) {
-  const byStig = new Map<number, RuleStatuses>();
+async function findRuleResults(boundary: SummaryBoundary, stigIds: number[]) {
+  const byStig = new Map<number, RuleResults>();
   if (stigIds.length === 0) return byStig;
   const items = new Map<number, AssessedItem>();
   for (const item of await findAssessedItems(boundary, stigIds)) items.set(item.id, item);
-  const stigOf = await findStigCountingEachRule(boundary, [
-    ...new Set([...items.values()].map((item) => item["StigDatum.id"])),
-  ]);
-  const ruleCounts = new Map<number, Map<string, FindingCounts>>();
+  const itemsOfRule = new Map<number, AssessedItem[]>();
   for (const item of items.values()) {
-    const stigId = stigOf.get(item["StigDatum.id"]);
-    if (stigId === undefined || !stigIds.includes(stigId)) continue;
-    const ruleId = item["StigDatum.rule_id"];
-    const rules = ruleCounts.get(stigId) ?? new Map<string, FindingCounts>();
-    const counts = rules.get(ruleId) ?? initializeCounts();
-    addFindings(counts, countsForStatus(item.statusOverride || item.status));
-    rules.set(ruleId, counts);
-    ruleCounts.set(stigId, rules);
+    const ruleItems = itemsOfRule.get(item["StigDatum.id"]) ?? [];
+    ruleItems.push(item);
+    itemsOfRule.set(item["StigDatum.id"], ruleItems);
   }
-  for (const [stigId, rules] of ruleCounts) {
-    const statuses: RuleStatuses = new Map();
-    for (const [ruleId, counts] of rules) {
-      const collapsed = uniqueTransformCounts(counts);
-      const status = (Object.keys(collapsed) as FindingStatus[]).find((key) => collapsed[key]);
-      if (status) statuses.set(ruleId, status);
+  const stigsOf = await findStigsOfEachRule(boundary, [...itemsOfRule.keys()]);
+  const requested = new Set(stigIds);
+  for (const [stigDataId, ruleItems] of itemsOfRule) {
+    const status = collapseStatus(ruleItems.map((item) => item.statusOverride || item.status));
+    if (!status) continue;
+    const statusOverride =
+      collapseStatus(ruleItems.flatMap((item) => item.statusOverride || [])) ?? null;
+    const severityOverride =
+      getHighestStigSeverity(
+        ruleItems.flatMap((item) => item.severityOverride || []),
+        "",
+      ) || null;
+    const stigsOfRule = stigsOf.get(stigDataId) ?? [];
+    const countingStig = stigCountingRule(stigsOfRule);
+    for (const stigId of stigsOfRule) {
+      if (!requested.has(stigId)) continue;
+      const results: RuleResults = byStig.get(stigId) ?? new Map();
+      results.set(ruleItems[0]["StigDatum.rule_id"], {
+        status,
+        statusOverride,
+        severityOverride,
+        assessedInStig: ruleItems.some((item) => item["Assessment.StigId"] === stigId),
+        countsInStig: stigId === countingStig,
+      });
+      byStig.set(stigId, results);
     }
-    byStig.set(stigId, statuses);
   }
   return byStig;
 }
 
-function countStatuses(statuses: RuleStatuses | undefined): FindingCounts {
+function collapseStatus(statuses: string[]) {
   const counts = initializeCounts();
-  for (const status of statuses?.values() ?? []) counts[status]++;
+  for (const status of statuses) addFindings(counts, countsForStatus(status));
+  const collapsed = uniqueTransformCounts(counts);
+  return (Object.keys(collapsed) as FindingStatus[]).find((status) => collapsed[status]);
+}
+
+function countStatuses(results: RuleResults): FindingCounts {
+  const counts = initializeCounts();
+  for (const { status, countsInStig } of results.values()) {
+    if (countsInStig) counts[status]++;
+  }
   return counts;
 }

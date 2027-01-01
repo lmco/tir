@@ -38,7 +38,41 @@ export type FindingStatus = "Open" | "NotAFinding" | "Not_Reviewed" | "Not_Appli
 
 export type PairedStig = ComparedStig & { findings: FindingCounts };
 
-export type StigPair = { reference: PairedStig; target: PairedStig };
+export type StigPair = { reference: PairedStig; target: PairedStig; deviations: number };
+
+export type RuleResult = {
+  status: FindingStatus;
+  statusOverride: FindingStatus | null;
+  severityOverride: string | null;
+  assessedInStig: boolean;
+};
+
+export type ComparedRule = {
+  groupId: string;
+  ruleId: string;
+  title: string;
+  severity: string;
+  groupMatch: { ruleId: string; title: string; severity: string } | null;
+  reference: RuleResult;
+  target: RuleResult;
+};
+
+export type UnmatchedRule = {
+  groupId: string;
+  ruleId: string;
+  title: string;
+  severity: string;
+  result: RuleResult;
+};
+
+export type StigRuleDeviations = {
+  reference: PairedStig;
+  target: PairedStig;
+  groupMatches: number;
+  deviations: ComparedRule[];
+  onlyReference: UnmatchedRule[];
+  onlyTarget: UnmatchedRule[];
+};
 
 export type StigCoverage = {
   onlyReference: ComparedStig[];

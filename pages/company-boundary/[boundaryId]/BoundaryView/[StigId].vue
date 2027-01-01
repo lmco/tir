@@ -1,5 +1,17 @@
 <template>
-  <div class="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+  <div v-if="listOfChecks.length === 0" class="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+    <div class="rounded-lg bg-white p-6 dark:bg-gray-800">
+      <p class="text-gray-800 dark:text-white">{{ noChecksMessage }}</p>
+      <button
+        type="button"
+        class="mt-4 text-indigo-500 hover:text-indigo-400"
+        @click="backButton()"
+      >
+        Back
+      </button>
+    </div>
+  </div>
+  <div v-else class="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
     <div class="rounded-lg bg-white py-4 dark:bg-gray-800">
       <div class="mx-auto max-w-7xl px-6 lg:px-8">
         <div class="mx-auto max-w-none space-y-16 sm:space-y-20">
@@ -423,6 +435,8 @@ import { Listbox, ListboxButton, Disclosure, DisclosureButton, DisclosurePanel }
 import { storeToRefs } from "pinia";
 import { useIdStorageStore } from "~~/stores/IdStorage";
 import { stigSeverityToCat } from "~/utils/stig";
+import { LINKED_RULE_NOT_FOUND, selectLinkedRule } from "~/utils/comparePage";
+import { useAlertsStore } from "~/stores/AlertsStore";
 
 const route = useRoute();
 const showErrorNotification = ref(false);
@@ -435,9 +449,25 @@ const stigBoundary = {
   StigId: route.params.StigId,
   BoundaryId: route.params.boundaryId,
 };
+if (route.query.rule) {
+  const { data: boundaries, error: boundariesError } = await useFetch("/api/boundaries", {
+    key: "linkedRuleBoundaries",
+  });
+  const linkedBoundary = boundaries.value?.find(({ id }) => id === Number(route.params.boundaryId));
+  store.$patch({ BoundaryName: linkedBoundary?.name ?? "", selectedFilterStore: [] });
+  onMounted(() => {
+    if (boundariesError.value) {
+      useAlertsStore().reportError("Could not load the boundary name", boundariesError.value);
+    }
+  });
+}
 // let evaluation;
 
-const { data: evaluation, error: queryError } = await useFetch("/api/evaluation/getSummary", {
+const {
+  data: evaluation,
+  error: queryError,
+  refresh: refreshEvaluation,
+} = await useFetch("/api/evaluation/getSummary", {
   method: "GET",
   query: stigBoundary,
   key: "evaluationAPI",
@@ -447,7 +477,7 @@ if (queryError.value?.statusCode === 404) {
     method: "POST",
     body: stigBoundary,
   });
-  await refreshNuxtData("evaluationAPI");
+  await refreshEvaluation();
 }
 
 // Filter Items
@@ -592,6 +622,20 @@ const listOfChecks = computed(() => {
     return 0;
   });
 });
+const noChecksMessage = computed(() =>
+  queryError.value && queryError.value.statusCode !== 404
+    ? "The results of this STIG could not be loaded."
+    : "This STIG has no results in this boundary.",
+);
+if (route.query.rule) {
+  const linkedCheck = selectLinkedRule(listOfChecks.value, route.query.rule);
+  assessmentId.value = linkedCheck.index;
+  onMounted(() => {
+    if (listOfChecks.value.length > 0 && !linkedCheck.found) {
+      useAlertsStore().reportError("Rule not found", { message: LINKED_RULE_NOT_FOUND });
+    }
+  });
+}
 const evaluationItem = ref(listOfChecks.value[assessmentId.value]?.EvaluationItems?.[0] || null);
 
 // Check View
