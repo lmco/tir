@@ -3,7 +3,7 @@ import * as path from "path";
 import { pipeline } from "node:stream/promises";
 import { open, type ZipFile, type Entry } from "yauzl";
 import { DateTime } from "luxon";
-import { Op, UniqueConstraintError } from "sequelize";
+import { Op, UniqueConstraintError, type Transaction } from "sequelize";
 import {
   Assessment,
   AssessmentItem,
@@ -916,20 +916,20 @@ const extractLibrary = async (
   }
 };
 
+export const benchmarkIdsMatching = async (
+  stigid: string,
+  transaction?: Transaction,
+): Promise<string[]> => {
+  const stigAliases = await StigAlias.findAll({ where: { alias: stigid }, transaction });
+  return [stigid, ...stigAliases.map((stigAlias) => stigAlias.identifier)];
+};
+
 export const findStigByStigId = async (
   stigid: string,
   stigLibraryId: number,
+  transaction?: Transaction,
 ): Promise<Stig | null> => {
-  const stigAliases = await StigAlias.findAll({
-    where: {
-      alias: stigid,
-    },
-  });
-  const aliasTocheck: string[] = [stigid];
-  for (const stigAlias of stigAliases) {
-    aliasTocheck.push(stigAlias.identifier);
-  }
-  for (const alias of aliasTocheck) {
+  for (const alias of await benchmarkIdsMatching(stigid, transaction)) {
     const stigMatch = await Stig.findOne({
       where: {
         stigid: alias,
@@ -943,6 +943,7 @@ export const findStigByStigId = async (
           },
         },
       ],
+      transaction,
     });
     if (stigMatch) {
       return stigMatch;
