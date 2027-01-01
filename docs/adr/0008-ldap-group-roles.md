@@ -96,8 +96,10 @@ or boundary, the strongest role applies.
 A sign-in that is refused or fails changes nothing.
 
 A group-granted role belongs to the Identity that signed in. A sign-in
-through another of the person's Identities leaves it as it is. It ends when
-that Identity is removed.
+through another of the person's Identities leaves it as it is. It ends at
+once when that Identity is removed, and when an Admin's reset clears the
+Identity's link to its directory entry (ADR 0003). A later sign-in through
+that Identity gives only what the directory then reports.
 
 ### Between sign-ins
 
@@ -127,8 +129,8 @@ same company or boundary.
 The stronger of the two applies, and when one ends the other remains.
 
 A group-granted role is changed in the directory or at its mapping, and it
-ends when its Identity is removed. It is shown in the member list with the
-group it comes from, and it cannot be edited or removed there. In
+ends when its Identity is removed or reset. It is shown in the member list
+with the group it comes from, and it cannot be edited or removed there. In
 everything else it is the same as a role given by hand: it is inherited
 under ADR 0006, it can be the source of a Propagate run, it lets a Co-owner
 manage members, and it receives alerts.
@@ -164,6 +166,9 @@ read.
   Owner, and the Owner role is always held by hand.
 - Good, because removing a wrong mapping ends the roles it gave at once and
   leaves every other role in place.
+- Good, because resetting an Identity that was bound to the wrong person
+  ends the roles that person's groups gave the account, and no API token
+  the reset keeps can use them.
 - Good, because the audit record names the mapping behind each role given
   and taken away.
 - Bad, because a person who has left a group can keep the role for as long
@@ -185,7 +190,7 @@ read.
   expires or is removed in TIR. Closing that is lmco/tir#352.
 - Bad, because the Owner of a boundary or company cannot remove or lower a
   member a group put there. That takes an Admin at the mapping, a change in
-  the directory, or the removal of the person's Identity.
+  the directory, or the removal or reset of the person's Identity.
 - Bad, because on a provider that maps groups to Admin and User, a person in
   a group mapped to a company and in none of those is still refused. That
   group has to be mapped to User as well.
