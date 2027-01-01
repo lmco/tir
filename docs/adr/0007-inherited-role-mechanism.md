@@ -31,7 +31,7 @@ each time it is read?
 - Lists, the dashboard and the company rollup (lmco/tir#232) need the
   boundaries a user can reach in one query, not one lookup for each boundary.
 - Company roles will change at sign-in when they come from LDAP groups,
-  which ADR 0008 is to cover, and a sign-in has to stay cheap.
+  which ADR 0008 covers, and a sign-in has to stay cheap.
 - It should be possible to say who could reach a boundary on a given day.
 - The amount of existing code that has to change.
 
