@@ -48,4 +48,7 @@ and labels the library `TEST FIXTURE - not for real use`. The library stays on t
 for the next run. Its benchmarks are dated 2000-01-01, so it sorts last when a boundary is
 created and is never the default next to a real library.
 
-Each test deletes the companies and boundaries it creates.
+A test that creates a company or boundary gives it a fixed name, removes the one an earlier
+run left and then leaves its own in place. The data of the last run stays on the instance to
+look at, and a rerun starts clean. The boundaries use the fixture library, so they have to be
+deleted before that library can be.
