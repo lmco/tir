@@ -3,6 +3,7 @@ import { Boundary } from "~/db/models/boundary";
 import { NessusOverride } from "~/db/models/nessusOverride";
 
 export default defineEventHandler(async (event) => {
+  await userCheck(event);
   const body = await readBody(event);
 
   if (!body.id) {

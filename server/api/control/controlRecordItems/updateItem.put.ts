@@ -2,6 +2,7 @@ import { DateTime } from "luxon";
 import { ControlRecordItem, ControlRecord } from "../../../../db/models";
 
 export default defineEventHandler(async (event) => {
+  await userCheck(event);
   const body = await readBody(event);
 
   if (!body.ControlRecordItemId) {
