@@ -45,7 +45,6 @@
                 @click="
                   [
                     (pages.length = pagePosition(page.tierId) + 1),
-                    (tierId = page.tierId),
                     checkTier(page.tierId, page.name, page.parentId),
                   ]
                 "
@@ -55,6 +54,7 @@
           </li>
         </ol>
       </nav>
+      <CompanyRollupHeader :state="rollupState" @retry="loadRollup" />
       <div class="flex justify-between">
         <div class="flex items-center py-2 text-sm font-semibold text-gray-700 dark:text-white">
           <div class="flex items-center pl-0">
@@ -170,10 +170,9 @@
                   <tr
                     v-for="item in tierList"
                     :key="item.email"
-                    class="cursor-pointer hover:bg-gray-300 dark:hover:bg-gray-900/50 sm:rounded-lg"
-                    @click="
-                      [item.type === 'Company' ? checkTier(item.id, item.name, item.parentId) : viewBoundary(item)]
-                    "
+                    class="hover:bg-gray-300 dark:hover:bg-gray-900/50 sm:rounded-lg"
+                    :class="{ 'cursor-pointer': mayOpen(item) }"
+                    @click="openItem(item)"
                   >
                     <td
                       v-if="item.type === 'Company'"
@@ -187,8 +186,17 @@
                     >
                       <ServerStackIcon class="size-6 text-green-500" />
                     </td>
-                    <td class="whitespace-nowrap px-3 py-4 text-sm font-medium text-gray-900 dark:text-white">
-                      {{ item.name }}
+                    <td class="px-3 py-4 text-sm font-medium text-gray-900 dark:text-white">
+                      <button
+                        v-if="mayOpen(item)"
+                        type="button"
+                        class="whitespace-nowrap rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        @click.stop="openItem(item)"
+                      >
+                        {{ item.name }}
+                      </button>
+                      <span v-else class="whitespace-nowrap">{{ item.name }}</span>
+                      <CompanyRowCounts :rollup="rowRollup(item, rollupState)" />
                     </td>
                     <td
                       v-if="item.type === 'Company'"
@@ -1303,6 +1311,8 @@ import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
 import { useAliasStore } from "~/stores/AliasStorage";
 import { useNotificationStore } from "~/stores/NotificationStore";
 import { compareInstantsUnreadableLast } from "~/utils/instantSort";
+import { mayOpenRow, rowRollup } from "~/utils/companyRollupView";
+import type { CompanyRollup } from "~/types/boundarySummary";
 const notificationStore = useNotificationStore();
 const MIGRATION_SUMMARY_TIMEOUT_MS = 15000;
 const aliasStore = useAliasStore();
@@ -1335,6 +1345,8 @@ pages.value.length = pagePosition(tierId.value) + 1;
 const companyDetails = {
   id: tierId,
 };
+const { rollupState, loadRollup } = useCompanyRollup(tierId, (id) => $fetch<CompanyRollup>(`/api/tiers/${id}/rollup`));
+onMounted(loadRollup);
 
 const boundaryTerm = aliasStore.BoundaryAlias;
 const companyTerm = aliasStore.CompanyAlias;
@@ -1418,6 +1430,18 @@ const canDelete = (item) => {
 
 const mayOpenMembers = (item: { myRoleId?: number | null }) =>
   currentUser.value?.UserRole?.name === "Admin" || Boolean(item.myRoleId);
+
+const mayOpen = (item) =>
+  mayOpenRow(item, {
+    isAdmin: currentUser.value?.UserRole?.name === "Admin",
+    atTopLevel: tierId.value === null,
+  });
+
+function openItem(item) {
+  if (!mayOpen(item)) return;
+  if (item.type === "Company") return checkTier(item.id, item.name, item.parentId);
+  return viewBoundary(item);
+}
 
 const mayChangeInheritance = (item: { myRoleId: number | null }) =>
   currentUser.value?.UserRole?.name === "Admin" ||
@@ -1521,6 +1545,7 @@ async function checkTier(id, companyName, parentId) {
     }
     uniqueCompany(id, companyName, parentId);
 
+    if (id === tierId.value) loadRollup();
     tierId.value = id;
   } catch (error) {
     errorObject.value = error;
@@ -1614,6 +1639,7 @@ async function updateList(id) {
     nextBoundary[i].type = "Boundary";
     tierList.value.push(nextBoundary[i]);
   }
+  if (id === tierId.value) loadRollup();
 }
 
 async function createCompany() {

@@ -357,7 +357,7 @@
                 <div class="text-sm font-medium leading-6 text-gray-600 dark:text-gray-400">
                   <SummaryCounts
                     title="STIG Findings"
-                    :items="hoverItems"
+                    :items="findingTileItems"
                     :stats1="summary?.totalCounts"
                     :stats2="summary?.uniqueCounts"
                   />
@@ -367,7 +367,7 @@
                 <div class="text-sm font-medium leading-6 text-gray-600 dark:text-gray-400">
                   <SummaryCounts
                     title="Vuln Findings"
-                    :items="vulnHoverItems"
+                    :items="vulnTileItems"
                     :stats1="summary?.vulnTotalCounts"
                     :stats2="summary?.vulnUniqueCounts"
                   />
@@ -392,7 +392,7 @@
                 <div class="text-sm font-medium leading-6 text-gray-600 dark:text-gray-400">
                   <SummaryCounts
                     title="Severity Counts"
-                    :items="severityHoverItems"
+                    :items="severityTileItems"
                     :stats1="summary.totalSeverityCounts"
                     :stats2="summary.uniqueSeverityCounts"
                   />
@@ -403,7 +403,7 @@
                 <div class="text-sm font-medium leading-6 text-gray-600 dark:text-gray-400">
                   <ControlCounts
                     title="Control Status"
-                    :items="sctmHoverItems"
+                    :items="controlTileItems"
                     :stats1="summary?.assessorCounts"
                     :stats2="summary?.auditCounts"
                   />
@@ -1482,6 +1482,7 @@ import inflection from "inflection";
 import { ref } from "vue";
 import { SystemRoles } from "~/types/system";
 import SummaryCounts from "~/components/SummaryCounts.vue";
+import { controlTileItems, findingTileItems, severityTileItems, vulnTileItems } from "~/utils/countTiles";
 import { useQuickAddStore } from "~~/stores/QuickAdd";
 import type { TirAlias } from "~/db/models/tirAlias";
 import type { BoundarySumary, SystemEntry } from "~/types/boundarySummary";
@@ -1585,32 +1586,6 @@ const toggleFavorite = async () => {
 };
 
 
-const hoverItems = [
-  { name: "NotAFinding", text: "Not a Finding", color: "green" },
-  { name: "Open", text: "Open", color: "red" },
-  { name: "Not_Applicable", text: "Not Applicable", color: "sky" },
-  { name: "Not_Reviewed", text: "Not Reviewed", color: "amber" },
-];
-const vulnHoverItems = [
-  { name: "Critical", text: "Critical", color: "red" },
-  { name: "High", text: "High", color: "orange" },
-  { name: "Medium", text: "Medium", color: "amber" },
-  { name: "Low", text: "Low", color: "sky" },
-  { name: "None", text: "None", color: "grey" },
-];
-
-const severityHoverItems = [
-  { name: "catI", text: "CAT I", color: "red" },
-  { name: "catII", text: "CAT II", color: "orange" },
-  { name: "catIII", text: "CAT III", color: "yellow" },
-];
-
-const sctmHoverItems = [
-  { name: "Compliant", text: "Compliant", color: "green" },
-  { name: "Non_Compliant", text: "Non-Compliant", color: "red" },
-  { name: "Not_Applicable", text: "Not Applicable", color: "sky" },
-  { name: "Not_Reviewed", text: "Not Reviewed", color: "amber" },
-];
 // Boundary Summary
 const boundaryId = route.params.boundaryId;
 const { data: summary } = await useFetch<BoundarySumary>("/api/boundaries/summary", {
