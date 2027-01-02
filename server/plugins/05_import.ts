@@ -1,4 +1,5 @@
 import * as fs from "fs/promises";
+import { importBundledCciList } from "../utils/bundledCciList";
 import { runDbRepairs } from "../utils/dbRepair";
 import { missingControlRecords } from "../utils/dbRepair/missingControlRecords";
 import { verifyControlData } from "../utils/importControl";
@@ -15,6 +16,7 @@ export default defineNitroPlugin(async () => {
         await parseControlData(file, filePath);
       }
     }
+    await importBundledCciList();
     logger.info({ service: "SCTM", message: "SCTM Imports Complete" });
   } catch (error) {
     logSequelizeError(error);
