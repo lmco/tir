@@ -168,12 +168,12 @@ more that do not count: an unbound placeholder that a merge moved, and for the
 lockout guard's judgement of a reset, the placeholder being reset. The one
 exception is a merge source, which ADR 0002 retires with no Identities.
 Re-sync still applies to an attached Identity, under the role rules below. If
-its provider claims map to Admin, the User is promoted at the next login, or as
-ADR 0009 describes when they hold boundary or company roles, exactly as that
-identity would receive Admin on a new account, because the provider is the
-authority for claim-mapped roles. The promotion waits when another of the
-User's Identities grants a different role, as it does for any User whose
-Identities disagree.
+its provider claims map to Admin, the User is promoted at the next login,
+exactly as that identity would receive Admin on a new account, because the
+provider is the authority for claim-mapped roles. A User who holds boundary or
+company roles is promoted as ADR 0009 describes. The promotion waits when
+another of the User's Identities grants a different role, as it does for any
+User whose Identities disagree.
 
 An Admin attaches an external Identity by choosing a provider and entering the
 person's email there, which creates a placeholder that binds at the person's
