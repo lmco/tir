@@ -91,9 +91,11 @@ record, and the Admins are alerted. What the setting is called and where it
 is set is left to lmco/tir#273.
 
 The prompt returns at each sign-in for as long as the mapping grants Admin
-and the account is still a User. Correcting the mapping ends it. The prompt
-is not shown while the account's Identities grant different roles, since ADR
-0001 has such a login change no role.
+and the account is still a User. Correcting the mapping ends it. The prompt,
+the Owner refusal and the setting apply only to a sign-in that ADR 0001's
+role rules would otherwise make an Admin. While the account's Identities
+grant different roles, ADR 0001 has the login change no role, and none of the
+three applies.
 
 ### An Admin who already holds roles
 
@@ -175,10 +177,10 @@ of lmco/tir#265 the others, once they cover each of these:
 
 - Good, because nothing is lost and a demotion restores the member as they
   were.
-- Bad, because Admins sit in member lists, and every place that reads a
-  membership has to remember to leave them out.
-- Bad, because under ADR 0006 an Admin's company membership would have to be
-  left out of inheritance as well.
+- Bad, because every Admin who was a member stays in member lists for good,
+  and every place that reads a membership has to remember to leave them out.
+- Bad, because under ADR 0006 each such membership on a company would have
+  to be left out of inheritance for good as well.
 
 ### Remove the roles without asking
 

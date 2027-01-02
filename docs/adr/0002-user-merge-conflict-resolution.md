@@ -156,4 +156,5 @@ user-merge feature issue derive from this ADR. Discussed in mitre/tir discussion
 
 Settled since in ADR 0009: a re-sync promotes a member to Admin only when
 they accept the loss of their boundary memberships, so a merge cannot leave
-membership rows on an Admin.
+membership rows on an Admin. An Admin from before ADR 0009 can still hold an
+Owner role until they hand it over.
