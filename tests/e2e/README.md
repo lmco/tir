@@ -32,3 +32,23 @@ Traces are off and the login helper clears the password field right after submit
 failed login never records the password in the report, which CI publishes as an artifact.
 Tests must create whatever data they need: a review slot keeps its database between
 redeploys, so nothing may depend on another test's leftovers.
+
+## Tests that need a boundary
+
+A boundary needs an RMF version and a STIG library. TIR imports the 800-53 controls and the
+DISA CCI list at first start, which gives it the RMF versions. That takes several minutes on
+a new instance, so `ensureBoundaryPrerequisites` in `boundaryData.ts` waits until RMF
+version 5 is offered. A boundary created while a control revision is still importing gets no
+control records, so a test that reads them checks that they exist first, as the compare
+check does.
+
+The same helper gives the instance a STIG library when it has none from these tests yet. It
+zips the benchmarks in `fixtures/stig-library`, uploads them as `tir-e2e-fixture-library-<hash>.zip`
+and labels the library `TEST FIXTURE - not for real use`. The library stays on the instance
+for the next run. Its benchmarks are dated 2000-01-01, so it sorts last when a boundary is
+created and is never the default next to a real library.
+
+A test that creates a company or boundary gives it a fixed name, removes the one an earlier
+run left and then leaves its own in place. The data of the last run stays on the instance to
+look at, and a rerun starts clean. The boundaries use the fixture library, so they have to be
+deleted before that library can be.
