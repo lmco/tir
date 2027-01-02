@@ -28,7 +28,7 @@
             <div>
               <a
                 class="cursor-pointer text-gray-400 hover:text-gray-300 dark:text-gray-200 dark:hover:text-gray-500"
-                @click="[(pages.length = 0), (tierId = null), updateList(tierId)]"
+                @click="openTopLevel"
               >
                 <HomeIcon class="size-5 shrink-0" aria-hidden="true" />
                 <span class="sr-only">Home</span>
@@ -42,19 +42,14 @@
               <a
                 :href="'#'"
                 class="ml-4 cursor-pointer text-sm font-medium text-gray-400 hover:text-gray-300 dark:text-gray-200 dark:hover:text-gray-500"
-                @click="
-                  [
-                    (pages.length = pagePosition(page.tierId) + 1),
-                    (tierId = page.tierId),
-                    checkTier(page.tierId, page.name, page.parentId),
-                  ]
-                "
+                @click="checkTier(page.tierId, page.name, page.parentId)"
                 >{{ page.name }}</a
               >
             </div>
           </li>
         </ol>
       </nav>
+      <CompanyRollupHeader :state="rollupState" @retry="refreshList" />
       <div class="flex justify-between">
         <div class="flex items-center py-2 text-sm font-semibold text-gray-700 dark:text-white">
           <div class="flex items-center pl-0">
@@ -170,10 +165,9 @@
                   <tr
                     v-for="item in tierList"
                     :key="item.email"
-                    class="cursor-pointer hover:bg-gray-300 dark:hover:bg-gray-900/50 sm:rounded-lg"
-                    @click="
-                      [item.type === 'Company' ? checkTier(item.id, item.name, item.parentId) : viewBoundary(item)]
-                    "
+                    class="hover:bg-gray-300 dark:hover:bg-gray-900/50 sm:rounded-lg"
+                    :class="{ 'cursor-pointer': mayOpen(item) }"
+                    @click="openItem(item)"
                   >
                     <td
                       v-if="item.type === 'Company'"
@@ -187,8 +181,17 @@
                     >
                       <ServerStackIcon class="size-6 text-green-500" />
                     </td>
-                    <td class="whitespace-nowrap px-3 py-4 text-sm font-medium text-gray-900 dark:text-white">
-                      {{ item.name }}
+                    <td class="px-3 py-4 text-sm font-medium text-gray-900 dark:text-white">
+                      <button
+                        v-if="mayOpen(item)"
+                        type="button"
+                        class="whitespace-nowrap rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        @click.stop="openItem(item)"
+                      >
+                        {{ item.name }}
+                      </button>
+                      <span v-else class="whitespace-nowrap">{{ item.name }}</span>
+                      <CompanyRowCounts :rollup="rowRollup(item, rollupState)" />
                     </td>
                     <td
                       v-if="item.type === 'Company'"
@@ -1300,9 +1303,13 @@ import { storeToRefs } from "pinia";
 import inflection from "inflection";
 import { DateTime } from "luxon";
 import { useBreadcrumbStore } from "~~/stores/Breadcrumb";
+import { useAlertsStore } from "~/stores/AlertsStore";
 import { useAliasStore } from "~/stores/AliasStorage";
 import { useNotificationStore } from "~/stores/NotificationStore";
 import { compareInstantsUnreadableLast } from "~/utils/instantSort";
+import { companyListLoads } from "~/utils/companyListLoads";
+import { mayOpenRow, ROLLUP_FAILED, rowRollup } from "~/utils/companyRollupView";
+import type { CompanyRollup } from "~/types/boundarySummary";
 const notificationStore = useNotificationStore();
 const MIGRATION_SUMMARY_TIMEOUT_MS = 15000;
 const aliasStore = useAliasStore();
@@ -1335,6 +1342,14 @@ pages.value.length = pagePosition(tierId.value) + 1;
 const companyDetails = {
   id: tierId,
 };
+const alertsStore = useAlertsStore();
+const { rollupState, loadRollup } = useCompanyRollup(
+  tierId,
+  (id) => $fetch<CompanyRollup>(`/api/tiers/${id}/rollup`),
+  (error) => alertsStore.reportError(ROLLUP_FAILED, error),
+);
+onMounted(loadRollup);
+const listLoads = companyListLoads();
 
 const boundaryTerm = aliasStore.BoundaryAlias;
 const companyTerm = aliasStore.CompanyAlias;
@@ -1419,6 +1434,18 @@ const canDelete = (item) => {
 const mayOpenMembers = (item: { myRoleId?: number | null }) =>
   currentUser.value?.UserRole?.name === "Admin" || Boolean(item.myRoleId);
 
+const mayOpen = (item) =>
+  mayOpenRow(item, rollupState.value, {
+    isAdmin: currentUser.value?.UserRole?.name === "Admin",
+    atTopLevel: tierId.value === null,
+  });
+
+function openItem(item) {
+  if (!mayOpen(item)) return;
+  if (item.type === "Company") return checkTier(item.id, item.name, item.parentId);
+  return viewBoundary(item);
+}
+
 const mayChangeInheritance = (item: { myRoleId: number | null }) =>
   currentUser.value?.UserRole?.name === "Admin" ||
   item.myRoleId === OWNER_ROLE_ID ||
@@ -1494,34 +1521,72 @@ function deleteBreadcrumb(parentId) {
   store.deleteBreadcrumb(parentId);
 }
 
-async function checkTier(id, companyName, parentId) {
-  try {
-    const nextCompany = await $fetch("/api/tiers/list", {
-      method: "POST",
-      body: { parentId: id },
-    });
+async function fetchList(id) {
+  const companies = await $fetch("/api/tiers/list", {
+    method: "POST",
+    body: { parentId: id },
+  });
+  const boundaries = await $fetch("/api/boundaries/list", {
+    method: "POST",
+    body: { TierId: id },
+  });
+  return [
+    ...companies.map((company) => ({ ...company, type: "Company" })),
+    ...boundaries.map((boundary) => ({ ...boundary, type: "Boundary" })),
+  ];
+}
 
+function showList(id, rows) {
+  tierList.value = rows;
+  if (id === tierId.value) loadRollup();
+  tierId.value = id;
+}
+
+async function checkTier(id, companyName, parentId) {
+  const load = async () => {
+    const rows = await fetchList(id);
     await $fetch("/api/tiers/get", {
       method: "POST",
       body: { id },
     });
-
-    const nextBoundary = await $fetch("/api/boundaries/list", {
-      method: "POST",
-      body: { TierId: id },
+    return rows;
+  };
+  try {
+    await listLoads.navigate(load, (rows) => {
+      uniqueCompany(id, companyName, parentId);
+      pages.value.length = pagePosition(id) + 1;
+      showList(id, rows);
     });
-    tierList.value.length = 0;
-    for (let i = 0; i < nextCompany.length; i++) {
-      nextCompany[i].type = "Company";
-      tierList.value.push(nextCompany[i]);
-    }
-    for (let i = 0; i < nextBoundary.length; i++) {
-      nextBoundary[i].type = "Boundary";
-      tierList.value.push(nextBoundary[i]);
-    }
-    uniqueCompany(id, companyName, parentId);
+  } catch (error) {
+    errorObject.value = error;
+    showErrorNotification.value = true;
+    setTimeout(() => (showErrorNotification.value = false), 6000);
+  }
+}
 
-    tierId.value = id;
+async function refreshList() {
+  const id = tierId.value;
+  try {
+    await listLoads.refresh(
+      () => fetchList(id),
+      (rows) => showList(id, rows),
+    );
+  } catch (error) {
+    errorObject.value = error;
+    showErrorNotification.value = true;
+    setTimeout(() => (showErrorNotification.value = false), 6000);
+  }
+}
+
+async function openTopLevel() {
+  try {
+    await listLoads.navigate(
+      () => fetchList(null),
+      (rows) => {
+        pages.value.length = 0;
+        showList(null, rows);
+      },
+    );
   } catch (error) {
     errorObject.value = error;
     showErrorNotification.value = true;
@@ -1558,16 +1623,17 @@ async function loadFavoriteTier(id) {
     }
     if (isUnmounted) return false;
 
-    await updateList(id);
-
-    if (isUnmounted) return false;
-
-    pages.value.length = 0;
-    for (const page of breadcrumbPages) {
-      addBreadcrumb(page);
-    }
-    tierId.value = id;
-    return true;
+    return await listLoads.navigate(
+      () => fetchList(id),
+      (rows) => {
+        if (isUnmounted) return;
+        pages.value.length = 0;
+        for (const page of breadcrumbPages) {
+          addBreadcrumb(page);
+        }
+        showList(id, rows);
+      },
+    );
   } catch (error) {
     if (isUnmounted) return false;
 
@@ -1595,27 +1661,6 @@ async function viewBoundary(boundary) {
   }
 }
 
-async function updateList(id) {
-  const nextCompany = await $fetch("/api/tiers/list", {
-    method: "POST",
-    body: { parentId: id },
-  });
-
-  const nextBoundary = await $fetch("/api/boundaries/list", {
-    method: "POST",
-    body: { TierId: id },
-  });
-  tierList.value.length = 0;
-  for (let i = 0; i < nextCompany.length; i++) {
-    nextCompany[i].type = "Company";
-    tierList.value.push(nextCompany[i]);
-  }
-  for (let i = 0; i < nextBoundary.length; i++) {
-    nextBoundary[i].type = "Boundary";
-    tierList.value.push(nextBoundary[i]);
-  }
-}
-
 async function createCompany() {
   try {
     await $fetch("/api/tiers/create", {
@@ -1625,7 +1670,7 @@ async function createCompany() {
         parentId: tierId.value,
       },
     });
-    updateList(tierId.value);
+    refreshList();
   } catch (err) {
     errorObject.value = err;
     showErrorNotification.value = true;
@@ -1667,7 +1712,7 @@ async function updateEditDetails() {
     showErrorNotification.value = true;
     setTimeout(() => (showErrorNotification.value = false), 6000);
   } finally {
-    updateList(tierId.value);
+    refreshList();
   }
 }
 
@@ -1685,7 +1730,7 @@ async function removeCompany(companyId) {
     showErrorNotification.value = true;
     setTimeout(() => (showErrorNotification.value = false), 6000);
   } finally {
-    await updateList(tierId.value);
+    await refreshList();
     loading.value = false;
   }
 }
@@ -1960,7 +2005,7 @@ async function editBoundary(editData): Promise<boolean> {
     showErrorNotification.value = true;
     setTimeout(() => (showErrorNotification.value = false), 6000);
   } finally {
-    updateList(tierId.value);
+    refreshList();
     addBoundary.value = false;
   }
   return success;
@@ -1980,7 +2025,7 @@ async function removeBoundary(boundaryId) {
     showErrorNotification.value = true;
     setTimeout(() => (showErrorNotification.value = false), 6000);
   } finally {
-    await updateList(tierId.value);
+    await refreshList();
     loading.value = false;
   }
 }

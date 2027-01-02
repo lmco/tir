@@ -1,3 +1,5 @@
+import { latestRequest } from "~/utils/latestRequest";
+
 const OWNER_ROLE_ID = 1;
 const CO_OWNER_ROLE_ID = 2;
 
@@ -53,19 +55,13 @@ export type MemberReload =
   | { kind: "superseded" };
 
 export function latestMemberReload() {
-  let latest = 0;
+  const runLatest = latestRequest();
   return async (
     load: () => Promise<Record<string, unknown> | null>,
     listKey: string,
   ): Promise<MemberReload> => {
-    const request = ++latest;
-    try {
-      const rows = await reloadMemberRows(load, listKey);
-      if (request !== latest) return { kind: "superseded" };
-      return rows === null ? { kind: "lost" } : { kind: "rows", rows };
-    } catch (error) {
-      if (request !== latest) return { kind: "superseded" };
-      throw error;
-    }
+    const result = await runLatest(() => reloadMemberRows(load, listKey));
+    if (result.kind === "superseded") return result;
+    return result.value === null ? { kind: "lost" } : { kind: "rows", rows: result.value };
   };
 }

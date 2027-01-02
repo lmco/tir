@@ -19,6 +19,7 @@
             @mouseleave="clearHover"
           >
             <span :class="`text-${item.color}-500 hover:text-${item.color}-700`">
+              <span class="sr-only">{{ item.text }}</span>
               {{ stats1[item.name] }}
             </span>
             <span v-if="index < items.length - 1" class="text-gray-900 dark:text-gray-400">/</span>
@@ -40,6 +41,7 @@
             <!-- <span :class="`text-${item.color}-500`"> -->
 
             <span :class="textColorClass(item.color)">
+              <span class="sr-only">{{ item.text }}</span>
               {{ stats2[item.name] }}
             </span>
             <span v-if="index < items.length - 1" class="text-gray-900 dark:text-gray-400">/</span>
