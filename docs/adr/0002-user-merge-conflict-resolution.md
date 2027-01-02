@@ -49,10 +49,10 @@ The target (surviving User) must be a non-Admin, because Members are unioned
 onto it and an Admin is never a Member. The source may be any Role and its
 global Role is discarded. When the source holds an Identity whose stored
 claims map to Admin, that Identity moves with the rest, so the target is
-promoted at its next login through it, unless the target also holds an
+promoted through it as ADR 0009 describes, unless the target also holds an
 Identity that grants User, in which case ADR 0001 leaves the role unchanged
 until its open question on disagreeing Identities is settled. A promoted
-target is the case the open question under More Information covers.
+target is the case ADR 0009 covers.
 
 An Admin can merge any source, another Admin's account included, and the
 source does not have to sign in or confirm. Admins are trusted with each
@@ -97,7 +97,7 @@ second account.
   Admin role. The audit entry is what makes it visible.
 - Bad, because it depends on the Admin-is-not-a-Member invariant, which is
   enforced by separate work (API enforcement). What re-sync does with a Member
-  it promotes is the open question under More Information.
+  it promotes is decided in ADR 0009.
 - Neutral, because per-role override adds preview UI complexity.
 
 ### Confirmation
@@ -154,7 +154,6 @@ Requires the multi-identity model (ADR 0001). Depends on the Admin-is-not-a-Memb
 invariant holding, enforced by separate work. Acceptance criteria for the
 user-merge feature issue derive from this ADR. Discussed in mitre/tir discussion 197.
 
-Still open from mitre/tir discussion 197 and relevant here: what a re-sync does with a member's
-boundary memberships when it promotes them to Admin (strip the rows, or keep
-them and block boundary data access). The answer decides whether a merge can
-ever leave membership rows on an Admin.
+Settled since in ADR 0009: a re-sync promotes a member to Admin only when
+they accept the loss of their boundary memberships, so a merge cannot leave
+membership rows on an Admin.

@@ -168,11 +168,12 @@ more that do not count: an unbound placeholder that a merge moved, and for the
 lockout guard's judgement of a reset, the placeholder being reset. The one
 exception is a merge source, which ADR 0002 retires with no Identities.
 Re-sync still applies to an attached Identity, under the role rules below. If
-its provider claims map to Admin, the User is promoted at the next login,
-exactly as that identity would receive Admin on a new account, because the
-provider is the authority for claim-mapped roles. The promotion waits when
-another of the User's Identities grants a different role, as it does for any
-User whose Identities disagree.
+its provider claims map to Admin, the User is promoted at the next login, or as
+ADR 0009 describes when they hold boundary or company roles, exactly as that
+identity would receive Admin on a new account, because the provider is the
+authority for claim-mapped roles. The promotion waits when another of the
+User's Identities grants a different role, as it does for any User whose
+Identities disagree.
 
 An Admin attaches an external Identity by choosing a provider and entering the
 person's email there, which creates a placeholder that binds at the person's
@@ -220,7 +221,8 @@ Identity with no mapped claims, such as a local Identity or one from a provider
 with no group mappings, grants no role and does not count in that comparison.
 Otherwise the granted role is applied at each login. The comparison is made
 after the current login's claims are stored, so a login that makes a User's
-Identities disagree changes no role.
+Identities disagree changes no role. ADR 0009 adds a fourth limit, for a
+promotion to Admin of a User who holds boundary or company roles.
 
 ### Consequences
 
@@ -327,7 +329,8 @@ Identities disagree changes no role.
 - A login whose claims grant a different global role changes the User's role
   only when every role-granting Identity of that User agrees once the login's
   claims are stored. Otherwise it changes none, pending the open question
-  below.
+  below. A promotion to Admin of a User who holds boundary or company roles
+  also waits as ADR 0009 describes.
 - A login stores the reported name on its Identity and leaves the User's name
   fields as they were.
 
@@ -364,6 +367,6 @@ Still open from mitre/tir discussion 197:
 
 - When a User's identities map to different global roles, whether the least
   privileged of them applies.
-- What happens to a member's boundary memberships when a re-sync promotes them
-  to Admin: strip the membership rows, or keep them and block boundary data
-  access while the account is an Admin.
+
+Settled since: what happens to a member's boundary memberships when a re-sync
+promotes them to Admin is decided in ADR 0009.
