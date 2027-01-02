@@ -185,9 +185,9 @@ as unverified (ADR 0003). A local Identity is attached by setting a password.
 An account an Admin creates is given at least one Identity in one of these two
 ways.
 
-One guard applies to every action under this ADR, ADR 0002 and ADR 0003, and
-to the role a login would apply. An action is refused when it would leave TIR
-with no Admin who can sign in, meaning no User with the Admin role who holds a
+One guard applies to every action under this ADR, ADR 0002 and ADR 0003, and to
+the role a login would apply. An action is refused when it would leave TIR with
+no Admin who can sign in, meaning no User with the Admin role who holds a
 working Identity. Deleting or disabling a provider is refused when the change
 would leave no Admin with a working Identity, and so is a merge that would
 retire the last such Admin (ADR 0002). Lowering that Admin's role and deleting
@@ -196,12 +196,13 @@ working Identity is already refused by the rule above. This is a lockout guard
 and not a trust rule. It does not limit which Admin may change whose logins.
 The guard also holds at login. Provider claims stay the authority on roles,
 except that a login which would lower the last Admin who can sign in keeps the
-Admin role and writes a warning to the log. Mappings that give every Admin the
-User role, such as an Admin group next to a broad User group that every Admin
-is also in, would otherwise leave nobody able to correct them. The cost is
-that a last Admin who has left keeps the role for as long as any of their
-logins still works, so ending that access means closing the login, at the
-provider or in TIR.
+Admin role and writes a warning to the log. ADR 0009 adds a second exception,
+for a promotion to Admin of a User who holds boundary or company roles.
+Mappings that give every Admin the User role, such as an Admin group next to a
+broad User group that every Admin is also in, would otherwise leave nobody able
+to correct them. The cost is that a last Admin who has left keeps the role for
+as long as any of their logins still works, so ending that access means closing
+the login, at the provider or in TIR.
 
 Provider claims are authoritative for the Identity they come from and are
 re-synced on every login, not only when the account is created. Each login
@@ -244,7 +245,8 @@ promotion to Admin of a User who holds boundary or company roles.
   is a prerequisite phase (Phase 1) before user-merge.
 - Bad, because a role granted inside TIR to a user of a provider with group
   mappings is undone at their next login through it when the claims grant a
-  different one; the provider is the place to change it.
+  different one; the provider is the place to change it. A promotion to Admin
+  is the exception ADR 0009 makes.
 - Bad, because `primaryEmail` is not verified, so a User can hold an address
   that belongs to someone else. That person's first login is then rejected
   until an Admin corrects the address. Nothing is linked, which is the point of
