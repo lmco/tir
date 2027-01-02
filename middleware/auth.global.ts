@@ -6,6 +6,8 @@ interface CurrentUser {
 
 export default defineNuxtRouteMiddleware(async (to) => {
   const publicPaths = ["/", "/login"];
+  const currentUserError = useState<unknown>("currentUserError", () => null);
+  currentUserError.value = null;
 
   if (publicPaths.includes(to.path)) {
     return;
@@ -17,25 +19,31 @@ export default defineNuxtRouteMiddleware(async (to) => {
     const fetchWithCookies = useRequestFetch();
     user = await fetchWithCookies<CurrentUser | null>("/api/auth/currentUser");
   } catch (error) {
-    const fetchError = error as {
-      status?: number;
-      data?: { data?: { code?: string } };
-    } | null | undefined;
+    const fetchError = error as
+      | {
+          status?: number;
+          message?: string;
+          data?: { data?: { code?: string } };
+        }
+      | null
+      | undefined;
 
-    if (fetchError?.status === 401 && fetchError.data?.data?.code === "SESSION_EXPIRED") {
-      return navigateTo("/?sessionExpired=true");
+    if (fetchError?.status === 401) {
+      return navigateTo(
+        fetchError.data?.data?.code === "SESSION_EXPIRED" ? "/?sessionExpired=true" : "/",
+      );
     }
 
+    currentUserError.value = { message: fetchError?.message, data: fetchError?.data };
+  }
+
+  if (!user && !currentUserError.value) {
     return navigateTo("/");
   }
 
-  if (!user) {
-    return navigateTo("/");
-  }
+  useState("currentUser").value = user ?? null;
 
-  useState("currentUser").value = user;
-
-  if (!to.path.startsWith("/administration")) {
+  if (!user || !to.path.startsWith("/administration")) {
     return;
   }
 

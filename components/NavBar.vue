@@ -288,6 +288,16 @@ const alertsStore = useAlertsStore();
 const showPopup = ref(false);
 
 const currentUser = useState("currentUser", () => null);
+const currentUserError = useState("currentUserError", () => null);
+
+watch(
+  currentUserError,
+  (error) => {
+    if (import.meta.server || !error) return;
+    alertsStore.reportError("Failed to load user profile", error);
+  },
+  { immediate: true },
+);
 
 const { data: currentAlert, refresh: refreshAlerts } = useAsyncData(
   "currentAlert",
