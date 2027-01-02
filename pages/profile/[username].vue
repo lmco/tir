@@ -1,5 +1,5 @@
 <template>
-  <div class="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+  <div v-if="currentUser" class="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
     <div class="overflow-hidden bg-white shadow dark:bg-gray-800 sm:rounded-lg">
       <div class="px-4 py-6 sm:px-6">
         <h3 class="text-base font-semibold leading-7 text-black dark:text-white">Account Information</h3>
@@ -393,6 +393,9 @@
       </div>
     </div>
   </div>
+  <div v-else class="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+    <p class="text-sm text-black dark:text-white">Failed to load user profile.</p>
+  </div>
 </template>
 
 <script setup>
@@ -420,7 +423,7 @@ const tokenName = ref("");
 const showPopup = ref(false);
 const myTokenName = ref(null);
 const expirationDate = ref("");
-const confirmTimeZone = ref(timeZones.at(currentUser.value.TimezoneId - 1));
+const confirmTimeZone = ref(timeZones.at(currentUser.value?.TimezoneId - 1));
 /// Change User Theme Preference
 async function setTheme(ThemeId) {
   try {

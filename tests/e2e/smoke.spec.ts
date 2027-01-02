@@ -45,6 +45,21 @@ test("libraries page renders", async ({ adminPage }) => {
   await expect(adminPage.getByRole("heading", { name: "CCI Matrix" })).toBeVisible();
 });
 
+test("a failed profile load keeps the page and reports the error", async ({ adminPage }) => {
+  await adminPage.route("**/api/auth/currentUser", (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ statusCode: 500, statusMessage: "Profile service unavailable" }),
+    }),
+  );
+  await adminPage.getByRole("link", { name: "Libraries" }).first().click();
+  await expect(adminPage).toHaveURL(/\/libraries$/);
+  await expect(adminPage.getByRole("heading", { name: "STIG Libraries" })).toBeVisible();
+  await expect(adminPage.getByText("Failed to load user profile")).toBeVisible();
+  await expect(adminPage.getByText("Profile service unavailable")).toBeVisible();
+});
+
 test("sign out returns to login and ends the session", async ({ adminPage }) => {
   await adminPage.getByRole("button", { name: "Open user menu" }).click();
   await adminPage.getByRole("menuitem", { name: "Sign out" }).click();
