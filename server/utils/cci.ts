@@ -1,5 +1,5 @@
 import { parseStringPromise } from "xml2js";
-import { Transaction, Op } from "sequelize";
+import { Transaction } from "sequelize";
 import { CciList, CciItem, CciReference, PolicyDocument } from "../../db/models";
 import {
   MalformedXmlError,
@@ -10,46 +10,66 @@ import {
 
 import type { ProgressStreamer } from "~/server/utils/progressBar";
 
+export const CCI_LIST_ALREADY_IMPORTED = "This CCI list or a newer one is already imported.";
+
+type CciImportResult = { success: boolean; error?: string };
+
+let runningImport: Promise<CciImportResult> | null = null;
+
 export const importCciList = async (
   xml: string,
   streamer: ProgressStreamer,
-): Promise<{ success: boolean; error?: string }> => {
+): Promise<CciImportResult> => {
+  if (runningImport) {
+    return { success: false, error: "A CCI import is already running. Try again when it ends." };
+  }
+  runningImport = runCciImport(xml, streamer);
+  try {
+    return await runningImport;
+  } finally {
+    runningImport = null;
+  }
+};
+
+const runCciImport = async (xml: string, streamer: ProgressStreamer): Promise<CciImportResult> => {
   streamer.status("Parsing XML");
   const jsonObj = await parseStringPromise(xml, { explicitArray: false });
 
   const cciListDate = jsonObj.cci_list.metadata.publishdate;
 
-  const [, initialized] = await CciList.findOrBuild({
-    where: { publishdate: { [Op.gte]: cciListDate } },
-  });
-  if (!initialized) {
-    return { success: false, error: "Newer CCIList already imported." };
+  const newestList = await CciList.findOne({ order: [["publishdate", "DESC"]] });
+  const newerListImported = newestList && newestList.publishdate > cciListDate;
+  const sameListImported = newestList?.publishdate === cciListDate && newestList.importComplete;
+  if (newerListImported || sameListImported) {
+    return { success: false, error: CCI_LIST_ALREADY_IMPORTED };
   }
 
-  const [newCciList] = await CciList.findOrBuild({
-    where: { publishdate: { [Op.lt]: cciListDate } },
-  });
-
+  const newCciList = newestList ?? CciList.build();
   newCciList.publishdate = cciListDate;
   newCciList.version = jsonObj.cci_list.metadata.version;
   newCciList.importComplete = false;
   let cciImportTransaction = await sequelize.transaction({ type: Transaction.TYPES.IMMEDIATE });
 
-  // newCciList.save();
-  newCciList.save({ transaction: cciImportTransaction });
-
-  const currentCciItems = await CciItem.findAll({
-    where: { CciListId: newCciList.id },
-  });
-  const currentPolicyDocuments = await PolicyDocument.findAll();
-  const currentCciReferences = await CciReference.findAll();
-
   try {
-    streamer.status(`Number of CCI Items ${jsonObj.cci_list.cci_items.cci_item.length}`);
+    await newCciList.save({ transaction: cciImportTransaction });
+
+    const currentCciItems = await CciItem.findAll({
+      where: { CciListId: newCciList.id },
+      transaction: cciImportTransaction,
+    });
+    const currentPolicyDocuments = await PolicyDocument.findAll({
+      transaction: cciImportTransaction,
+    });
+    const currentCciReferences = await CciReference.findAll({
+      transaction: cciImportTransaction,
+    });
+
+    const cciItems = [jsonObj.cci_list.cci_items.cci_item].flat();
+    streamer.status(`Number of CCI Items ${cciItems.length}`);
     streamer.progress(0);
     let lastPercentage = -1;
-    for (let index = 0; index < jsonObj.cci_list.cci_items.cci_item.length; index++) {
-      const item = jsonObj.cci_list.cci_items.cci_item[index];
+    for (let index = 0; index < cciItems.length; index++) {
+      const item = cciItems[index];
 
       const existingCciItem = currentCciItems.find((ci) => ci.cciId === item.$.id);
 
@@ -135,7 +155,9 @@ export const importCciList = async (
             cciReference = existingRef;
           }
 
-          const existingAssociation = await cciItem.hasCciReference(cciReference);
+          const existingAssociation = await cciItem.hasCciReference(cciReference, {
+            transaction: cciImportTransaction,
+          });
 
           // If the association does not exist, create it
           if (!existingAssociation) {
@@ -147,14 +169,12 @@ export const importCciList = async (
       // Sqlite lock will time out if we try to transact a full index
       if (sequelize.getDialect() === "sqlite") {
         if (item.$.id === "CCI-002500") {
-          cciImportTransaction.commit();
+          await cciImportTransaction.commit();
           cciImportTransaction = await sequelize.transaction({ type: Transaction.TYPES.IMMEDIATE });
         }
       }
-      streamer.status(
-        `Processing ${index + 1}/${jsonObj.cci_list.cci_items.cci_item.length}: ${item.$.id}`,
-      );
-      const progress = Math.round(((index + 1) / jsonObj.cci_list.cci_items.cci_item.length) * 100);
+      streamer.status(`Processing ${index + 1}/${cciItems.length}: ${item.$.id}`);
+      const progress = Math.round(((index + 1) / cciItems.length) * 100);
 
       if (progress !== lastPercentage) {
         streamer.progress(progress);
@@ -162,11 +182,12 @@ export const importCciList = async (
       }
     }
 
+    await newCciList.update({ importComplete: true }, { transaction: cciImportTransaction });
     await cciImportTransaction.commit();
 
     return { success: true, error: "" };
   } catch (error) {
-    logger.error("Import CCI erorr", error);
+    logger.error("Import CCI error", error);
     await cciImportTransaction.rollback();
     return { success: false, error: `CCI Import failed. ${error}` };
   }
