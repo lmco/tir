@@ -245,8 +245,9 @@ promotion to Admin of a User who holds boundary or company roles.
   is a prerequisite phase (Phase 1) before user-merge.
 - Bad, because a role granted inside TIR to a user of a provider with group
   mappings is undone at their next login through it when the claims grant a
-  different one; the provider is the place to change it. A promotion to Admin
-  is the exception ADR 0009 makes.
+  different one; the provider is the place to change it. Where the claims
+  grant Admin to a User who holds boundary or company roles, the account stays
+  a User until they accept (ADR 0009).
 - Bad, because `primaryEmail` is not verified, so a User can hold an address
   that belongs to someone else. That person's first login is then rejected
   until an Admin corrects the address. Nothing is linked, which is the point of
