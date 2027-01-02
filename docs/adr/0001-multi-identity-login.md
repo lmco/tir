@@ -170,7 +170,8 @@ exception is a merge source, which ADR 0002 retires with no Identities.
 Re-sync still applies to an attached Identity, under the role rules below. If
 its provider claims map to Admin, the User is promoted at the next login,
 exactly as that identity would receive Admin on a new account, because the
-provider is the authority for claim-mapped roles. The promotion waits when
+provider is the authority for claim-mapped roles. A User who holds boundary or
+company roles is promoted as ADR 0009 describes. The promotion waits when
 another of the User's Identities grants a different role, as it does for any
 User whose Identities disagree.
 
@@ -184,9 +185,9 @@ as unverified (ADR 0003). A local Identity is attached by setting a password.
 An account an Admin creates is given at least one Identity in one of these two
 ways.
 
-One guard applies to every action under this ADR, ADR 0002 and ADR 0003, and
-to the role a login would apply. An action is refused when it would leave TIR
-with no Admin who can sign in, meaning no User with the Admin role who holds a
+One guard applies to every action under this ADR, ADR 0002 and ADR 0003, and to
+the role a login would apply. An action is refused when it would leave TIR with
+no Admin who can sign in, meaning no User with the Admin role who holds a
 working Identity. Deleting or disabling a provider is refused when the change
 would leave no Admin with a working Identity, and so is a merge that would
 retire the last such Admin (ADR 0002). Lowering that Admin's role and deleting
@@ -195,12 +196,13 @@ working Identity is already refused by the rule above. This is a lockout guard
 and not a trust rule. It does not limit which Admin may change whose logins.
 The guard also holds at login. Provider claims stay the authority on roles,
 except that a login which would lower the last Admin who can sign in keeps the
-Admin role and writes a warning to the log. Mappings that give every Admin the
-User role, such as an Admin group next to a broad User group that every Admin
-is also in, would otherwise leave nobody able to correct them. The cost is
-that a last Admin who has left keeps the role for as long as any of their
-logins still works, so ending that access means closing the login, at the
-provider or in TIR.
+Admin role and writes a warning to the log. ADR 0009 adds a second exception,
+for a promotion to Admin of a User who holds boundary or company roles.
+Mappings that give every Admin the User role, such as an Admin group next to a
+broad User group that every Admin is also in, would otherwise leave nobody able
+to correct them. The cost is that a last Admin who has left keeps the role for
+as long as any of their logins still works, so ending that access means closing
+the login, at the provider or in TIR.
 
 Provider claims are authoritative for the Identity they come from and are
 re-synced on every login, not only when the account is created. Each login
@@ -220,7 +222,8 @@ Identity with no mapped claims, such as a local Identity or one from a provider
 with no group mappings, grants no role and does not count in that comparison.
 Otherwise the granted role is applied at each login. The comparison is made
 after the current login's claims are stored, so a login that makes a User's
-Identities disagree changes no role.
+Identities disagree changes no role. ADR 0009 adds a fourth limit, for a
+promotion to Admin of a User who holds boundary or company roles.
 
 ### Consequences
 
@@ -242,7 +245,9 @@ Identities disagree changes no role.
   is a prerequisite phase (Phase 1) before user-merge.
 - Bad, because a role granted inside TIR to a user of a provider with group
   mappings is undone at their next login through it when the claims grant a
-  different one; the provider is the place to change it.
+  different one; the provider is the place to change it. Where the claims
+  grant Admin to a User who holds boundary or company roles, the account stays
+  a User until they accept (ADR 0009).
 - Bad, because `primaryEmail` is not verified, so a User can hold an address
   that belongs to someone else. That person's first login is then rejected
   until an Admin corrects the address. Nothing is linked, which is the point of
@@ -327,7 +332,8 @@ Identities disagree changes no role.
 - A login whose claims grant a different global role changes the User's role
   only when every role-granting Identity of that User agrees once the login's
   claims are stored. Otherwise it changes none, pending the open question
-  below.
+  below. A promotion to Admin of a User who holds boundary or company roles
+  also waits as ADR 0009 describes.
 - A login stores the reported name on its Identity and leaves the User's name
   fields as they were.
 
@@ -364,6 +370,6 @@ Still open from mitre/tir discussion 197:
 
 - When a User's identities map to different global roles, whether the least
   privileged of them applies.
-- What happens to a member's boundary memberships when a re-sync promotes them
-  to Admin: strip the membership rows, or keep them and block boundary data
-  access while the account is an Admin.
+
+Settled since: what happens to a member's boundary memberships when a re-sync
+promotes them to Admin is decided in ADR 0009.

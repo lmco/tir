@@ -76,7 +76,8 @@ then that company's parent when the company has the option on, and so on
 upward, ending at the first link that has the option off. A role reaches the
 boundary as it is held on the company, except Owner, which arrives as
 Co-owner. A user's effective role on a company is defined the same way,
-starting from the company.
+starting from the company. A company role held by an Admin is not inherited
+by anything below, and Propagate does not copy it (ADR 0009).
 
 A boundary or company has one Owner. Only the Owner gives that role to
 someone else, or an Admin changes it, and only the Owner or an Admin deletes
